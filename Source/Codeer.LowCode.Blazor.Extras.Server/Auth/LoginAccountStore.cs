@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.DataIO.Db;
+using Codeer.LowCode.Blazor.DataIO.Db.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
 using Codeer.LowCode.Blazor.Extras.Services;
@@ -7,6 +8,7 @@ using Codeer.LowCode.Blazor.SystemSettings;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth
 {
@@ -32,6 +34,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
     /// セッションの印: ログインで読んだ印を Cookie に積み、リクエストごとに <see cref="IsSessionValidAsync"/> で今の行と照合する (<see cref="LoginSessionValidation"/>)。
     /// <see cref="RevokeSessionsAsync"/> で新しい印に書き換えると、そのユーザーのそれまでの Cookie は全部次の要求から落ちる (全端末ログアウト)。
     /// パスワードの変更 (PasswordHashHelper.ApplyPasswordHash) と有効フラグを偽にする保存 (PasswordHashingModuleDataIO) も印を書き換える。
+    /// コネクターのデータソースのユーザーモジュールでは、行の読み出し (ログイン・アカウントを探す・ユーザーがいるか) だけができる。
+    /// セッションの印 (契約に DbColumnSessionStamp があると作るときに例外) とユーザーの追加 (<see cref="AddAsync"/>) は対応していない。
     /// </summary>
     public class LoginAccountStore
     {
@@ -80,6 +84,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             _hashColumn = contract.HasPassword ? contract.DbColumnPasswordHash : null;
             _saltColumn = contract.HasPassword ? contract.DbColumnPasswordSalt : null;
             _sessionStampColumn = contract.HasSessionStamp ? contract.DbColumnSessionStamp : null;
+            //印の照合はリクエストごとの読み出しになるので、コネクターでは対応しない
+            if (_sessionStampColumn != null && db.GetConnector(_dataSourceName) != null)
+                throw new InvalidOperationException($"LoginAccountStore: DbColumnSessionStamp of {contract.Name} in module '{userModule.Name}' is not supported on a data source handled by a connector.");
             _logicalDeleteColumn = DbColumnOf(userModule, SystemFieldNames.LogicalDelete);
             _deletedMarkerColumn = _logicalDeleteColumn != null ? null : DbColumnOf(userModule, SystemFieldNames.DeletedAt) ?? DbColumnOf(userModule, SystemFieldNames.Deleter);
         }
@@ -196,6 +203,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         /// <summary>ユーザーが 1 人でもいるか。</summary>
         public async Task<bool> AnyAsync()
         {
+            if (_db.GetConnector(_dataSourceName) is { } connector)
+                return (await connector.SelectAsync(new DbSelectQuery { Source = new DbRowSource { Table = _table }, Columns = { new DbColumnRef { Name = _idColumn } }, Limit = 1 })).Rows.Count != 0;
             var (q, _) = Sql();
             var rows = await _db.QueryAsync(_dataSourceName, $"select count(*) as cnt from {q(_table)}", new());
             return Convert.ToInt64(rows.FirstOrDefault()?.Values.FirstOrDefault() ?? 0) > 0;
@@ -209,6 +218,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         public async Task<string> AddAsync(string loginName, string password)
         {
             if (!HasPassword) throw new InvalidOperationException("LoginAccountStore: the login account contract has no password columns.");
+            if (_db.GetConnector(_dataSourceName) != null) throw new InvalidOperationException($"LoginAccountStore: adding a user is not supported on a data source handled by a connector (data source '{_dataSourceName}').");
             var (q, p) = Sql();
             var hashed = PasswordHashHelper.CreateHash(password);
             var columns = new List<string> { q(_loginNameColumn), q(_hashColumn!), q(_saltColumn!) };
@@ -224,15 +234,72 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
 
         async Task<IDictionary<string, object>?> FindRowAsync(string keyColumn, string key)
         {
+            var columns = new List<string> { _idColumn, _loginNameColumn };
+            if (_displayNameColumn != null) columns.Add(_displayNameColumn);
+            if (_twoFactorEmailColumn != null) columns.Add(_twoFactorEmailColumn);
+            if (_isActiveColumn != null) columns.Add(_isActiveColumn);
+            if (HasPassword) { columns.Add(_hashColumn!); columns.Add(_saltColumn!); }
+            if (_sessionStampColumn != null) columns.Add(_sessionStampColumn);
+            columns = columns.Distinct().ToList();
+
+            //SQL を受け付けないデータソース (コネクター) は問い合わせの部品で読む
+            if (_db.GetConnector(_dataSourceName) is { } connector)
+            {
+                DbColumnRef Column(string column) => new() { Name = column };
+                var keyValue = await ToColumnTypeOrNullAsync(connector, keyColumn, key);
+                if (keyValue == null) return null; //列の型にできない名前 (数の列に数でない名前) に合う行は無い
+                var conditions = new List<DbCondition> { new DbCompareCondition { Column = Column(keyColumn), Comparison = DbComparison.Equal, Value = keyValue } };
+                if (_logicalDeleteColumn != null)
+                {
+                    //削除フラグが空か false (列の型にできなければ空だけ)
+                    DbCondition notDeleted = new DbIsNullCondition { Column = Column(_logicalDeleteColumn) };
+                    if (await ToColumnTypeOrNullAsync(connector, _logicalDeleteColumn, false) is { } falseValue)
+                    {
+                        notDeleted = new DbOrCondition { Conditions = { notDeleted, new DbCompareCondition { Column = Column(_logicalDeleteColumn), Comparison = DbComparison.Equal, Value = falseValue } } };
+                    }
+                    conditions.Add(notDeleted);
+                }
+                else if (_deletedMarkerColumn != null)
+                {
+                    conditions.Add(new DbIsNullCondition { Column = Column(_deletedMarkerColumn) });
+                }
+                var result = await connector.SelectAsync(new DbSelectQuery
+                {
+                    //and は条件が 2 つ以上のときだけ (1 つなら包まない)
+                    Source = new DbRowSource { Table = _table, Where = conditions.Count == 1 ? conditions[0] : new DbAndCondition { Conditions = conditions } },
+                    Columns = columns.Select(Column).ToList(),
+                });
+                //行は Columns の順の配列。列の名前をキーにした辞書にする (値の無い列はキーを持たない)
+                var row = result.Rows.FirstOrDefault();
+                if (row == null) return null;
+                //行の長さが読む列の数と違えば、列を取り違えて読まない
+                if (row.Length != columns.Count) throw new InvalidOperationException($"The connector for data source '{_dataSourceName}' returned a row with {row.Length} values, but {columns.Count} columns were requested.");
+                var dic = new Dictionary<string, object>();
+                for (var i = 0; i < columns.Count; i++)
+                {
+                    if (row[i] != null) dic[columns[i]] = row[i]!;
+                }
+                return dic;
+            }
             var (q, p) = Sql();
-            var columns = new List<string> { q(_idColumn), q(_loginNameColumn) };
-            if (_displayNameColumn != null) columns.Add(q(_displayNameColumn));
-            if (_twoFactorEmailColumn != null) columns.Add(q(_twoFactorEmailColumn));
-            if (_isActiveColumn != null) columns.Add(q(_isActiveColumn));
-            if (HasPassword) { columns.Add(q(_hashColumn!)); columns.Add(q(_saltColumn!)); }
-            if (_sessionStampColumn != null) columns.Add(q(_sessionStampColumn));
-            var sql = $"select {string.Join(", ", columns.Distinct())} from {q(_table)} where {q(keyColumn)} = {p}1{NotDeleted()}";
+            var sql = $"select {string.Join(", ", columns.Select(q))} from {q(_table)} where {q(keyColumn)} = {p}1{NotDeleted()}";
             return (await _db.QueryAsync(_dataSourceName, sql, new() { { p + "1", new ParamAndRawDbTypeName { Value = key } } })).FirstOrDefault();
+        }
+
+        //コネクターに渡す値を表の定義の列の型にする (ログイン名・削除フラグ)。コネクターは列の型の値を受け取るので、
+        //ログイン名の列が文字でない (社員番号の数の列など) ときも変換が要る。型にできない値は null
+        async Task<object?> ToColumnTypeOrNullAsync(IDataSourceConnector connector, string column, object value)
+        {
+            var table = await connector.GetTableDefinitionAsync(_table) ?? throw new InvalidOperationException($"LoginAccountStore: table '{_table}' not found in data source '{_dataSourceName}'.");
+            var typeName = table.Columns.FirstOrDefault(e => string.Equals(e.Name, column, StringComparison.OrdinalIgnoreCase))?.NetTypeFullName;
+            var type = string.IsNullOrEmpty(typeName) ? null : Type.GetType(typeName);
+            if (type == null || type == typeof(object) || type.IsInstanceOfType(value)) return value;
+            try
+            {
+                if (type == typeof(Guid)) return Guid.Parse(Convert.ToString(value, CultureInfo.InvariantCulture)!);
+                return Convert.ChangeType(value, Nullable.GetUnderlyingType(type) ?? type, CultureInfo.InvariantCulture);
+            }
+            catch (Exception e) when (e is FormatException or InvalidCastException or OverflowException) { return null; }
         }
 
         //削除済みの行を除く WHERE の断片 (本体の読み出しと同じ判定: LogicalDelete 優先、無ければ DeletedAt / Deleter)。論理削除したユーザーはログインも Cookie の照合も通らない
