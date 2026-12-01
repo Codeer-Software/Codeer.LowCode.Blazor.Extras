@@ -1,5 +1,5 @@
 using Codeer.LowCode.Blazor.DataIO.Db;
-using Codeer.LowCode.Blazor.DataIO.Db.Connectors;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
 using Codeer.LowCode.Blazor.Extras.Services;
@@ -204,7 +204,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         public async Task<bool> AnyAsync()
         {
             if (_db.GetConnector(_dataSourceName) is { } connector)
-                return (await connector.SelectAsync(new DbSelectQuery { Source = new DbRowSource { Table = _table }, Columns = { new DbColumnRef { Name = _idColumn } }, Limit = 1 })).Rows.Count != 0;
+                return (await connector.SelectAsync(new ConnectorSelectQuery { Source = new ConnectorRowSource { Table = _table }, Columns = { new ConnectorColumnRef { Name = _idColumn } }, Limit = 1 })).Rows.Count != 0;
             var (q, _) = Sql();
             var rows = await _db.QueryAsync(_dataSourceName, $"select count(*) as cnt from {q(_table)}", new());
             return Convert.ToInt64(rows.FirstOrDefault()?.Values.FirstOrDefault() ?? 0) > 0;
@@ -245,28 +245,28 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             //SQL を受け付けないデータソース (コネクター) は問い合わせの部品で読む
             if (_db.GetConnector(_dataSourceName) is { } connector)
             {
-                DbColumnRef Column(string column) => new() { Name = column };
+                ConnectorColumnRef Column(string column) => new() { Name = column };
                 var keyValue = await ToColumnTypeOrNullAsync(connector, keyColumn, key);
                 if (keyValue == null) return null; //列の型にできない名前 (数の列に数でない名前) に合う行は無い
-                var conditions = new List<DbCondition> { new DbCompareCondition { Column = Column(keyColumn), Comparison = DbComparison.Equal, Value = keyValue } };
+                var conditions = new List<ConnectorCondition> { new ConnectorCompareCondition { Column = Column(keyColumn), Comparison = ConnectorComparison.Equal, Value = keyValue } };
                 if (_logicalDeleteColumn != null)
                 {
                     //削除フラグが空か false (列の型にできなければ空だけ)
-                    DbCondition notDeleted = new DbIsNullCondition { Column = Column(_logicalDeleteColumn) };
+                    ConnectorCondition notDeleted = new ConnectorIsNullCondition { Column = Column(_logicalDeleteColumn) };
                     if (await ToColumnTypeOrNullAsync(connector, _logicalDeleteColumn, false) is { } falseValue)
                     {
-                        notDeleted = new DbOrCondition { Conditions = { notDeleted, new DbCompareCondition { Column = Column(_logicalDeleteColumn), Comparison = DbComparison.Equal, Value = falseValue } } };
+                        notDeleted = new ConnectorOrCondition { Conditions = { notDeleted, new ConnectorCompareCondition { Column = Column(_logicalDeleteColumn), Comparison = ConnectorComparison.Equal, Value = falseValue } } };
                     }
                     conditions.Add(notDeleted);
                 }
                 else if (_deletedMarkerColumn != null)
                 {
-                    conditions.Add(new DbIsNullCondition { Column = Column(_deletedMarkerColumn) });
+                    conditions.Add(new ConnectorIsNullCondition { Column = Column(_deletedMarkerColumn) });
                 }
-                var result = await connector.SelectAsync(new DbSelectQuery
+                var result = await connector.SelectAsync(new ConnectorSelectQuery
                 {
                     //and は条件が 2 つ以上のときだけ (1 つなら包まない)
-                    Source = new DbRowSource { Table = _table, Where = conditions.Count == 1 ? conditions[0] : new DbAndCondition { Conditions = conditions } },
+                    Source = new ConnectorRowSource { Table = _table, Where = conditions.Count == 1 ? conditions[0] : new ConnectorAndCondition { Conditions = conditions } },
                     Columns = columns.Select(Column).ToList(),
                 });
                 //行は Columns の順の配列。列の名前をキーにした辞書にする (値の無い列はキーを持たない)
@@ -357,8 +357,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             return (quote, type == DataSourceType.Oracle ? ":p" : "@p");
         }
 
-        DataSourceType GetDataSourceType()
-            => (_db.GetDataSource(_dataSourceName) ?? throw new InvalidOperationException($"LoginAccountStore: data source '{_dataSourceName}' not found.")).DataSourceType;
+        DataSourceType GetDataSourceType() => GetSqlDataSource().DataSourceType;
+
+        //SQL のデータソース。コネクターのデータソースは SQL のデータソースではない (ここに来るのは、コネクターでは対応しない操作)
+        DataSource GetSqlDataSource()
+        {
+            var dataSource = _db.GetDataSource(_dataSourceName);
+            if (dataSource != null) return dataSource;
+            if (_db.GetConnector(_dataSourceName) != null) throw new InvalidOperationException($"LoginAccountStore: this operation is not supported on a data source handled by a connector (data source '{_dataSourceName}').");
+            throw new InvalidOperationException($"LoginAccountStore: data source '{_dataSourceName}' not found.");
+        }
 
         //Cookie の文字列 Id を Id 列の型 (整数の自動採番・GUID・文字列) に合わせたパラメータ値にする。PostgreSQL は integer = text を許さないので型を合わせる。
         //列の型は接続ごとに 1 度だけ調べる (行を読まないスキーマだけの SELECT)。変換できない Id (壊れた Cookie) は null = 無効
@@ -381,7 +389,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
 
         async Task<Type> GetIdColumnTypeAsync()
         {
-            var dataSource = _db.GetDataSource(_dataSourceName) ?? throw new InvalidOperationException($"LoginAccountStore: data source '{_dataSourceName}' not found.");
+            var dataSource = GetSqlDataSource();
             var key = $"{dataSource.DataSourceType}|{dataSource.ConnectionString}|{_table}|{_idColumn}";
             if (_idColumnTypes.TryGetValue(key, out var cached)) return cached;
 

@@ -51,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.FileManagement
         //getOwner: 所有者列に記録する人 (所有者列の設定があるときだけ呼ぶ)
         async Task ToTemporaryFile(string dataSourceName, Guid guid, Func<Task<string?>> getOwner)
         {
-            var dataSource = _dbAccessor.GetDataSource(dataSourceName);
+            var dataSource = GetSqlDataSource(dataSourceName);
             if (dataSource == null) return;
             var parts = new SqlParts(dataSource.DataSourceType);
             var parameterPrefix = dataSource.DataSourceType == DataSourceType.Oracle ? ":p" : "@p";
@@ -77,7 +77,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.FileManagement
 
         public async Task FixFile(string dataSourceName, Guid? guid)
         {
-            var dataSource = _dbAccessor.GetDataSource(dataSourceName);
+            var dataSource = GetSqlDataSource(dataSourceName);
             if (dataSource == null) return;
             var parts = new SqlParts(dataSource.DataSourceType);
             var parameterPrefix = dataSource.DataSourceType == DataSourceType.Oracle ? ":p" : "@p";
@@ -91,7 +91,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.FileManagement
 
         public async Task<bool> IsTemporaryFileAsync(string dataSourceName, Guid guid)
         {
-            var dataSource = _dbAccessor.GetDataSource(dataSourceName);
+            var dataSource = GetSqlDataSource(dataSourceName);
             if (dataSource == null) return false;
             var parts = new SqlParts(dataSource.DataSourceType);
             var parameterPrefix = dataSource.DataSourceType == DataSourceType.Oracle ? ":p" : "@p";
@@ -200,9 +200,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.FileManagement
             await RemoveTmpFiles(dataSourceName, oldFiles);
         }
 
-        async Task<Guid[]> GetOldTemporaryFiles(string dataSourceName)
+        //SQL のデータソース (無ければ null = 何もしない)。コネクターのデータソースは SQL のデータソースではなく、一時ファイルの表を持てないので断る
+        //(黙って戻ると、一時ファイルの行の無いまま実体だけが置き場所に書かれる)
+        DataSource? GetSqlDataSource(string dataSourceName)
         {
             var dataSource = _dbAccessor.GetDataSource(dataSourceName);
+            if (dataSource == null && _dbAccessor.GetConnector(dataSourceName) != null)
+                throw LowCodeException.Create($"{dataSourceName} File management is not supported on a data source handled by a connector");
+            return dataSource;
+        }
+
+        async Task<Guid[]> GetOldTemporaryFiles(string dataSourceName)
+        {
+            var dataSource = GetSqlDataSource(dataSourceName);
             if (dataSource == null) return [];
             var parts = new SqlParts(dataSource.DataSourceType);
             var parameterPrefix = dataSource.DataSourceType == DataSourceType.Oracle ? ":p" : "@p";
@@ -225,7 +235,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.FileManagement
 
         async Task RemoveTmpFiles(string dataSourceName, Guid[] oldFiles)
         {
-            var dataSource = _dbAccessor.GetDataSource(dataSourceName);
+            var dataSource = GetSqlDataSource(dataSourceName);
             if (dataSource == null) return;
             var parts = new SqlParts(dataSource.DataSourceType);
             var parameterPrefix = dataSource.DataSourceType == DataSourceType.Oracle ? ":p" : "@p";

@@ -1,4 +1,6 @@
 using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataIO.Connectors;
+using Codeer.LowCode.Blazor.DataIO.Db.Definition;
 using Codeer.LowCode.Blazor.DbAccess;
 using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
 using Codeer.LowCode.Blazor.Extras.Test.Harness;
@@ -221,6 +223,33 @@ namespace Codeer.LowCode.Blazor.Extras.Test.FileStorage
             public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
             public override void SetLength(long value) => throw new NotSupportedException();
             public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
+        [Test]
+        public void コネクターのデータソースは黙って素通りせず断る()
+        {
+            //コネクターのデータソースは SQL のデータソースではない (GetDataSource は null)。一時ファイルの行を持てないので、実体を書く前に例外にする
+            var accessor = new ConnectorDbAccessor(_db, new StubConnector("Ext"));
+            var manager = new TemporaryFileManager(accessor,
+                [new TemporaryFileTableInfo { DataSourceName = Ds, Table = "temporary_files", GuidColumn = "guid", CreatedDateTimeColumn = "created_date_time" }],
+                new List<IFileStorage> { new FileSystemFileStorage(new FileSystemStorageSettings { Name = "Local", Directory = _dir }) });
+
+            var e = Assert.ThrowsAsync<LowCodeException>(async () => await manager.ToTemporaryFile("Ext", Guid.NewGuid()));
+            Assert.That(e!.Message, Does.Contain("connector"));
+            Assert.ThrowsAsync<LowCodeException>(async () => await manager.IsTemporaryFileAsync("Ext", Guid.NewGuid()));
+            //設定に無い名前は今までどおり何もしない
+            Assert.DoesNotThrowAsync(async () => await manager.ToTemporaryFile("Nothing", Guid.NewGuid()));
+        }
+
+        sealed class StubConnector(string dataSourceName) : IDataSourceConnector
+        {
+            public string DataSourceName => dataSourceName;
+            public Task<List<DbTableDefinition>> GetTableDefinitionsAsync() => throw new NotSupportedException();
+            public Task<DbTableDefinition?> GetTableDefinitionAsync(string tableName) => throw new NotSupportedException();
+            public Task<ConnectorSelectResult> SelectAsync(ConnectorSelectQuery query) => throw new NotSupportedException();
+            public Task<ConnectorAggregateResult> AggregateAsync(ConnectorAggregateQuery query) => throw new NotSupportedException();
+            public Task<object[]> InsertAsync(ConnectorInsertCommand command) => throw new NotSupportedException();
+            public Task<bool> UpdateAsync(ConnectorUpdateCommand command) => throw new NotSupportedException();
+            public Task DeleteAsync(ConnectorDeleteCommand command) => throw new NotSupportedException();
         }
     }
 }
