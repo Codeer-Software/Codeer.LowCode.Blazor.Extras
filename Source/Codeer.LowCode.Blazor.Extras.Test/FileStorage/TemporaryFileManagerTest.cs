@@ -228,7 +228,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.FileStorage
         public void コネクターのデータソースは黙って素通りせず断る()
         {
             //コネクターのデータソースは SQL のデータソースではない (GetDataSource は null)。一時ファイルの行を持てないので、実体を書く前に例外にする
-            var accessor = new ConnectorDbAccessor(_db, new StubConnector("Ext"));
+            using var accessor = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]) { Connectors = [new StubConnector("Ext")] };
             var manager = new TemporaryFileManager(accessor,
                 [new TemporaryFileTableInfo { DataSourceName = Ds, Table = "temporary_files", GuidColumn = "guid", CreatedDateTimeColumn = "created_date_time" }],
                 new List<IFileStorage> { new FileSystemFileStorage(new FileSystemStorageSettings { Name = "Local", Directory = _dir }) });
@@ -247,9 +247,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.FileStorage
             public Task<DbTableDefinition?> GetTableDefinitionAsync(string tableName) => throw new NotSupportedException();
             public Task<ConnectorSelectResult> SelectAsync(ConnectorSelectQuery query) => throw new NotSupportedException();
             public Task<ConnectorAggregateResult> AggregateAsync(ConnectorAggregateQuery query) => throw new NotSupportedException();
-            public Task<object[]> InsertAsync(ConnectorInsertCommand command) => throw new NotSupportedException();
-            public Task<bool> UpdateAsync(ConnectorUpdateCommand command) => throw new NotSupportedException();
-            public Task DeleteAsync(ConnectorDeleteCommand command) => throw new NotSupportedException();
+            public Task<ConnectorInsertResult> InsertAsync(ConnectorInsertCommand command) => throw new NotSupportedException();
+            public Task<ConnectorUpdateResult> UpdateAsync(ConnectorUpdateCommand command) => throw new NotSupportedException();
+            public Task<ConnectorDeleteResult> DeleteAsync(ConnectorDeleteCommand command) => throw new NotSupportedException();
         }
     }
 }

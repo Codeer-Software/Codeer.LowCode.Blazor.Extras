@@ -204,7 +204,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         public async Task<bool> AnyAsync()
         {
             if (_db.GetConnector(_dataSourceName) is { } connector)
-                return (await connector.SelectAsync(new ConnectorSelectQuery { Source = new ConnectorRowSource { Table = _table }, Columns = { new ConnectorColumnRef { Name = _idColumn } }, Limit = 1 })).Rows.Count != 0;
+                return (await connector.SelectAsync(new ConnectorSelectQuery { Source = new ConnectorRowSource { TableName = _table }, Columns = { new ConnectorColumnRef { Name = _idColumn } }, Limit = 1 })).Rows.Count != 0;
             var (q, _) = Sql();
             var rows = await _db.QueryAsync(_dataSourceName, $"select count(*) as cnt from {q(_table)}", new());
             return Convert.ToInt64(rows.FirstOrDefault()?.Values.FirstOrDefault() ?? 0) > 0;
@@ -266,7 +266,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
                 var result = await connector.SelectAsync(new ConnectorSelectQuery
                 {
                     //and は条件が 2 つ以上のときだけ (1 つなら包まない)
-                    Source = new ConnectorRowSource { Table = _table, Where = conditions.Count == 1 ? conditions[0] : new ConnectorAndCondition { Conditions = conditions } },
+                    Source = new ConnectorRowSource { TableName = _table, Where = conditions.Count == 1 ? conditions[0] : new ConnectorAndCondition { Conditions = conditions } },
                     Columns = columns.Select(Column).ToList(),
                 });
                 //行は Columns の順の配列。列の名前をキーにした辞書にする (値の無い列はキーを持たない)
