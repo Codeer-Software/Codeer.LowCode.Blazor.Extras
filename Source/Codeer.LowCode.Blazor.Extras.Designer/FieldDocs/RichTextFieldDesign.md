@@ -23,10 +23,12 @@
 | `MentionListField` | string | `""` | メンションの候補の行を持つ一覧フィールド (同じモジュールの ListField) の名前。**空でなければメンションを使う** (空 = 使わない。有効・無効の設定は別に無い)。下の「メンション」。 |
 | `MentionDisplayNameField` | string | `""` | 一覧が読むモジュールのフィールド名。候補の表示名として出す (メンションを使うなら必須)。 |
 | `MentionDisplayNameSubField` | string | `""` | 一覧が読むモジュールのフィールド名。表示名の横に補助で小さく出す (メールアドレス・所属など)。絞り込みにも使い、表示名が空の人はこの値で出す。空なら出さない。 |
+| `MentionMailField` | string | `""` | メンションされた人へ送るメールの文面にする MailField (同じモジュール) の名前。空 = 通知しない。下の「通知メール」。 |
+| `MentionMailAddressField` | string | `""` | 一覧が読むモジュールのフィールド名。宛先のメールアドレス (通知メールを使うなら必須)。 |
 
 ### メンション
 
-本文の中で `@` を打つと候補が出て、選んだ人を本文に埋め込める (「全員」も選べる)。本文に埋め込むだけで、通知やメンションの記録は無い。メンション専用のサーバーの処理もホストの結線も無い。
+本文の中で `@` を打つと候補が出て、選んだ人を本文に埋め込める (「全員」も選べる)。`MentionMailField` を設定すれば、新しくメンションされた人へメールで通知する (下の「通知メール」)。アプリの中の通知のページ (メンションの記録) は無い。候補を出して本文に埋め込むまでは、メンション専用のサーバーの処理もホストの結線も無い。
 
 候補は、同じモジュールに置いた ListField の検索条件で読める行。誰が候補になるかは、その一覧の検索条件と、一覧が読むモジュールの権限 (`@` を打っている人の権限) で決まる。
 
@@ -58,9 +60,33 @@
 
 一般向けのユーザーモジュールに置く項目は、利用者に見せてよいものだけにする (表示名・メール・部署など)。役割のような項目は置かない。これは設計チェックでは見ないので、設計者が決める。
 
+#### 通知メール
+
+保存で新しくメンションされた人 (新規作成 = 本文の全員、更新 = 増えた人だけ) に、サーバーがメールを送る。`MentionMailField` が空なら何も送らない。ユーザーが通知を求めたときだけ設定する。
+
+設定のしかた。
+
+1. RichTextField と同じモジュールの `Fields` に MailField を足す。`Subject` と `Body` を書く。`To` / `ToVariable` / `Cc` / `Bcc` は空のままにする (使わない。この MailField は宛先が空でも設計チェックに掛からない)。レイアウトには置かない。
+2. RichTextField の `MentionMailField` にその MailField の名前を入れる。
+3. RichTextField の `MentionMailAddressField` に、**一覧が読むモジュール**のメールアドレスのフィールド名を入れる (このフィールドのモジュールの項目ではない)。一覧の行のレイアウトに置く必要は無い。
+
+文面 (`Subject` / `Body`) に書けるもの。
+
+- MailField と同じ `{変数}` (`{Title.Value}` など)。値は保存したレコードから入る。
+- `{MentionSender}` = 保存した人の表示名 / `{MentionRecipient}` = 宛先の人の表示名 (この 2 つは `.Value` を付けない)。
+- レコードを開くリンクは、アプリの URL と `{Id.Value}` を書く (例 `https://example.com/main/memo/{Id.Value}`)。アプリの URL はデザインからは分からないので、ユーザーに確かめる。分からなければリンクを書かない。
+
+制約 (設計チェックに出ない)。
+
+- **サーバーの結線が要る** (`MentionNotifier` の登録と、DB の接続の確定からの呼び出し)。ホストに入っていなければ、設定してもメールは出ない。デザインからは分からないので、通知メールを設定したらユーザーに「サーバーに MentionNotifier の結線が要る」と伝える。メールのセットアップ (送信インフラ) も先に要る。
+- 文面に書いた項目は、宛先の人の権限に関係なくそのまま届く。見せてよい項目だけを書く (本文そのもの `{Body.Value}` は、ユーザーが求めたときだけ)。
+- 届かない人: 保存した本人・無効な人・メールアドレスが空の人。「全員」は、候補を読んだ画面での保存のときだけ届く (スクリプト・ジョブの保存では届かない)。
+- 自動保存 (`AutoSubmitField`) の画面では、候補を選んだ直後 (書き終える前) に届く。避けるなら RichTextField を `ExcludeFields` に入れる。
+- 一括取込でサーバーが一括 INSERT にした行は通知しない。
+
 #### 設計チェック
 
-どれも `MentionListField` が空でないときだけ見る (空なら、ほかの 2 つに値が入っていても指摘しない)。
+どれも `MentionListField` が空でないときだけ見る (空なら、ほかの設定に値が入っていても指摘しない)。
 
 | コード | 内容 |
 |---|---|
@@ -71,6 +97,8 @@
 | `RichTextFieldDesign:5` | `MentionDisplayNameField` が空か、表示名・サブ表示名の項目が一覧の読むモジュールに無い (行のレイアウトに置かれているかは見ない) |
 | `RichTextFieldDesign:6` | 一般向けのユーザーモジュールが書き込める |
 | `RichTextFieldDesign:7` | ユーザーのモジュールが論理削除なのに、一般向けのユーザーモジュールに同じ論理削除の設定が無い |
+| `RichTextFieldDesign:8` | `MentionMailField` が同じモジュールの MailField でない (`MentionMailField` が空でないときだけ) |
+| `RichTextFieldDesign:9` | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ) |
 
 #### JSON例 (メンションあり)
 
@@ -97,6 +125,20 @@
 }
 ```
 
+通知メールも使うときは、RichTextField に `"MentionMailField": "MentionMail"` と `"MentionMailAddressField": "Email"` を足し、同じ `Fields` に MailField を置く (抜粋)。
+
+```json
+{
+  "To": "",
+  "ToVariable": "",
+  "Subject": "{MentionSender} さんが「{Title.Value}」であなたをメンションしました",
+  "Body": "{MentionRecipient} さん\n\n{MentionSender} さんが「{Title.Value}」の本文であなたをメンションしました。",
+  "IsBodyHtml": false,
+  "Name": "MentionMail",
+  "TypeFullName": "Codeer.LowCode.Blazor.Extras.Designs.MailFieldDesign"
+}
+```
+
 ### 必要な DB 構成
 
 HTML 文字列はそれなりに長くなりうるため、長さ無制限のテキスト型カラムを用意する。
@@ -113,6 +155,8 @@ content TEXT NULL
   "MentionListField": "",
   "MentionDisplayNameField": "",
   "MentionDisplayNameSubField": "",
+  "MentionMailField": "",
+  "MentionMailAddressField": "",
   "DisplayName": "本文",
   "IsRequired": false,
   "OnDataChanged": "",

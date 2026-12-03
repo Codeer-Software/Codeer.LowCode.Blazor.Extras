@@ -2100,4 +2100,16 @@ Recipients: {1}</value>
   <data name="RichTextMentionCheck_ModuleLogicalDelete" xml:space="preserve">
     <value>The login user module '{1}' uses logical delete, but the module '{0}' does not have the same logical delete fields. Deleted users would be offered as candidates.</value>
   </data>
+  <data name="RichTextFieldMentionMailField" xml:space="preserve">
+    <value>Mention notification mail</value>
+  </data>
+  <data name="RichTextFieldMentionMailAddressField" xml:space="preserve">
+    <value>Notification mail address field</value>
+  </data>
+  <data name="RichTextMentionCheck_MailNotMailField" xml:space="preserve">
+    <value>'{0}' is not a MailField in this module. Specify the MailField used as the text of the mention notification mail.</value>
+  </data>
+  <data name="RichTextMentionCheck_MailAddressRequired" xml:space="preserve">
+    <value>Specify the mail address field (a field of the module read by the mention candidate list) to send the mention notification mail.</value>
+  </data>
 </root>

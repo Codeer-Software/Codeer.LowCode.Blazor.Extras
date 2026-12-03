@@ -2100,4 +2100,16 @@
   <data name="RichTextMentionCheck_ModuleLogicalDelete" xml:space="preserve">
     <value>ログインユーザーのモジュール '{1}' は論理削除ですが、モジュール '{0}' に同じ論理削除の設定がありません。削除済みの人が候補に出ます。</value>
   </data>
+  <data name="RichTextFieldMentionMailField" xml:space="preserve">
+    <value>メンションの通知メール</value>
+  </data>
+  <data name="RichTextFieldMentionMailAddressField" xml:space="preserve">
+    <value>通知メールのアドレスの項目</value>
+  </data>
+  <data name="RichTextMentionCheck_MailNotMailField" xml:space="preserve">
+    <value>'{0}' は、このモジュールの MailField ではありません。メンションの通知メールの文面にする MailField を指定してください。</value>
+  </data>
+  <data name="RichTextMentionCheck_MailAddressRequired" xml:space="preserve">
+    <value>メンションの通知メールを送るには、宛先のメールアドレスの項目 (メンションの候補の一覧が読むモジュールの項目) を指定してください。</value>
+  </data>
 </root>

@@ -349,5 +349,114 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignCheck
         }
 
         #endregion
+
+        #region 通知メール
+
+        static void UseMail(Setup e)
+        {
+            e.User.Fields.Add(new TextFieldDesign { Name = "Email", DbColumn = "email" });
+            e.Module.Fields.Add(new MailFieldDesign { Name = "Notify", Subject = "件名", Body = "本文" });
+            e.Field.MentionMailField = "Notify";
+            e.Field.MentionMailAddressField = "Email";
+        }
+
+        [Test]
+        public void 通知メールの正しい形なら指摘なし()
+        {
+            Assert.That(Check(UseMail), Is.Empty);
+        }
+
+        [Test]
+        public void 通知メールが空ならアドレスの項目は見ない()
+        {
+            Assert.That(Check(e => e.Field.MentionMailAddressField = "Nothing"), Is.Empty);
+        }
+
+        [Test]
+        public void 通知メールはこのモジュールのMailFieldであること()
+        {
+            //項目が無い
+            AssertSingle(Check(e =>
+            {
+                UseMail(e);
+                e.Field.MentionMailField = "Nothing";
+            }), 8, nameof(RichTextFieldDesign.MentionMailField));
+
+            //MailField ではない
+            AssertSingle(Check(e =>
+            {
+                UseMail(e);
+                e.Module.Fields.Add(new TextFieldDesign { Name = "Title" });
+                e.Field.MentionMailField = "Title";
+            }), 8, nameof(RichTextFieldDesign.MentionMailField));
+        }
+
+        [Test]
+        public void 通知メールを使うならアドレスの項目が要る()
+        {
+            AssertSingle(Check(e =>
+            {
+                UseMail(e);
+                e.Field.MentionMailAddressField = string.Empty;
+            }), 9, nameof(RichTextFieldDesign.MentionMailAddressField));
+        }
+
+        [Test]
+        public void アドレスの項目は一覧が読むモジュールにあること()
+        {
+            //このフィールドのモジュールにあっても駄目
+            AssertSingle(Check(e =>
+            {
+                UseMail(e);
+                e.Module.Fields.Add(new TextFieldDesign { Name = "Address" });
+                e.Field.MentionMailAddressField = "Address";
+            }), 9, nameof(RichTextFieldDesign.MentionMailAddressField));
+        }
+
+        [Test]
+        public void 通知メールの文面に使うMailFieldは宛先が空でよい()
+        {
+            static List<DesignCheckInfo> CheckMail(bool usedAsMentionMail)
+            {
+                var setup = new Setup();
+                UseMail(setup);
+                if (!usedAsMentionMail) setup.Field.MentionMailField = string.Empty;
+                setup.Module.Fields.Add(setup.List!);
+                setup.Module.Fields.Add(setup.Field);
+                var mail = setup.Module.Fields.OfType<MailFieldDesign>().Single();
+                return mail.CheckDesign(new DesignCheckContext("mod", setup.DesignData, Utilities.CreateDataSource()));
+            }
+
+            Assert.That(CheckMail(true), Is.Empty);
+            Assert.That(CheckMail(false).Select(e => e.Code), Is.EqualTo(new[] { DesignCheckCode.Create(typeof(MailFieldDesign), 1) }));
+        }
+
+        [Test]
+        public void 通知メールとアドレスの項目の名前の変更に追従する()
+        {
+            var setup = new Setup();
+            UseMail(setup);
+            setup.Module.Fields.Add(setup.List!);
+            setup.Module.Fields.Add(setup.Field);
+            var field = setup.Field;
+
+            var mail = field.ChangeName(new RenameContext(setup.DesignData)
+            {
+                Type = RenameType.Field, ModuleName = setup.Module.Name, OwnerModule = setup.Module.Name, Source = "Notify", Destination = "MentionMail",
+            });
+            Assert.That(mail.RenameNeeded, Is.True);
+            mail.RenameAction();
+            Assert.That(field.MentionMailField, Is.EqualTo("MentionMail"));
+
+            var address = field.ChangeName(new RenameContext(setup.DesignData)
+            {
+                Type = RenameType.Field, ModuleName = "AppUser", OwnerModule = setup.Module.Name, Source = "Email", Destination = "MailAddress",
+            });
+            Assert.That(address.RenameNeeded, Is.True);
+            address.RenameAction();
+            Assert.That(field.MentionMailAddressField, Is.EqualTo("MailAddress"));
+        }
+
+        #endregion
     }
 }

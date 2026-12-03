@@ -504,6 +504,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
                 var columns = d.Modules.Find(list.SearchCondition.ModuleName)!.ListLayouts[list.LayoutName].Elements.SelectMany(e => e).Select(e => e.FieldName).ToList();
                 Assert.That(columns, Does.Contain(field.MentionDisplayNameField).And.Contain(field.MentionDisplayNameSubField));
             }
+            //通知メールは一般の利用者の本文だけ。文面の MailField は宛先が空でデザインチェックを通る
+            Assert.That(fields.Select(e => (e.MentionMailField, e.MentionMailAddressField)), Is.EqualTo(new[] { ("MentionMail", "Email"), ("", "") }));
+            var mail = module.Fields.OfType<MailFieldDesign>().Single(e => e.Name == "MentionMail");
+            Assert.That(mail.CheckDesign(context).Select(e => $"{e.Code} {e.Message}"), Is.Empty);
             //一般の利用者が @ を打つ本文の一覧は一般向けのユーザーモジュールを読む。管理者だけが読める本文の一覧は、ユーザーのモジュールを役割で絞って読む
             //(@ を打つのは管理者だけで、候補もその本文を読める人にする。役割は一般向けのモジュールには置かない)
             Assert.That(module.Fields.OfType<ListFieldDesign>().Select(e => (e.Name, e.SearchCondition.ModuleName)),

@@ -4978,6 +4978,42 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
+        ///   Mention notification mail に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionMailField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionMailField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Notification mail address field に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionMailAddressField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionMailAddressField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is not a MailField in this module. Specify the MailField used as the text of the mention notification mail. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_MailNotMailField {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_MailNotMailField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Specify the mail address field (a field of the module read by the mention candidate list) to send the mention notification mail. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_MailAddressRequired {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_MailAddressRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   everyone に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RichTextMentionAll {

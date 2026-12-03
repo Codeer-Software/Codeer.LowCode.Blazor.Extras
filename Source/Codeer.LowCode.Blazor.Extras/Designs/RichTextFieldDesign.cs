@@ -26,6 +26,8 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         private const int CodeMentionListRowField = 5;
         private const int CodeMentionModuleWritable = 6;
         private const int CodeMentionModuleLogicalDelete = 7;
+        private const int CodeMentionMail = 8;
+        private const int CodeMentionMailAddress = 9;
 
         [Designer(Index = 0, CandidateType = CandidateType.DbColumn, DisplayName = "$RichTextFieldDbColumn"), DbColumn(nameof(RichTextFieldData.Value))]
         public string DbColumn { get; set; } = string.Empty;
@@ -51,6 +53,28 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         /// </summary>
         [Designer(Index = 3, DisplayName = "$RichTextFieldMentionDisplayNameSubField")]
         public string MentionDisplayNameSubField { get; set; } = string.Empty;
+
+        /// <summary>
+        /// メンションされた人に送る通知メールの文面にする MailField (同じモジュールのフィールド) の名前。空なら通知しない。
+        /// 件名・本文の {変数} は保存したレコードで解決する。宛先は MailField の宛先ではなく、メンションされた人の <see cref="MentionMailAddressField"/>。
+        /// 送るのはサーバー (MentionNotifier。ホストの結線が要る)。
+        /// </summary>
+        [Designer(Index = 4, CandidateType = CandidateType.Field, DisplayName = "$RichTextFieldMentionMailField")]
+        [TargetFieldType(Types = [typeof(MailFieldDesign)])]
+        public string MentionMailField { get; set; } = string.Empty;
+
+        /// <summary>通知メールの宛先にするメールアドレスの項目 (一覧が読むモジュールのフィールド名)。</summary>
+        [Designer(Index = 5, DisplayName = "$RichTextFieldMentionMailAddressField")]
+        public string MentionMailAddressField { get; set; } = string.Empty;
+
+        /// <summary>メンションの通知メールを送るか (メンションを使い、通知メールの MailField が指定されているか)。</summary>
+        internal bool UsesMentionMail => UsesMention && !string.IsNullOrEmpty(MentionMailField);
+
+        /// <summary>通知メールの文面に使える、保存した人の表示名の変数。</summary>
+        internal const string MentionSenderVariable = "MentionSender";
+
+        /// <summary>通知メールの文面に使える、宛先の人の表示名の変数。</summary>
+        internal const string MentionRecipientVariable = "MentionRecipient";
 
         public override string GetWebComponentTypeFullName() => typeof(RichTextFieldComponent).FullName!;
 
@@ -141,6 +165,23 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 Add(CodeMentionListRowField, member, string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, field, listModule.Name));
             }
 
+            //:8 / :9 通知メール (指定したときだけ)。文面の MailField は同じモジュールに、宛先のアドレスの項目は一覧が読むモジュールにあること
+            if (!string.IsNullOrEmpty(MentionMailField))
+            {
+                if (ownerModule.Fields.FirstOrDefault(e => e.Name == MentionMailField) is not MailFieldDesign)
+                {
+                    Add(CodeMentionMail, nameof(MentionMailField), string.Format(Properties.Resources.RichTextMentionCheck_MailNotMailField, MentionMailField));
+                }
+                if (string.IsNullOrEmpty(MentionMailAddressField))
+                {
+                    Add(CodeMentionMailAddress, nameof(MentionMailAddressField), Properties.Resources.RichTextMentionCheck_MailAddressRequired);
+                }
+                else if (!listModule.Fields.Any(e => e.Name == MentionMailAddressField))
+                {
+                    Add(CodeMentionMailAddress, nameof(MentionMailAddressField), string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, MentionMailAddressField, listModule.Name));
+                }
+            }
+
             //:6 / :7 一般向けのユーザーモジュール (ユーザーのモジュールとは別の、同じ表を見るモジュール) に守ってもらう条件
             if (listModule.Name == userModule.Name) return;
             if (listModule.CanCreate || listModule.CanUpdate || listModule.CanDelete)
@@ -193,14 +234,16 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         public override RenameResult ChangeName(RenameContext context)
         {
             var builder = context.Builder(base.ChangeName(context))
-                .AddField(MentionListField, x => MentionListField = x);
-            //表示名・サブ表示名の項目は、一覧が読むモジュールの項目
+                .AddField(MentionListField, x => MentionListField = x)
+                .AddField(MentionMailField, x => MentionMailField = x);
+            //表示名・サブ表示名・宛先のアドレスの項目は、一覧が読むモジュールの項目
             var list = context.DesignData.Modules.Find(context.OwnerModule)?.Fields.FirstOrDefault(e => e.Name == MentionListField) as ListFieldDesign;
             var listModuleName = list?.SearchCondition.ModuleName;
             if (!string.IsNullOrEmpty(listModuleName))
             {
                 builder.AddField(listModuleName, MentionDisplayNameField, x => MentionDisplayNameField = x)
-                    .AddField(listModuleName, MentionDisplayNameSubField, x => MentionDisplayNameSubField = x);
+                    .AddField(listModuleName, MentionDisplayNameSubField, x => MentionDisplayNameSubField = x)
+                    .AddField(listModuleName, MentionMailAddressField, x => MentionMailAddressField = x);
             }
             return builder.Build();
         }
