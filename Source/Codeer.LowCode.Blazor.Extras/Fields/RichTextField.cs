@@ -108,6 +108,8 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         {
             if (ids.Count == 0 && allIds.Count == 0) return;
             if (string.IsNullOrEmpty(recordId) || IdFieldData.IsTemporaryId(recordId)) return;
+            //このモジュールを読めない人 (投函専用のフォーム) は出さない。サーバーは、レコードを読めない人の要求では送らない (拒否する)
+            if (!Module.Design.HasUserReadPermission(Services)) return;
             var http = Services.Provider?.GetService<IHttpService>();
             if (!ExtrasTransport.CanSend(http)) return;
             var request = new MentionNotifyRequest

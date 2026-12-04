@@ -102,10 +102,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
 
             //増えた人は、今の本文に入っている Id だけ。「全員」の宛先は、今の本文に「全員」が入っているときだけ
             var inBody = MentionHtml.GetMentionedIds(html).ToHashSet();
-            var ids = request.Ids.Where(e => !string.IsNullOrEmpty(e) && inBody.Contains(e)).Distinct().ToList();
+            var ids = (request.Ids ?? []).Where(e => !string.IsNullOrEmpty(e) && inBody.Contains(e)).Distinct().ToList();
             if (MentionHtml.MentionsAll(html))
             {
-                foreach (var id in request.AllIds)
+                foreach (var id in request.AllIds ?? [])
                 {
                     if (!string.IsNullOrEmpty(id) && !ids.Contains(id)) ids.Add(id);
                 }

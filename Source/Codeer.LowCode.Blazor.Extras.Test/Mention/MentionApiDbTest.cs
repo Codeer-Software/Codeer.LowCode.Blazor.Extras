@@ -21,6 +21,8 @@ using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.SystemSettings;
 using Codeer.LowCode.Blazor.Utils;
 using Microsoft.Extensions.Logging;
+using System.Reflection;
+using Module = Codeer.LowCode.Blazor.OperatingModel.Module;
 
 namespace Codeer.LowCode.Blazor.Extras.Test.Mention
 {
@@ -42,6 +44,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         readonly List<MentionNotifyRequest> _requests = new();
         bool _senderThrows;
         bool _failSave;
+        //保存の要求がサーバーで処理されている間に 1 回だけ呼ぶ処理 (保存を待っている間の画面の操作の代わり)
+        Func<Task>? _duringSave;
         string _userId = "1";
 
         public Task<string> GetCurrentUserIdAsync() => Task.FromResult(_userId);
@@ -66,6 +70,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         {
             public async Task<List<ModuleSubmitResult>> SubmitAsync(ModuleDataIO io, SubmitContext context, List<ModuleSubmitData> transactionData, Func<Task<List<ModuleSubmitResult>>> next)
             {
+                var duringSave = owner._duringSave;
+                owner._duringSave = null;
+                if (duringSave != null) await duringSave();
                 var results = await next();
                 if (owner._failSave) foreach (var result in results) result.ExceptionMessage = "failed after save";
                 return results;
@@ -91,6 +98,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             _requests.Clear();
             _senderThrows = false;
             _failSave = false;
+            _duringSave = null;
             _userId = "1";
             _dbFile = Path.Combine(Path.GetTempPath(), $"mention_api_test_{Guid.NewGuid():N}.db");
             _db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
@@ -210,6 +218,15 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             await Body(module).MentionNotifying;
         }
 
+        //本体の自動保存 (AutoSubmitField が呼ぶ軽量 Submit。本体の internal) をそのまま呼び、画面が出した通知の要求が終わるのを待つ
+        static async Task<bool?> AutoSaveAsync(Module module)
+        {
+            var method = typeof(Module).GetMethod("SubmitLightweightAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var result = await (Task<bool?>)method.Invoke(module, null)!;
+            await Body(module).MentionNotifying;
+            return result;
+        }
+
         //画面を通さずに本文を保存する (スクリプト・ジョブと同じ。通知の要求は出ない)
         async Task WriteBodyAsync(string id, string html)
         {
@@ -326,19 +343,150 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             var client = await ClientAsync();
             var module = await client.OpenAsync("Memo", "1");
             await Body(module).SetValueAsync(M("2"));
-
-            //本体の自動保存 (軽量 Submit) と同じ順: 保存の要求を作る → 保存 → 成功したらフィールドに受け入れさせる (読み直さない)
-            var submit = module.GetSubmitData();
-            Assert.That((await client.SubmitAsync([submit]))!.Single().ExceptionMessage, Is.Empty);
-            Assert.That(_requests, Is.Empty);
-            module.AcceptChanges(new SubmitAcceptInfo());
-            await Body(module).MentionNotifying;
-
+            Assert.That(await AutoSaveAsync(module), Is.True);
             Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+
             //同じ控えで 2 回は出さない
             module.AcceptChanges(new SubmitAcceptInfo());
             await Body(module).MentionNotifying;
             Assert.That(_requests.Count, Is.EqualTo(1));
+
+            //続けて文章だけ足した自動保存では出さない。人を足した自動保存では、足した人にだけ出す
+            _sent.Clear();
+            _requests.Clear();
+            await Body(module).SetValueAsync(M("2") + "追記");
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(_requests, Is.Empty);
+            await Body(module).SetValueAsync(M("2") + "追記" + M("4"));
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+        }
+
+        [Test]
+        public async Task 自動保存を待っている間に入れた人には_その本文が保存された自動保存で届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).SetValueAsync(M("2"));
+            //保存の要求が処理されている間に、利用者が次の人を入れる (この本文はまだ保存されない)
+            _duringSave = () => Body(module).SetValueAsync(M("2") + M("4"));
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_requests.Single().Ids, Is.EqualTo(new[] { "2" }));
+
+            //続きを書いて、次の自動保存で本文が保存される。待っている間に入れた人 (4) にここで届く。前に届いた人 (2) には届かない
+            _sent.Clear();
+            _requests.Clear();
+            await Body(module).SetValueAsync(M("2") + M("4") + "続き");
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+            Assert.That(_requests.Single().Ids, Is.EqualTo(new[] { "4" }));
+
+            //その後の自動保存では、もう誰にも出さない
+            _sent.Clear();
+            _requests.Clear();
+            await Body(module).SetValueAsync(M("2") + M("4") + "続きの続き");
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(_requests, Is.Empty);
+        }
+
+        [Test]
+        public async Task 自動保存を待っている間に入れた人には_ほかの項目の変更で起きた自動保存でも届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).SetValueAsync(M("2"));
+            _duringSave = () => Body(module).SetValueAsync(M("2") + M("4"));
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            _sent.Clear();
+            _requests.Clear();
+
+            //本体は、待っている間に変わった本文を「まだ保存していない」として持ち続け、次の自動保存で送る
+            await ((TextField)module.GetField("Title")!).SetValueAsync("見積 (改)");
+            Assert.That(await AutoSaveAsync(module), Is.True);
+            Assert.That(client.SubmitCalls.Last().Single().Update.Single().Fields.ContainsKey("Body"), Is.True);
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+            Assert.That(_requests.Single().Ids, Is.EqualTo(new[] { "4" }));
+        }
+
+        //一覧のセルに本文を置いた親 (ボード 1 = 営業のメモを行にする)
+        async Task<(Module Board, Func<RichTextField> RowBody)> OpenBoardAsync(DbClientServices client)
+        {
+            await _db.ExecuteAsync(Ds, "CREATE TABLE boards (id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT)", new());
+            await _db.ExecuteAsync(Ds, "INSERT INTO boards (dept) VALUES ('営業')", new());
+            var board = new ModuleDesign { Name = "Board", DataSourceName = Ds, DbTable = "boards" };
+            board.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
+            board.Fields.Add(new TextFieldDesign { Name = "Dept", DbColumn = "dept" });
+            board.Fields.Add(new ListFieldDesign
+            {
+                Name = "Memos",
+                CanUpdate = true,
+                SearchCondition = new SearchCondition
+                {
+                    ModuleName = "Memo",
+                    LimitCount = null,
+                    Condition = MultiMatchCondition.And(new FieldVariableMatchCondition { SearchTargetVariable = "Dept.Value", Variable = "Dept.Value", Comparison = MatchComparison.Equal }),
+                },
+            });
+            board.DetailLayouts[""] = new DetailLayoutDesign { DataOnlyFields = { "Dept", "Memos" } };
+            _design.AddModule(board);
+            _design.Modules.Find("Memo")!.ListLayouts[""] = new ListLayoutDesign { Elements = [[new ListElement { FieldName = "Title" }, new ListElement { FieldName = "Body" }]] };
+
+            var module = await client.OpenAsync("Board", "1");
+            var list = (ListField)module.GetField("Memos")!;
+            await list.ReloadAsync();
+            Assert.That(list.Rows.Count, Is.EqualTo(1));
+            return (module, () => Body(((ListField)module.GetField("Memos")!).Rows.Single()));
+        }
+
+        [Test]
+        public async Task 一覧のセルの中の本文は_通常の保存では届かない()
+        {
+            var client = await ClientAsync();
+            var (board, rowBody) = await OpenBoardAsync(client);
+            await rowBody().SetValueAsync(M("2"));
+            Assert.That(await board.SubmitAsync(), Is.True);
+            await rowBody().MentionNotifying;
+
+            //行の本文は保存されるが、親の保存で行のモジュールが作り直されるので、通知の要求は出ない
+            Assert.That(rowBody().Value, Is.EqualTo(M("2")));
+            Assert.That(_requests, Is.Empty);
+        }
+
+        [Test]
+        public async Task 一覧のセルの中の本文は_自動保存では届く()
+        {
+            var client = await ClientAsync();
+            var (board, rowBody) = await OpenBoardAsync(client);
+            var body = rowBody();
+            await body.SetValueAsync(M("2"));
+            var method = typeof(Module).GetMethod("SubmitLightweightAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Assert.That(await (Task<bool?>)method.Invoke(board, null)!, Is.True);
+            await body.MentionNotifying;
+
+            //自動保存は行のモジュールを作り直さないので、行の本文が控えを持ったまま保存の成功を受け取る。要求は行のモジュールのレコードで出る
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            var request = _requests.Single();
+            Assert.That((request.ModuleName, request.RecordId, request.FieldName), Is.EqualTo(("Memo", "1", "Body")));
+        }
+
+        [Test]
+        public async Task 読めないモジュールの保存では要求を出さない()
+        {
+            //投函専用のフォーム (書けるが読めない)。本体は保存した行を読み戻さず、送った内容を入れ直す。サーバーは読めない人の要求では送らないので、画面も出さない
+            var memo = _design.Modules.Find("Memo")!;
+            memo.UserReadCondition.ModuleName = "AppUser";
+            memo.UserReadCondition.Condition = new FieldValueMatchCondition { SearchTargetVariable = "Dept.Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create("開発") };
+            var client = await ClientAsync();
+            var module = await client.CreateNewAsync("Memo");
+            await ((TextField)module.GetField("Dept")!).SetValueAsync("営業");
+            await SaveAsync(module, M("2"));
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+
+            //要求を直接出しても送らない (読めない人は拒否)
+            Assert.That(async () => await NotifyAsync(Request("2", "2")), Throws.InstanceOf<LowCodeAccessDeniedException>());
+            Assert.That(_sent, Is.Empty);
         }
 
         [Test]
@@ -426,6 +574,20 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
                 Assert.That((await NotifyAsync(Request(recordId!, "2"))).SentCount, Is.EqualTo(0));
             }
             Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 人のIdの無い要求でも失敗しない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            //画面は必ず配列で送るが、要求は書き換えられる
+            var response = await _api.ExecuteAsync(new ExtrasRequest
+            {
+                Feature = MentionApiNames.Feature,
+                Action = MentionApiNames.Notify,
+                Payload = "{\"ModuleName\":\"Memo\",\"RecordId\":\"1\",\"FieldName\":\"Body\",\"Ids\":null,\"AllIds\":null}",
+            }, CreateContext());
+            Assert.That(JsonConverterEx.DeserializeObject<MentionNotifyResponse>(response!.Payload)!.SentCount, Is.EqualTo(0));
         }
 
         [Test]
