@@ -6,7 +6,6 @@ using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.EditHistory;
-using Codeer.LowCode.Blazor.Extras.Server.Mention;
 using Codeer.LowCode.Blazor.Extras.Services;
 using Extras.Server.AI;
 
@@ -15,12 +14,6 @@ namespace Extras.Server.Services
     public class CustomizedModuleDataIO : ModuleDataIO
     {
         readonly DesignData _designData;
-
-        /// <summary>メンションの通知メールの失敗 (送れなかった・上限を超えた) を出すログ。Program.cs が設定する。</summary>
-        public static ILoggerFactory? LoggerFactory { get; set; }
-
-        /// <summary>メンションの通知メール。保存の確定・取り消しを DataService が伝える。</summary>
-        public MentionNotifier MentionNotifier { get; }
 
         public CustomizedModuleDataIO(DesignData designData, IAuthenticationContext authenticationContext, IDbAccessor dbAccess, ITemporaryFileManager temporaryFileManager)
             : base(designData, authenticationContext, dbAccess, temporaryFileManager)
@@ -32,17 +25,6 @@ namespace Extras.Server.Services
             AddInterceptor(new AuditIOInterceptor(designData, SystemConfig.Instance.AuditLog.Database));
             //編集履歴: EditHistoryField を置いたモジュールの保存ごとに履歴モジュールへスナップショットを書き、履歴モジュールを読むときは Snapshot を読む人の権限に落とす (結線はこの 1 行)
             AddInterceptor(new EditHistoryRecorder(designData));
-            //メンションの通知メール (RichTextField の MentionMailField): 保存で新しくメンションされた人へのメールを用意し、保存が確定した後に送る。
-            //送るのは保存の応答を返した後なので、送信履歴を書く先は保存した人の DataService を新しく開いて渡す。
-            //編集履歴より後 (内側)・意味検索より前に登録する (意味検索はいちばん内側)
-            MentionNotifier = new MentionNotifier(designData, SystemConfig.Instance.Mail, MailSenderTable.Create,
-                userId =>
-                {
-                    var dataService = new DataService(userId);
-                    return Task.FromResult(new MentionMailScope(dataService.ModuleDataIO, dataService));
-                },
-                message => LoggerFactory?.CreateLogger<MentionNotifier>().LogError("{Message}", message));
-            AddInterceptor(MentionNotifier);
             //意味検索 (SemanticSearchField): 保存した行から索引 (文章と埋め込み) を作る・検索欄の文章を埋め込みにしてから検索する
             AddInterceptor(SemanticSearchIndex.Service.Interceptor);
         }
