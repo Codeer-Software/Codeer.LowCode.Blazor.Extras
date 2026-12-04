@@ -290,11 +290,12 @@ RichTextField が複数あるモジュールでは、フィールドごとに Ma
 - **宛先の人がその本文を読めるかは確かめません。**
 - **1 回の要求で宛先にするのは 500 人まで。** 超えた分は送らず、サーバーのログに出します。
 - **「全員」**: この編集で「全員」が新しく入ったときに、その画面が読んだ候補の全員へ届きます。候補を読んでいない画面 (別の本文から貼り付けた・スクリプトで値を入れた) では、「全員」の通知は出ません (個別のメンションは出ます)。
-- **送る時**: 保存が成功した後です。画面は通知の応答を待ちません (保存の操作は待たされません)。サーバーは、要求の中でメールを送り終えます。
-- **保存の直後に画面を閉じた・通信が切れたとき**: 通知の要求が届かなければ、メールは出ません (保存は残ります)。
+- **送る時**: 保存が成功した後です。画面は通知の応答を待ちません (保存の操作は待たされません)。サーバーは、宛先を確かめて応答を返した後に、裏でメールを送ります。
+- **保存の直後に画面を閉じた・通信が切れたとき**: 通知の要求が届かなければ、メールは出ません (保存は残ります)。要求が届いた後なら、画面を閉じても送ります。
+- **送り終える前にサーバーが止まったとき** (再起動など): 送り終えていないメールは送られません。
 - **メールの失敗・通知の要求の失敗**: 画面には知らせません。サーバーのログに出すだけです。再送はしません。
-- **メールの送信履歴**に残ります (`Mail.HistoryModuleName` を設定していれば)。
-- **監査ログ**には `Mention.Notify` (分類は Export) として、レコードと送った数が残ります。
+- **メールの送信履歴**に残ります (`Mail.HistoryModuleName` を設定していて、ホストの結線で履歴用の接続を渡していれば。下の「ホストの結線」)。
+- **監査ログ**には `Mention.Notify` (分類は Export) として、レコードと送ろうとした数が残ります。送れたかは、サーバーのログとメールの送信履歴で分かります。
 
 サーバーが確かめること (要求の値は画面が送るので、どれも確かめます)。
 
@@ -319,12 +320,21 @@ RichTextField が複数あるモジュールでは、フィールドごとに Ma
 
 #### ホストの結線 (サーバー)
 
-サーバーの `ExtrasApiTable` に 1 行足します (`MailApi`・`ApprovalApi` と同じ引数)。保存の処理 (`CustomizedModuleDataIO`・`DataService`) は変えません。
+サーバーの `ExtrasApiTable` に 1 行足します。保存の処理 (`CustomizedModuleDataIO`・`DataService`) は変えません。
 
 ```csharp
-//メンションの通知メール (RichTextField)。保存が成功した後に画面が呼ぶ
-new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create),
+//メンションの通知メール (RichTextField)。保存が成功した後に画面が呼ぶ。
+//メールは応答を返した後に裏で送るので、送信履歴を書くための DataService を、ユーザー Id を固定して開いて渡す
+new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId =>
+{
+    var dataService = new DataService(userId);
+    return new MentionMailScope(dataService.ModuleDataIO, dataService);
+}),
 ```
+
+- 前の 2 つは `MailApi`・`ApprovalApi` と同じ引数です。
+- 3 つ目は、メールの送信履歴 (`Mail.HistoryModuleName`) を書くための接続を開く処理です (意味検索の再索引の `SemanticSearchApi` と同じ形)。メールは応答を返した後に送るので、要求の接続はもう使えません。渡した `DataService` は、送り終えたら破棄されます。
+- 送信履歴を取らないなら、3 つ目は省けます (`new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create)`)。履歴を取る設定なのに省くと、メールは送られ、履歴は書かれず、サーバーのログに 1 回出ます。
 
 並べていないホストでは、設定してもメールは出ません。Starter のテンプレートには、まだ入っていません。
 

@@ -15,6 +15,7 @@ using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Microsoft.Extensions.Logging;
+using System.Globalization;
 using System.Net;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Mention
@@ -32,7 +33,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
     /// </list>
     /// 「新しく増えたか」は確かめられない (要求が届く時点では、保存の前の本文はもう無い)。書ける人が要求を出し直せば、本文にいる人へもう一度送れる。
     /// 文面は MailField をひな型に、保存したレコードで {変数} を解決して作る (システムの権限で読む。呼んだ人の権限で文面が変わらない)。
-    /// メールは要求の中で送り終える。送信待ちの表は持たず、再送もしない。1 通の失敗で残りを止めない (失敗はログとメールの送信履歴)。
+    /// 要求の中で行うのは、確かめることとメールを作ることまで。送るのは応答を返した後 (裏)。応答は送り終えるのを待たない。
+    /// 送信待ちの表は持たず、再送もしない (プロセスが止まれば、送り終えていない分は送られない)。1 通の失敗で残りを止めない (失敗はログとメールの送信履歴)。
     /// </summary>
     public sealed class MentionApi : IExtrasApiHandler
     {
@@ -48,17 +50,36 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
         //宛先の人 (アドレスが空の人も入る。表示名が空ならサブ表示名)
         sealed record Person(string Address, string DisplayName);
 
+        //1 回の要求で出来上がったメール (応答を返した後に裏で送る)。要求の ModuleDataIO・DB の接続・監査の記録は持たない (応答の後は使えない)
+        sealed record SendJob(string InfraName, List<MailMessage> Mails, MailHistorySource? Source, string UserId, DesignData DesignData, ILogger? Logger);
+
         readonly MailConfig _mail;
         readonly Func<string, IMailSender?> _createSender;
+        readonly Func<string, MentionMailScope>? _openScope;
+        readonly object _sendingSync = new();
+        Task _sending = Task.CompletedTask;
+        int _historySkippedLogged;
 
         /// <param name="mail">appsettings の Mail (通知メールの送信元と履歴モジュール)。</param>
         /// <param name="createSender">送信先の呼び名 → 送信インフラ (テンプレの MailSenderTable.Create)。</param>
-        public MentionApi(MailConfig mail, Func<string, IMailSender?> createSender)
+        /// <param name="openScope">
+        /// 裏で送る間に使う ModuleDataIO を開く (引数は通知の要求を出した人のユーザー Id)。メールの送信履歴 (Mail.HistoryModuleName) を書くのに使う。
+        /// メールは応答を返した後に送るので、要求の ModuleDataIO はもう使えない。履歴を取らない (HistoryModuleName が空) なら呼ばない。
+        /// null なら送信履歴は書かない (メールは送る。履歴を取る設定なのに null なら、ログに 1 回出す)。
+        /// </param>
+        public MentionApi(MailConfig mail, Func<string, IMailSender?> createSender, Func<string, MentionMailScope>? openScope = null)
         {
             ArgumentNullException.ThrowIfNull(mail);
             ArgumentNullException.ThrowIfNull(createSender);
             _mail = mail;
             _createSender = createSender;
+            _openScope = openScope;
+        }
+
+        /// <summary>裏で送っている処理 (テスト用。送っていなければ完了済み)。</summary>
+        internal Task Sending
+        {
+            get { lock (_sendingSync) return _sending; }
         }
 
         public string Feature => MentionApiNames.Feature;
@@ -122,26 +143,85 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             var mails = await BuildMailsAsync(access, context, target, request.RecordId, row, ids);
             if (mails.Count == 0) return response;
 
-            //履歴はシステムの記録なので、操作ユーザーの書き込み権限に依存しない口で書く (画面のメールと同じ)
-            var dispatcher = MailApi.CreateDispatcher(_mail, _createSender, data => access.AddAsync(data), context.DesignData,
-                e => LogError(context, $"Mention notification mail history failed: {e}"));
-            var source = MailDispatcher.CreateSource(request.ModuleName, request.RecordId);
-            foreach (var mail in mails)
+            //送るのは応答を返した後 (裏)。ここでは受け付けた数を返す
+            response.AcceptedCount = mails.Count;
+            //監査ログ: 通知メールを何通送ろうとしたか (宛先は残さない。送れたかは、ログとメールの送信履歴)
+            context.Audit?.AddCount("MentionMail", mails.Count);
+            StartSending(new SendJob(target.Mail.MailInfraName, mails, MailDispatcher.CreateSource(request.ModuleName, request.RecordId),
+                context.UserId, context.DesignData, context.Logger));
+            return response;
+        }
+
+        //裏で送り始める (待たない)。要求が重なれば、要求ごとの送信が並んで走る
+        void StartSending(SendJob job)
+        {
+            var culture = CultureInfo.CurrentCulture;
+            var uiCulture = CultureInfo.CurrentUICulture;
+            Task task;
+            //要求の文脈 (監査ログの AuditContext.Current など) は引き継がない。応答を返した後の送信を、済んだ要求の記録に書き足さない
+            using (ExecutionContext.SuppressFlow())
             {
-                try
+                task = Task.Run(() =>
                 {
-                    var result = await dispatcher.SendAsync(target.Mail.MailInfraName, mail, source);
-                    if (result.IsSuccess) response.SentCount++;
-                    else LogError(context, $"Mention notification mail failed: {result.Failures.FirstOrDefault()?.Error}");
-                }
-                catch (Exception ex)
+                    CultureInfo.CurrentCulture = culture;
+                    CultureInfo.CurrentUICulture = uiCulture;
+                    return SendAsync(job);
+                });
+            }
+            lock (_sendingSync) _sending = _sending.IsCompleted ? task : Task.WhenAll(_sending, task);
+        }
+
+        //1 通ずつ送る。1 通の失敗で残りを止めない。失敗はログだけ (再送しない)。例外は外へ出さない (待つ人がいない)
+        async Task SendAsync(SendJob job)
+        {
+            try
+            {
+                await using var scope = OpenScope(job);
+                var dispatcher = scope == null
+                    ? new MailDispatcher(_mail, _createSender)
+                    //履歴はシステムの記録なので、操作ユーザーの書き込み権限に依存しない口で書く (画面のメールと同じ)
+                    : MailApi.CreateDispatcher(_mail, _createSender, data => scope.ModuleDataIO.CreateSystemAccess().AddAsync(data), job.DesignData,
+                        e => LogError(job.Logger, $"Mention notification mail history failed: {e}"));
+                foreach (var mail in job.Mails)
                 {
-                    LogError(context, $"Mention notification mail failed: {ex.Message}");
+                    try
+                    {
+                        var result = await dispatcher.SendAsync(job.InfraName, mail, job.Source);
+                        if (!result.IsSuccess) LogError(job.Logger, $"Mention notification mail failed: {result.Failures.FirstOrDefault()?.Error}");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError(job.Logger, $"Mention notification mail failed: {ex.Message}");
+                    }
                 }
             }
-            //監査ログ: 通知メールを何通送ったか (宛先は残さない)
-            context.Audit?.AddCount("MentionMail", response.SentCount);
-            return response;
+            catch (Exception ex)
+            {
+                LogError(job.Logger, $"Mention notification mail failed: {ex.Message}");
+            }
+        }
+
+        //メールの送信履歴を書く先を開く。履歴を取らない・開けないときは null (履歴は書かずに、メールは送る)
+        MentionMailScope? OpenScope(SendJob job)
+        {
+            if (string.IsNullOrEmpty(_mail.HistoryModuleName)) return null;
+            if (_openScope == null)
+            {
+                if (Interlocked.Exchange(ref _historySkippedLogged, 1) == 0)
+                {
+                    LogError(job.Logger, "Mention notification mail history is not written because MentionApi was created without openScope.");
+                }
+                return null;
+            }
+            try
+            {
+                return _openScope(job.UserId);
+            }
+            catch (Exception ex)
+            {
+                LogError(job.Logger, $"Mention notification mail history failed: {ex.Message}");
+                return null;
+            }
         }
 
         //通知メールの設定が揃っている RichTextField か (揃っていないものは送らない。設計チェックが指摘する)
@@ -331,6 +411,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
                 : MailVariableResolver.GetValueText(data, variable);
 
         static void LogError(ExtrasApiContext context, string message)
-            => context.Logger?.LogError("{Error}", message);
+            => LogError(context.Logger, message);
+
+        static void LogError(ILogger? logger, string message)
+            => logger?.LogError("{Error}", message);
     }
 }

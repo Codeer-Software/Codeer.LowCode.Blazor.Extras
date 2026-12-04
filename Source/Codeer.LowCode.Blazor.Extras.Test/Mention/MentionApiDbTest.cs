@@ -8,6 +8,7 @@ using Codeer.LowCode.Blazor.Extras.Fields;
 using Codeer.LowCode.Blazor.Extras.Mail;
 using Codeer.LowCode.Blazor.Extras.Mention;
 using Codeer.LowCode.Blazor.Extras.Server.Api;
+using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
 using Codeer.LowCode.Blazor.Extras.Server.Mail;
 using Codeer.LowCode.Blazor.Extras.Server.Mention;
@@ -29,6 +30,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
     /// <summary>
     /// メンションの通知メール (画面の RichTextField → 共通の API の Mention.Notify → MentionApi)。実 DB (SQLite) で、クライアントの Module の保存から、
     /// 保存が成功した後に画面が出す通知の要求、サーバーが確かめて送るところまでを通す (共通の API は ExtrasTransport.Handler で直結)。
+    /// サーバーは応答を返した後に裏で送るので、テストは裏の送信 (MentionApi.Sending) が終わるのを待ってから確かめる。
     /// ユーザー: 1 山田 (営業・保存する人) / 2 佐藤 (営業) / 3 鈴木 (営業・アドレスなし) / 4 高橋 (開発) / 5 退職 (営業・無効)。メモ 1 = 営業。
     /// </summary>
     public class MentionApiDbTest : IAuthenticationContext
@@ -38,11 +40,17 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         DbAccessor _db = null!;
         DesignData _design = null!;
         ExtrasApi _api = null!;
+        MentionApi _mentionApi = null!;
         Func<ExtrasRequest, Task<ExtrasResponse?>>? _savedHandler;
         readonly List<MailMessage> _sent = new();
         readonly List<string> _errors = new();
         readonly List<MentionNotifyRequest> _requests = new();
         bool _senderThrows;
+        //送信インフラを止めておく栓 (null でなければ、完了するまで送信が進まない)
+        TaskCompletionSource? _senderGate;
+        //裏の送信のために開いた接続 (開いた人のユーザー Id) と、閉じた数
+        readonly List<string> _scopeUsers = new();
+        int _scopeClosed;
         bool _failSave;
         //保存の要求がサーバーで処理されている間に 1 回だけ呼ぶ処理 (保存を待っている間の画面の操作の代わり)
         Func<Task>? _duringSave;
@@ -54,11 +62,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         {
             public int MaxBulkCount => 10000;
 
-            public Task<MailSendResult> SendAsync(MailMessage message)
+            public async Task<MailSendResult> SendAsync(MailMessage message)
             {
+                if (owner._senderGate != null) await owner._senderGate.Task;
                 if (owner._senderThrows) throw new InvalidOperationException("mail infrastructure down");
-                owner._sent.Add(message);
-                return Task.FromResult(new MailSendResult { TotalCount = 1, SuccessCount = 1 });
+                lock (owner._sent) owner._sent.Add(message);
+                return new MailSendResult { TotalCount = 1, SuccessCount = 1 };
             }
 
             public Task<MailSendResult> SendBulkAsync(MailBulkTemplate template, List<MailBulkRecipient> recipients)
@@ -86,7 +95,19 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
             public bool IsEnabled(LogLevel logLevel) => true;
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-                => errors.Add(formatter(state, exception));
+            {
+                lock (errors) errors.Add(formatter(state, exception));
+            }
+        }
+
+        //裏の送信のために開いた接続の持ち主 (送り終えたら閉じられる)
+        class ScopeOwner(MentionApiDbTest owner) : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync()
+            {
+                Interlocked.Increment(ref owner._scopeClosed);
+                return ValueTask.CompletedTask;
+            }
         }
 
         [SetUp]
@@ -97,6 +118,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             _errors.Clear();
             _requests.Clear();
             _senderThrows = false;
+            _senderGate = null;
+            _scopeUsers.Clear();
+            _scopeClosed = 0;
             _failSave = false;
             _duringSave = null;
             _userId = "1";
@@ -104,26 +128,45 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             _db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
             await _db.ExecuteAsync(Ds, "CREATE TABLE app_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login TEXT, dept TEXT, email TEXT, is_active INTEGER)", new());
             await _db.ExecuteAsync(Ds, "CREATE TABLE memos (id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT, title TEXT, body TEXT)", new());
+            await _db.ExecuteAsync(Ds, "CREATE TABLE mail_histories (id INTEGER PRIMARY KEY AUTOINCREMENT, sent_at DATETIME, mail_infra_name TEXT, subject TEXT, total_count INTEGER, success_count INTEGER, failure_details TEXT, source_module TEXT, source_id TEXT)", new());
             await _db.ExecuteAsync(Ds, "INSERT INTO app_users (name, login, dept, email, is_active) VALUES " +
                 "('山田', 'yamada', '営業', 'yamada@example.com', 1), ('佐藤', 'sato', '営業', 'sato@example.com', 1), ('鈴木', 'suzuki', '営業', NULL, 1), " +
                 "('高橋', 'takahashi', '開発', 'takahashi@example.com', 1), ('退職', 'taishoku', '営業', 'taishoku@example.com', 0)", new());
             await _db.ExecuteAsync(Ds, "INSERT INTO memos (dept, title, body) VALUES ('営業', '見積', '')", new());
             CreateDesign();
 
-            //ホストの ExtrasApiTable と同じ 1 行。画面の要求は、共通の口の Handler でこの API に直結する
-            _api = new ExtrasApi { Handlers = { new MentionApi(new MailConfig { DefaultInfraName = "Fake" }, _ => new FakeMailSender(this)) } };
+            //画面の要求は、共通の口の Handler でこの API に直結する。サーバーは応答を返した後に裏で送るので、送り終えるのも待つ
+            UseApi(new MailConfig { DefaultInfraName = "Fake" }, openScope: null);
             _savedHandler = ExtrasTransport.Handler;
-            ExtrasTransport.Handler = request =>
+            ExtrasTransport.Handler = async request =>
             {
                 if (request.Feature == MentionApiNames.Feature) _requests.Add(ExtrasApi.ReadPayload<MentionNotifyRequest>(request.Payload));
-                return _api.ExecuteAsync(request, CreateContext());
+                var response = await _api.ExecuteAsync(request, CreateContext());
+                await _mentionApi.Sending;
+                return response;
             };
+        }
+
+        //ホストの ExtrasApiTable と同じ 1 行
+        void UseApi(MailConfig mail, Func<string, MentionMailScope>? openScope)
+        {
+            _mentionApi = new MentionApi(mail, _ => new FakeMailSender(this), openScope);
+            _api = new ExtrasApi { Handlers = { _mentionApi } };
+        }
+
+        //裏の送信のために、要求を出した人の ModuleDataIO を開く (ホストは DataService を新しく作る)
+        MentionMailScope OpenScope(string userId)
+        {
+            lock (_scopeUsers) _scopeUsers.Add(userId);
+            return new MentionMailScope(CreateIO(), new ScopeOwner(this));
         }
 
         [TearDown]
         public async Task TearDown()
         {
             ExtrasTransport.Handler = _savedHandler;
+            _senderGate?.TrySetResult();
+            await _mentionApi.Sending;
             await _db.DisposeAsync();
             SqliteTestDb.Delete(_dbFile);
         }
@@ -173,6 +216,19 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             });
             memo.DetailLayouts[""] = new DetailLayoutDesign { DataOnlyFields = { "Dept", "Title", "Body" } };
             _design.AddModule(memo);
+
+            //メールの送信履歴のモジュール (Mail.HistoryModuleName に指定したときだけ使う。役割は予約名のフィールド)
+            var history = new ModuleDesign { Name = "MailHistory", DataSourceName = Ds, DbTable = "mail_histories" };
+            history.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
+            history.Fields.Add(new DateTimeFieldDesign { Name = "SentAt", DbColumn = "sent_at" });
+            history.Fields.Add(new TextFieldDesign { Name = "MailInfraName", DbColumn = "mail_infra_name" });
+            history.Fields.Add(new TextFieldDesign { Name = "Subject", DbColumn = "subject" });
+            history.Fields.Add(new NumberFieldDesign { Name = "TotalCount", DbColumn = "total_count" });
+            history.Fields.Add(new NumberFieldDesign { Name = "SuccessCount", DbColumn = "success_count" });
+            history.Fields.Add(new TextFieldDesign { Name = "FailureDetails", DbColumn = "failure_details" });
+            history.Fields.Add(new TextFieldDesign { Name = "SourceModule", DbColumn = "source_module" });
+            history.Fields.Add(new TextFieldDesign { Name = "SourceId", DbColumn = "source_id" });
+            _design.AddModule(history);
         }
 
         //要求ごとに ModuleDataIO を作る (ホストと同じ)
@@ -237,8 +293,16 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             Assert.That(results.Single().ExceptionMessage, Is.Empty);
         }
 
-        //通知の要求を直接出す (画面が送る値を書き換えた要求)
+        //通知の要求を直接出し (画面が送る値を書き換えた要求)、サーバーが裏で送り終えるのを待つ
         async Task<MentionNotifyResponse> NotifyAsync(MentionNotifyRequest request)
+        {
+            var response = await RespondAsync(request);
+            await _mentionApi.Sending;
+            return response;
+        }
+
+        //通知の要求を直接出し、応答だけを受け取る (サーバーが裏で送り終えるのは待たない)
+        async Task<MentionNotifyResponse> RespondAsync(MentionNotifyRequest request)
         {
             var response = await _api.ExecuteAsync(new ExtrasRequest
             {
@@ -248,6 +312,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             }, CreateContext());
             return JsonConverterEx.DeserializeObject<MentionNotifyResponse>(response!.Payload)!;
         }
+
+        async Task<List<IDictionary<string, object>>> HistoryAsync()
+            => await _db.QueryAsync(Ds, "SELECT * FROM mail_histories ORDER BY id", new());
 
         static MentionNotifyRequest Request(string recordId, params string[] ids)
             => new() { ModuleName = "Memo", RecordId = recordId, FieldName = "Body", Ids = ids.ToList() };
@@ -545,13 +612,13 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             //本文にいない人 (4) は送らない。「全員」が本文に無ければ、全員の宛先も使わない
             var request = Request("1", "2", "4");
             request.AllIds = ["4"];
-            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(1));
+            Assert.That((await NotifyAsync(request)).AcceptedCount, Is.EqualTo(1));
             Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
 
             //本文に「全員」があれば使う
             _sent.Clear();
             await WriteBodyAsync("1", All);
-            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(1));
+            Assert.That((await NotifyAsync(request)).AcceptedCount, Is.EqualTo(1));
             Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
         }
 
@@ -560,7 +627,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         {
             var ids = new[] { "2", "3", "5", "999", "abc", "99999999999999999999999" };
             await WriteBodyAsync("1", string.Concat(ids.Select(M)));
-            Assert.That((await NotifyAsync(Request("1", ids))).SentCount, Is.EqualTo(1));
+            Assert.That((await NotifyAsync(Request("1", ids))).AcceptedCount, Is.EqualTo(1));
             Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
             Assert.That(_errors, Is.Empty);
         }
@@ -571,7 +638,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             await WriteBodyAsync("1", M("2"));
             foreach (var recordId in new[] { "999", "abc", string.Empty, IdFieldData.NewId().Value })
             {
-                Assert.That((await NotifyAsync(Request(recordId!, "2"))).SentCount, Is.EqualTo(0));
+                Assert.That((await NotifyAsync(Request(recordId!, "2"))).AcceptedCount, Is.EqualTo(0));
             }
             Assert.That(_sent, Is.Empty);
         }
@@ -587,7 +654,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
                 Action = MentionApiNames.Notify,
                 Payload = "{\"ModuleName\":\"Memo\",\"RecordId\":\"1\",\"FieldName\":\"Body\",\"Ids\":null,\"AllIds\":null}",
             }, CreateContext());
-            Assert.That(JsonConverterEx.DeserializeObject<MentionNotifyResponse>(response!.Payload)!.SentCount, Is.EqualTo(0));
+            Assert.That(JsonConverterEx.DeserializeObject<MentionNotifyResponse>(response!.Payload)!.AcceptedCount, Is.EqualTo(0));
         }
 
         [Test]
@@ -607,12 +674,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             memo.UserWriteCondition.Condition = null;
             memo.DataReadCondition.ModuleName = "Memo";
             memo.DataReadCondition.Condition = new FieldVariableMatchCondition { SearchTargetVariable = "Dept.Value", Variable = "CurrentUser.Dept.Value", Comparison = MatchComparison.Equal };
-            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(0));
+            Assert.That((await NotifyAsync(Request("1", "2"))).AcceptedCount, Is.EqualTo(0));
             Assert.That(_sent, Is.Empty);
 
             //同じ部署の人なら送る
             _userId = "1";
-            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(1));
+            Assert.That((await NotifyAsync(Request("1", "2"))).AcceptedCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -625,7 +692,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
 
             var body = _design.Modules.Find("Memo")!.Fields.OfType<RichTextFieldDesign>().Single();
             body.MentionMailField = string.Empty;
-            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(0));
+            Assert.That((await NotifyAsync(Request("1", "2"))).AcceptedCount, Is.EqualTo(0));
             Assert.That(_sent, Is.Empty);
 
             //画面も要求を出さない
@@ -640,9 +707,125 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         {
             await WriteBodyAsync("1", M("2") + M("4"));
             _senderThrows = true;
-            Assert.That((await NotifyAsync(Request("1", "2", "4"))).SentCount, Is.EqualTo(0));
+            //応答の数は受け付けた数 (送れたかは応答では分からない)
+            Assert.That((await NotifyAsync(Request("1", "2", "4"))).AcceptedCount, Is.EqualTo(2));
+            Assert.That(_sent, Is.Empty);
             Assert.That(_errors.Count, Is.EqualTo(2));
             Assert.That(_errors, Has.All.Contains("mail infrastructure down"));
+        }
+
+        [Test]
+        public async Task 監査ログには受け付けた数を残す()
+        {
+            await WriteBodyAsync("1", M("2") + M("4"));
+            _senderThrows = true;
+            var audit = new AuditContext();
+            AuditContext.Current = audit;
+            try
+            {
+                await NotifyAsync(Request("1", "2", "4"));
+            }
+            finally
+            {
+                AuditContext.Current = null;
+            }
+            var target = audit.Event.Targets.Single();
+            Assert.That((target.Module, target.Id, target.Operation), Is.EqualTo(("Memo", "1", "MentionMail:Body")));
+            //裏の送信は済んだ要求の記録に書き足さないので、送れなくても数は受け付けた数のまま
+            Assert.That(audit.ComposeDetail(), Is.EqualTo("MentionMail=2"));
+            Assert.That(_errors.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task 応答は送り終えるのを待たずに返す()
+        {
+            await WriteBodyAsync("1", M("2") + M("4"));
+            _senderGate = new TaskCompletionSource();
+
+            //送信インフラが止まっていても、応答は返る (受け付けた数)
+            var response = await RespondAsync(Request("1", "2", "4"));
+            Assert.That(response.AcceptedCount, Is.EqualTo(2));
+            Assert.That(_mentionApi.Sending.IsCompleted, Is.False);
+            Assert.That(_sent, Is.Empty);
+
+            //送信インフラが動けば、裏で送り終える
+            _senderGate.SetResult();
+            await _mentionApi.Sending;
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com", "takahashi@example.com" }));
+            Assert.That(_errors, Is.Empty);
+        }
+
+        [Test]
+        public async Task 要求が重なっても_それぞれの要求の分を送り終える()
+        {
+            await WriteBodyAsync("1", M("2") + M("4"));
+            _senderGate = new TaskCompletionSource();
+            await RespondAsync(Request("1", "2"));
+            await RespondAsync(Request("1", "4"));
+            Assert.That(_sent, Is.Empty);
+
+            _senderGate.SetResult();
+            await _mentionApi.Sending;
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com", "takahashi@example.com" }));
+        }
+
+        [Test]
+        public async Task 送信履歴は_裏で開いた接続に書き_送り終えたら閉じる()
+        {
+            UseApi(new MailConfig { DefaultInfraName = "Fake", HistoryModuleName = "MailHistory" }, OpenScope);
+            await WriteBodyAsync("1", M("2") + M("4"));
+            _senderGate = new TaskCompletionSource();
+
+            //応答を返した時点では、履歴はまだ無い
+            await RespondAsync(Request("1", "2", "4"));
+            Assert.That(await HistoryAsync(), Is.Empty);
+
+            _senderGate.SetResult();
+            await _mentionApi.Sending;
+            Assert.That(_errors, Is.Empty);
+            //接続は要求を出した人で 1 回開き、送り終えたら閉じる
+            Assert.That(_scopeUsers, Is.EqualTo(new[] { "1" }));
+            Assert.That(_scopeClosed, Is.EqualTo(1));
+            //履歴は 1 通に 1 行。送信元は本文のあるレコード
+            var history = await HistoryAsync();
+            Assert.That(history.Count, Is.EqualTo(2));
+            Assert.That(history.Select(e => $"{e["source_module"]}:{e["source_id"]}:{e["success_count"]}"), Has.All.EqualTo("Memo:1:1"));
+        }
+
+        [Test]
+        public async Task 履歴を取る設定で接続を開く口が無ければ_履歴は書かずに送り_ログに一回だけ出す()
+        {
+            UseApi(new MailConfig { DefaultInfraName = "Fake", HistoryModuleName = "MailHistory" }, openScope: null);
+            await WriteBodyAsync("1", M("2"));
+
+            await NotifyAsync(Request("1", "2"));
+            await NotifyAsync(Request("1", "2"));
+            Assert.That(_sent.Count, Is.EqualTo(2));
+            Assert.That(await HistoryAsync(), Is.Empty);
+            Assert.That(_errors.Single(), Does.Contain("without openScope"));
+        }
+
+        [Test]
+        public async Task 接続を開けなくても_履歴は書かずに送る()
+        {
+            UseApi(new MailConfig { DefaultInfraName = "Fake", HistoryModuleName = "MailHistory" }, _ => throw new InvalidOperationException("cannot open"));
+            await WriteBodyAsync("1", M("2"));
+
+            await NotifyAsync(Request("1", "2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(await HistoryAsync(), Is.Empty);
+            Assert.That(_errors.Single(), Does.Contain("cannot open"));
+        }
+
+        [Test]
+        public async Task 履歴を取らない設定なら_接続を開かない()
+        {
+            UseApi(new MailConfig { DefaultInfraName = "Fake" }, OpenScope);
+            await WriteBodyAsync("1", M("2"));
+
+            await NotifyAsync(Request("1", "2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_scopeUsers, Is.Empty);
         }
 
         [Test]
@@ -656,7 +839,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             request.AllIds = Enumerable.Range(6, count).Select(i => i.ToString()).ToList();
             await WriteBodyAsync("1", All);
 
-            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(MentionApi.MaxMailsPerRequest));
+            Assert.That((await NotifyAsync(request)).AcceptedCount, Is.EqualTo(MentionApi.MaxMailsPerRequest));
             Assert.That(_sent.Count, Is.EqualTo(MentionApi.MaxMailsPerRequest));
             Assert.That(_errors.Single(), Does.Contain("10 recipients were skipped"));
         }

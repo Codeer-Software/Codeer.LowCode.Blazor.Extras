@@ -31,8 +31,12 @@ namespace Extras.Server.Services
                 new WebApiApi(SystemConfig.Instance.WebApi),
                 //承認フロー (ApprovalFlowField)。順番到達の通知メールはメンバー契約の TurnNotifyMail が設定されているときだけ
                 new ApprovalApi(SystemConfig.Instance.Mail, MailSenderTable.Create),
-                //メンションの通知メール (RichTextField)。保存が成功した後に画面が呼ぶ
-                new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create),
+                //メンションの通知メール (RichTextField)。保存が成功した後に画面が呼ぶ。メールは応答を返した後に裏で送るので、送信履歴を書くための DataService をユーザー Id を固定して開いて渡す
+                new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId =>
+                {
+                    var dataService = new DataService(userId);
+                    return new MentionMailScope(dataService.ModuleDataIO, dataService);
+                }),
                 //AI チャット (AIChatField)。Agent は AI/AIChatAgentTable で選ばれる
                 new AIChatApi(AIChatAgentTable.Service),
                 //意味検索の再索引 (SemanticSearchField のスクリプト)。バックグラウンドではリクエストの HttpContext が無いので、ユーザー Id を固定した DataService を開いて渡す
