@@ -57,7 +57,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         /// <summary>
         /// メンションされた人に送る通知メールの文面にする MailField (同じモジュールのフィールド) の名前。空なら通知しない。
         /// 件名・本文の {変数} は保存したレコードで解決する。宛先は MailField の宛先ではなく、メンションされた人の <see cref="MentionMailAddressField"/>。
-        /// 送るのはサーバー (MentionNotifier。ホストの結線が要る)。
+        /// 送るのはサーバー (MentionApi。保存が成功した後に画面が呼ぶ。ホストの ExtrasApiTable に並べる)。
         /// </summary>
         [Designer(Index = 4, CandidateType = CandidateType.Field, DisplayName = "$RichTextFieldMentionMailField")]
         [TargetFieldType(Types = [typeof(MailFieldDesign)])]

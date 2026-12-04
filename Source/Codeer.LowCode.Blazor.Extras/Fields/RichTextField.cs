@@ -1,8 +1,11 @@
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DataLogic;
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Api;
 using Codeer.LowCode.Blazor.Extras.Data;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Mention;
+using Codeer.LowCode.Blazor.Extras.Services;
 using Codeer.LowCode.Blazor.Json;
 using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -10,6 +13,7 @@ using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.RequestInterfaces;
 using Codeer.LowCode.Blazor.Script;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Codeer.LowCode.Blazor.Extras.Fields
 {
@@ -38,22 +42,96 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         /// <summary>今の値に「全員」のメンションが入っているか。</summary>
         public bool MentionsAll => MentionHtml.MentionsAll(Value);
 
-        //通知メールを送る設定で、この編集で「全員」が新しく入ったとき (開いたときの本文には無く、今の本文にある) だけ、最後に読んだ候補の全員の Id を保存に載せる。
-        //サーバーは一覧の検索条件を再現できないので、候補を読んだ画面が「全員」の宛先を伝える。候補を読んでいなければ載せない (「全員」の通知は出ない)
+        //保存で増えたメンションの控え (保存の要求を作るときに取り、保存が成功したら通知の要求にして送る)
+        sealed record MentionChange(string RecordId, bool IsNewRecord, List<string> Ids, List<string> AllIds);
+        MentionChange? _mentionChange;
+
+        /// <summary>通知の要求を送っている処理 (テスト用。送っていなければ完了済み)。画面は応答を待たない。</summary>
+        internal Task MentionNotifying { get; private set; } = Task.CompletedTask;
+
+        //通知メールを送る設定のとき、保存の要求を作るたびに、この保存で増えるメンションを控える (保存の要求には何も足さない)。
+        //増えた人 = 今の本文にいて、開いたとき (前に保存したとき) の本文にいなかった人。
+        //「全員」は、新しく入ったときだけ、最後に読んだ候補の全員の Id を宛先にする (サーバーは一覧の検索条件を再現できないので、候補を読んだ画面が伝える。
+        //候補を読んでいなければ「全員」の通知は出ない)。
+        //送るのは保存が成功した後 = 通常の保存は読み直し (InitializeDataAsync)、自動保存は AcceptChanges (本体は通常の保存の成功をフィールドに知らせない)
         [ScriptHide]
         public override FieldSubmitData GetSubmitData()
         {
-            var submit = base.GetSubmitData();
-            if (!Design.UsesMentionMail || _mentionPeople.Count == 0) return submit;
-            if (!MentionHtml.MentionsAll(Current.Value) || MentionHtml.MentionsAll(Source.Value)) return submit;
-            submit.ExtendedData.Add(new MentionAllRecipientsData
+            _mentionChange = CreateMentionChange();
+            return base.GetSubmitData();
+        }
+
+        MentionChange? CreateMentionChange()
+        {
+            if (!Design.UsesMentionMail || Services.AppInfoService.IsDesignMode) return null;
+            var ids = MentionHtml.GetMentionedIds(Current.Value).Except(MentionHtml.GetMentionedIds(Source.Value)).ToList();
+            var allIds = MentionHtml.MentionsAll(Current.Value) && !MentionHtml.MentionsAll(Source.Value)
+                ? _mentionPeople.Select(e => e.Id).ToList()
+                : new List<string>();
+            if (ids.Count == 0 && allIds.Count == 0) return null;
+            return new MentionChange(RecordId(), Module.IsNewData, ids, allIds);
+        }
+
+        string RecordId() => Module.GetField<IdField>(SystemFieldNames.Id)?.Value ?? string.Empty;
+
+        //通常の保存が成功すると、本体は同じモジュールを読み直す (失敗したときは読み直さない)。
+        //控えがあり、読み直した本文に増えた人が入っていれば、保存が成功したものとして通知の要求を出す。控えは、当たっても外れてもここで捨てる
+        [ScriptHide]
+        public override async Task InitializeDataAsync(FieldDataBase? data)
+        {
+            await base.InitializeDataAsync(data);
+            var change = _mentionChange;
+            _mentionChange = null;
+            if (change == null) return;
+
+            //別のレコードを読んだときは出さない (新規作成は Id が決まるのが保存の後なので比べない)
+            var recordId = RecordId();
+            if (!change.IsNewRecord && change.RecordId != recordId) return;
+            var inBody = MentionHtml.GetMentionedIds(Value).ToHashSet();
+            var ids = change.Ids.Where(inBody.Contains).ToList();
+            var allIds = MentionHtml.MentionsAll(Value) ? change.AllIds : new List<string>();
+            NotifyMention(recordId, ids, allIds);
+        }
+
+        //自動保存が成功すると、本体は読み直さずにここを呼ぶ
+        [ScriptHide]
+        public override void AcceptChanges(SubmitAcceptInfo info)
+        {
+            base.AcceptChanges(info);
+            var change = _mentionChange;
+            _mentionChange = null;
+            if (change != null) NotifyMention(RecordId(), change.Ids, change.AllIds);
+        }
+
+        //通知の要求を出す。応答は待たない (保存の操作を待たせない)。失敗しても画面には知らせない (保存は成功している。サーバーのログに出る)
+        void NotifyMention(string recordId, List<string> ids, List<string> allIds)
+        {
+            if (ids.Count == 0 && allIds.Count == 0) return;
+            if (string.IsNullOrEmpty(recordId) || IdFieldData.IsTemporaryId(recordId)) return;
+            var http = Services.Provider?.GetService<IHttpService>();
+            if (!ExtrasTransport.CanSend(http)) return;
+            var request = new MentionNotifyRequest
             {
                 ModuleName = Module.Design.Name,
-                RecordId = Module.GetField<IdField>(SystemFieldNames.Id)?.Value ?? string.Empty,
+                RecordId = recordId,
                 FieldName = Design.Name,
-                Ids = _mentionPeople.Select(e => e.Id).ToList(),
-            });
-            return submit;
+                Ids = ids,
+                AllIds = allIds,
+            };
+            var previous = MentionNotifying;
+            MentionNotifying = SendAsync();
+
+            async Task SendAsync()
+            {
+                try
+                {
+                    await previous;
+                    await ExtrasTransport.CallAsync<MentionNotifyResponse>(http, MentionApiNames.Feature, MentionApiNames.Notify, request, loading: false, onError: (_, _) => { });
+                }
+                catch (Exception)
+                {
+                }
+            }
         }
 
         [ScriptHide]

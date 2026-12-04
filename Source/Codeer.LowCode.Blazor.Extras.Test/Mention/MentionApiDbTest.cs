@@ -1,0 +1,526 @@
+using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DbAccess;
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Api;
+using Codeer.LowCode.Blazor.Extras.Data;
+using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Fields;
+using Codeer.LowCode.Blazor.Extras.Mail;
+using Codeer.LowCode.Blazor.Extras.Mention;
+using Codeer.LowCode.Blazor.Extras.Server.Api;
+using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
+using Codeer.LowCode.Blazor.Extras.Server.Mail;
+using Codeer.LowCode.Blazor.Extras.Server.Mention;
+using Codeer.LowCode.Blazor.Extras.Test.Harness;
+using Codeer.LowCode.Blazor.Json;
+using Codeer.LowCode.Blazor.OperatingModel;
+using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
+using Codeer.LowCode.Blazor.SystemSettings;
+using Codeer.LowCode.Blazor.Utils;
+using Microsoft.Extensions.Logging;
+
+namespace Codeer.LowCode.Blazor.Extras.Test.Mention
+{
+    /// <summary>
+    /// メンションの通知メール (画面の RichTextField → 共通の API の Mention.Notify → MentionApi)。実 DB (SQLite) で、クライアントの Module の保存から、
+    /// 保存が成功した後に画面が出す通知の要求、サーバーが確かめて送るところまでを通す (共通の API は ExtrasTransport.Handler で直結)。
+    /// ユーザー: 1 山田 (営業・保存する人) / 2 佐藤 (営業) / 3 鈴木 (営業・アドレスなし) / 4 高橋 (開発) / 5 退職 (営業・無効)。メモ 1 = 営業。
+    /// </summary>
+    public class MentionApiDbTest : IAuthenticationContext
+    {
+        const string Ds = "Main";
+        string _dbFile = string.Empty;
+        DbAccessor _db = null!;
+        DesignData _design = null!;
+        ExtrasApi _api = null!;
+        Func<ExtrasRequest, Task<ExtrasResponse?>>? _savedHandler;
+        readonly List<MailMessage> _sent = new();
+        readonly List<string> _errors = new();
+        readonly List<MentionNotifyRequest> _requests = new();
+        bool _senderThrows;
+        bool _failSave;
+        string _userId = "1";
+
+        public Task<string> GetCurrentUserIdAsync() => Task.FromResult(_userId);
+
+        class FakeMailSender(MentionApiDbTest owner) : IMailSender
+        {
+            public int MaxBulkCount => 10000;
+
+            public Task<MailSendResult> SendAsync(MailMessage message)
+            {
+                if (owner._senderThrows) throw new InvalidOperationException("mail infrastructure down");
+                owner._sent.Add(message);
+                return Task.FromResult(new MailSendResult { TotalCount = 1, SuccessCount = 1 });
+            }
+
+            public Task<MailSendResult> SendBulkAsync(MailBulkTemplate template, List<MailBulkRecipient> recipients)
+                => throw new NotSupportedException();
+        }
+
+        //本体の保存が済んだ後で失敗にする (保存は取り消される)
+        class FailSave(MentionApiDbTest owner) : IModuleDataIOInterceptor
+        {
+            public async Task<List<ModuleSubmitResult>> SubmitAsync(ModuleDataIO io, SubmitContext context, List<ModuleSubmitData> transactionData, Func<Task<List<ModuleSubmitResult>>> next)
+            {
+                var results = await next();
+                if (owner._failSave) foreach (var result in results) result.ExceptionMessage = "failed after save";
+                return results;
+            }
+
+            public Task GetListAsync(ModuleDataIO io, SearchCondition condition, Paging<ModuleData> result) => Task.CompletedTask;
+        }
+
+        class ErrorLogger(List<string> errors) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => errors.Add(formatter(state, exception));
+        }
+
+        [SetUp]
+        public async Task SetUp()
+        {
+            DbAccessor.ClearTableDefinitionCache();
+            _sent.Clear();
+            _errors.Clear();
+            _requests.Clear();
+            _senderThrows = false;
+            _failSave = false;
+            _userId = "1";
+            _dbFile = Path.Combine(Path.GetTempPath(), $"mention_api_test_{Guid.NewGuid():N}.db");
+            _db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
+            await _db.ExecuteAsync(Ds, "CREATE TABLE app_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login TEXT, dept TEXT, email TEXT, is_active INTEGER)", new());
+            await _db.ExecuteAsync(Ds, "CREATE TABLE memos (id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT, title TEXT, body TEXT)", new());
+            await _db.ExecuteAsync(Ds, "INSERT INTO app_users (name, login, dept, email, is_active) VALUES " +
+                "('山田', 'yamada', '営業', 'yamada@example.com', 1), ('佐藤', 'sato', '営業', 'sato@example.com', 1), ('鈴木', 'suzuki', '営業', NULL, 1), " +
+                "('高橋', 'takahashi', '開発', 'takahashi@example.com', 1), ('退職', 'taishoku', '営業', 'taishoku@example.com', 0)", new());
+            await _db.ExecuteAsync(Ds, "INSERT INTO memos (dept, title, body) VALUES ('営業', '見積', '')", new());
+            CreateDesign();
+
+            //ホストの ExtrasApiTable と同じ 1 行。画面の要求は、共通の口の Handler でこの API に直結する
+            _api = new ExtrasApi { Handlers = { new MentionApi(new MailConfig { DefaultInfraName = "Fake" }, _ => new FakeMailSender(this)) } };
+            _savedHandler = ExtrasTransport.Handler;
+            ExtrasTransport.Handler = request =>
+            {
+                if (request.Feature == MentionApiNames.Feature) _requests.Add(ExtrasApi.ReadPayload<MentionNotifyRequest>(request.Payload));
+                return _api.ExecuteAsync(request, CreateContext());
+            };
+        }
+
+        [TearDown]
+        public async Task TearDown()
+        {
+            ExtrasTransport.Handler = _savedHandler;
+            await _db.DisposeAsync();
+            SqliteTestDb.Delete(_dbFile);
+        }
+
+        void CreateDesign()
+        {
+            _design = new DesignData();
+
+            var user = new ModuleDesign { Name = "AppUser", DataSourceName = Ds, DbTable = "app_users" };
+            user.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
+            user.Fields.Add(new TextFieldDesign { Name = "Name", DbColumn = "name" });
+            user.Fields.Add(new TextFieldDesign { Name = "Login", DbColumn = "login" });
+            user.Fields.Add(new TextFieldDesign { Name = "Dept", DbColumn = "dept" });
+            user.Fields.Add(new TextFieldDesign { Name = "Email", DbColumn = "email" });
+            user.Fields.Add(new BooleanFieldDesign { Name = "IsActive", DbColumn = "is_active" });
+            user.Fields.Add(new LoginAccountContractFieldDesign { Name = "Account", LoginName = "Login", IsActive = "IsActive" });
+            user.ListLayouts[""] = new ListLayoutDesign { Elements = [[new ListElement { FieldName = "Name" }, new ListElement { FieldName = "Login" }]] };
+            _design.AddModule(user);
+            _design.AppSettings.CurrentUserModuleDesignName = user.Name;
+
+            var memo = new ModuleDesign { Name = "Memo", DataSourceName = Ds, DbTable = "memos" };
+            memo.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
+            memo.Fields.Add(new TextFieldDesign { Name = "Dept", DbColumn = "dept" });
+            memo.Fields.Add(new TextFieldDesign { Name = "Title", DbColumn = "title" });
+            memo.Fields.Add(new ListFieldDesign
+            {
+                Name = "Users",
+                SearchCondition = new SearchCondition
+                {
+                    ModuleName = "AppUser",
+                    LimitCount = null,
+                    Condition = MultiMatchCondition.And(new FieldVariableMatchCondition { SearchTargetVariable = "Dept.Value", Variable = "Dept.Value", Comparison = MatchComparison.Equal }),
+                    SortConditions = { new SortCondition { Variable = "Id.Value" } },
+                },
+            });
+            memo.Fields.Add(new RichTextFieldDesign
+            {
+                Name = "Body", DbColumn = "body",
+                MentionListField = "Users", MentionDisplayNameField = "Name", MentionDisplayNameSubField = "Login",
+                MentionMailField = "Notify", MentionMailAddressField = "Email",
+            });
+            memo.Fields.Add(new MailFieldDesign
+            {
+                Name = "Notify",
+                Subject = "{MentionSender} さんが「{Title.Value}」であなたをメンションしました",
+                Body = "{MentionRecipient} さん\nメモ {Id.Value} ({Dept.Value}) を見てください。",
+            });
+            memo.DetailLayouts[""] = new DetailLayoutDesign { DataOnlyFields = { "Dept", "Title", "Body" } };
+            _design.AddModule(memo);
+        }
+
+        //要求ごとに ModuleDataIO を作る (ホストと同じ)
+        ModuleDataIO CreateIO()
+        {
+            var io = new ModuleDataIO(_design, this, _db, new TemporaryFileManager(_db, [], new List<IFileStorage>()));
+            io.AddInterceptor(new FailSave(this));
+            return io;
+        }
+
+        ExtrasApiContext CreateContext() => new()
+        {
+            ModuleDataIO = CreateIO(),
+            DesignData = _design,
+            DbAccess = _db,
+            UserId = _userId,
+            Logger = new ErrorLogger(_errors),
+        };
+
+        async Task<DbClientServices> ClientAsync(string userId = "1")
+        {
+            _userId = userId;
+            var client = new DbClientServices(_design, CreateIO);
+            client.CurrentUserData = (await CreateIO().CreateSystemAccess().GetListAsync(new SearchCondition
+            {
+                ModuleName = "AppUser",
+                Condition = MultiMatchCondition.And(new FieldValueMatchCondition { SearchTargetVariable = "Id.Value", Comparison = MatchComparison.Equal, Value = new StringValue { Value = userId } }),
+            }, 0)).Items.Single();
+            return client;
+        }
+
+        static RichTextField Body(Module module) => (RichTextField)module.GetField("Body")!;
+
+        static string M(string id) => $"<span class=\"mention\" data-mention-id=\"{id}\">@someone</span>&nbsp;";
+
+        const string All = "<span class=\"mention\" data-mention-all=\"\">@全員</span>&nbsp;";
+
+        //本文を入れて保存し、画面が出した通知の要求が終わるのを待つ
+        async Task SaveAsync(Module module, string html)
+        {
+            await Body(module).SetValueAsync(html);
+            Assert.That(await module.SubmitAsync(), Is.True);
+            await Body(module).MentionNotifying;
+        }
+
+        //画面を通さずに本文を保存する (スクリプト・ジョブと同じ。通知の要求は出ない)
+        async Task WriteBodyAsync(string id, string html)
+        {
+            var data = new ModuleData { Name = "Memo" };
+            data.Fields["Id"] = new IdFieldData { Value = id };
+            data.Fields["Body"] = new RichTextFieldData { Value = html };
+            var results = await CreateIO().SubmitWithTransactionAsync([new ModuleSubmitData { ModuleName = "Memo", Id = id, Update = { data } }]);
+            Assert.That(results.Single().ExceptionMessage, Is.Empty);
+        }
+
+        //通知の要求を直接出す (画面が送る値を書き換えた要求)
+        async Task<MentionNotifyResponse> NotifyAsync(MentionNotifyRequest request)
+        {
+            var response = await _api.ExecuteAsync(new ExtrasRequest
+            {
+                Feature = MentionApiNames.Feature,
+                Action = MentionApiNames.Notify,
+                Payload = JsonConverterEx.SerializeObject(request, indented: false),
+            }, CreateContext());
+            return JsonConverterEx.DeserializeObject<MentionNotifyResponse>(response!.Payload)!;
+        }
+
+        static MentionNotifyRequest Request(string recordId, params string[] ids)
+            => new() { ModuleName = "Memo", RecordId = recordId, FieldName = "Body", Ids = ids.ToList() };
+
+        string[] SentTo() => _sent.Select(e => e.To.Single()).OrderBy(e => e).ToArray();
+
+        [Test]
+        public async Task 新規作成は本文のメンションの全員に届き_文面は保存したレコードで解決する()
+        {
+            var client = await ClientAsync();
+            var module = await client.CreateNewAsync("Memo");
+            await ((TextField)module.GetField("Dept")!).SetValueAsync("営業");
+            await ((TextField)module.GetField("Title")!).SetValueAsync("企画");
+            //自分 (1) は送らない。候補の一覧に出ない人 (4 = 開発) でも、本文に入っていれば送る
+            await SaveAsync(module, "見て " + M("1") + M("2") + M("4"));
+
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com", "takahashi@example.com" }));
+            var mail = _sent.Single(e => e.To.Single() == "sato@example.com");
+            Assert.That(mail.Subject, Is.EqualTo("山田 さんが「企画」であなたをメンションしました"));
+            Assert.That(mail.Body, Is.EqualTo("佐藤 さん\nメモ 2 (営業) を見てください。"));
+            Assert.That(mail.Cc, Is.Empty);
+            Assert.That(_errors, Is.Empty);
+            //要求は 1 回。レコードの Id は保存で決まった Id
+            var request = _requests.Single();
+            Assert.That((request.ModuleName, request.RecordId, request.FieldName), Is.EqualTo(("Memo", "2", "Body")));
+            Assert.That(request.Ids, Is.EqualTo(new[] { "1", "2", "4" }));
+            //保存の要求には何も足さない
+            Assert.That(client.SubmitCalls.Single().Single().ExtendedData, Is.Empty);
+        }
+
+        [Test]
+        public async Task 更新は増えた人にだけ届き_増えた人のいない保存では要求を出さない()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await SaveAsync(module, M("2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+
+            //同じ人を 2 回入れても 1 通。前からいた人には届かない
+            _sent.Clear();
+            await SaveAsync(module, M("2") + "追記 " + M("4") + M("4"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+            Assert.That(_requests.Last().Ids, Is.EqualTo(new[] { "4" }));
+
+            //本文の文章だけ変えた保存・ほかの項目だけ変えた保存
+            _sent.Clear();
+            _requests.Clear();
+            await SaveAsync(module, M("2") + "追記の追記 " + M("4"));
+            await ((TextField)module.GetField("Title")!).SetValueAsync("見積 (改)");
+            Assert.That(await module.SubmitAsync(), Is.True);
+            await Body(module).MentionNotifying;
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 消して保存し後でもう一度入れたらもう一度届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await SaveAsync(module, M("2"));
+            await SaveAsync(module, "消した");
+            Assert.That(_sent.Count, Is.EqualTo(1));
+
+            await SaveAsync(module, M("2"));
+            Assert.That(_sent.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task 保存が失敗したときは要求を出さず_次に成功した保存で出す()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            _failSave = true;
+            await Body(module).SetValueAsync(M("2"));
+            Assert.That(await module.SubmitAsync(), Is.False);
+            await Body(module).MentionNotifying;
+            Assert.That(_requests, Is.Empty);
+
+            //保存されていないレコードを読み直しても出さない (読み直した本文に増えた人がいない)
+            await module.ReloadAsync();
+            await Body(module).MentionNotifying;
+            Assert.That(_requests, Is.Empty);
+
+            _failSave = false;
+            await SaveAsync(module, M("2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+        }
+
+        [Test]
+        public async Task 自動保存は読み直さずに受け入れたところで要求を出す()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).SetValueAsync(M("2"));
+
+            //本体の自動保存 (軽量 Submit) と同じ順: 保存の要求を作る → 保存 → 成功したらフィールドに受け入れさせる (読み直さない)
+            var submit = module.GetSubmitData();
+            Assert.That((await client.SubmitAsync([submit]))!.Single().ExceptionMessage, Is.Empty);
+            Assert.That(_requests, Is.Empty);
+            module.AcceptChanges(new SubmitAcceptInfo());
+            await Body(module).MentionNotifying;
+
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            //同じ控えで 2 回は出さない
+            module.AcceptChanges(new SubmitAcceptInfo());
+            await Body(module).MentionNotifying;
+            Assert.That(_requests.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task 全員は画面が読んだ候補の全員に届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).GetMentionCandidatesAsync(string.Empty);
+            //候補は営業の人 (1〜3 と 5)。自分 (1)・アドレスの無い人 (3)・無効な人 (5) には届かない。個別のメンションと重なった人 (2) は 1 通
+            await SaveAsync(module, All + M("2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_requests.Single().AllIds, Is.EqualTo(new[] { "1", "2", "3", "5" }));
+
+            //「全員」が入ったままの次の保存では、画面は要求を出さない
+            _sent.Clear();
+            _requests.Clear();
+            await SaveAsync(module, All + M("2") + "追記");
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 新規作成の全員は保存で決まったIdのレコードで届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.CreateNewAsync("Memo");
+            await ((TextField)module.GetField("Dept")!).SetValueAsync("営業");
+            await Body(module).GetMentionCandidatesAsync(string.Empty);
+            await SaveAsync(module, All);
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_requests.Single().RecordId, Is.EqualTo("2"));
+        }
+
+        [Test]
+        public async Task 候補を読んでいない画面の全員は届かず_個別のメンションは届く()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await SaveAsync(module, All + M("4"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+            Assert.That(_requests.Single().AllIds, Is.Empty);
+        }
+
+        [Test]
+        public async Task 画面を通さない保存では届かない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 要求のIdは今の本文に入っているものだけ使う()
+        {
+            await WriteBodyAsync("1", M("2"));
+            //本文にいない人 (4) は送らない。「全員」が本文に無ければ、全員の宛先も使わない
+            var request = Request("1", "2", "4");
+            request.AllIds = ["4"];
+            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(1));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+
+            //本文に「全員」があれば使う
+            _sent.Clear();
+            await WriteBodyAsync("1", All);
+            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(1));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "takahashi@example.com" }));
+        }
+
+        [Test]
+        public async Task 実在しない人_無効な人_アドレスの無い人には届かない()
+        {
+            var ids = new[] { "2", "3", "5", "999", "abc", "99999999999999999999999" };
+            await WriteBodyAsync("1", string.Concat(ids.Select(M)));
+            Assert.That((await NotifyAsync(Request("1", ids))).SentCount, Is.EqualTo(1));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_errors, Is.Empty);
+        }
+
+        [Test]
+        public async Task 無いレコード_仮のId_型に合わないIdの要求では送らない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            foreach (var recordId in new[] { "999", "abc", string.Empty, IdFieldData.NewId().Value })
+            {
+                Assert.That((await NotifyAsync(Request(recordId!, "2"))).SentCount, Is.EqualTo(0));
+            }
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 書けない人と読めない人の要求では送らない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            var memo = _design.Modules.Find("Memo")!;
+
+            //モジュールに書けない人 (開発の 4) は拒否
+            memo.UserWriteCondition.ModuleName = "AppUser";
+            memo.UserWriteCondition.Condition = new FieldValueMatchCondition { SearchTargetVariable = "Dept.Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create("営業") };
+            _userId = "4";
+            Assert.That(async () => await NotifyAsync(Request("1", "2")), Throws.InstanceOf<LowCodeAccessDeniedException>());
+            Assert.That(_sent, Is.Empty);
+
+            //書けるが、そのレコードを読めない人 (自分の部署のメモだけ読める)
+            memo.UserWriteCondition.Condition = null;
+            memo.DataReadCondition.ModuleName = "Memo";
+            memo.DataReadCondition.Condition = new FieldVariableMatchCondition { SearchTargetVariable = "Dept.Value", Variable = "CurrentUser.Dept.Value", Comparison = MatchComparison.Equal };
+            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(0));
+            Assert.That(_sent, Is.Empty);
+
+            //同じ部署の人なら送る
+            _userId = "1";
+            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task 無いフィールドの要求は拒否し_通知メールを設定していないフィールドでは送らない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            var request = Request("1", "2");
+            request.FieldName = "Title";
+            Assert.That(async () => await NotifyAsync(request), Throws.InstanceOf<LowCodeException>());
+
+            var body = _design.Modules.Find("Memo")!.Fields.OfType<RichTextFieldDesign>().Single();
+            body.MentionMailField = string.Empty;
+            Assert.That((await NotifyAsync(Request("1", "2"))).SentCount, Is.EqualTo(0));
+            Assert.That(_sent, Is.Empty);
+
+            //画面も要求を出さない
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await SaveAsync(module, M("2") + M("4"));
+            Assert.That(_requests, Is.Empty);
+        }
+
+        [Test]
+        public async Task メールの失敗はログに出し_残りを止めない()
+        {
+            await WriteBodyAsync("1", M("2") + M("4"));
+            _senderThrows = true;
+            Assert.That((await NotifyAsync(Request("1", "2", "4"))).SentCount, Is.EqualTo(0));
+            Assert.That(_errors.Count, Is.EqualTo(2));
+            Assert.That(_errors, Has.All.Contains("mail infrastructure down"));
+        }
+
+        [Test]
+        public async Task 一回の要求で宛先にするのは上限まで()
+        {
+            var count = MentionApi.MaxMailsPerRequest + 10;
+            var values = string.Join(",", Enumerable.Range(0, count).Select(i => $"('追加{i}', 'add{i}', '営業', 'add{i}@example.com', 1)"));
+            await _db.ExecuteAsync(Ds, "INSERT INTO app_users (name, login, dept, email, is_active) VALUES " + values, new());
+            //追加した人の Id は 6 から
+            var request = Request("1");
+            request.AllIds = Enumerable.Range(6, count).Select(i => i.ToString()).ToList();
+            await WriteBodyAsync("1", All);
+
+            Assert.That((await NotifyAsync(request)).SentCount, Is.EqualTo(MentionApi.MaxMailsPerRequest));
+            Assert.That(_sent.Count, Is.EqualTo(MentionApi.MaxMailsPerRequest));
+            Assert.That(_errors.Single(), Does.Contain("10 recipients were skipped"));
+        }
+
+        [Test]
+        public async Task 保存した人が別の人ならその人には届かず元の自分には届く()
+        {
+            var client = await ClientAsync("2");
+            var module = await client.OpenAsync("Memo", "1");
+            await SaveAsync(module, M("1") + M("2"));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "yamada@example.com" }));
+            Assert.That(_sent.Single().Subject, Does.StartWith("佐藤 さんが"));
+        }
+
+        [Test]
+        public async Task HTMLの本文では保存した人と宛先の人の名前をエスケープする()
+        {
+            await _db.ExecuteAsync(Ds, "UPDATE app_users SET name = '<b>山田</b>' WHERE id = 1", new());
+            var mail = _design.Modules.Find("Memo")!.Fields.OfType<MailFieldDesign>().Single();
+            mail.IsBodyHtml = true;
+            mail.Body = "<p>{MentionSender} → {MentionRecipient}</p>";
+
+            await WriteBodyAsync("1", M("2"));
+            await NotifyAsync(Request("1", "2"));
+            Assert.That(_sent.Single().Body, Is.EqualTo("<p>&lt;b&gt;山田&lt;/b&gt; → 佐藤</p>"));
+            Assert.That(_sent.Single().Subject, Does.StartWith("<b>山田</b> さんが"));
+        }
+    }
+}
