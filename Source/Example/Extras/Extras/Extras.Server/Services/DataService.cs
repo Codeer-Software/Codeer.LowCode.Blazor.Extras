@@ -20,9 +20,13 @@ namespace Extras.Server.Services
         {
             _httpContextAccessor = httpContextAccessor;
             Design = design ?? new RequestDesign();
-            DbAccess = new DbAccessor(SystemConfig.Instance.DataSources);
+            var dbAccess = new NotifyingDbAccessor(SystemConfig.Instance.DataSources);
+            DbAccess = dbAccess;
             TemporaryFileManager = new TemporaryFileManager(DbAccess, SystemConfig.Instance.TemporaryFileTableInfo, SystemConfig.Instance.FileStorages, this);
             ModuleDataIO = new CustomizedModuleDataIO(Design.DesignData, this, DbAccess, TemporaryFileManager);
+            //メンションの通知メールは、保存が確定した後に送り、取り消されたら捨てる
+            dbAccess.Committed += ModuleDataIO.MentionNotifier.OnCommitted;
+            dbAccess.Cleared += ModuleDataIO.MentionNotifier.OnRolledBack;
         }
 
         /// <summary>リクエストの外 (バックグラウンドのジョブ) で、そのユーザーの権限のまま使うための DataService。</summary>

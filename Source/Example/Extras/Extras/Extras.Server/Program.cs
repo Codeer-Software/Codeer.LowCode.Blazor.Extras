@@ -148,6 +148,8 @@ builder.Services.AddDistributedMemoryCache();
 var app = builder.Build();
 //意味検索の警告ログ (埋め込みの失敗など) をアプリのログに出す
 Extras.Server.AI.SemanticSearchIndex.Service.LoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
+//メンションの通知メールの失敗をアプリのログに出す
+Extras.Server.Services.CustomizedModuleDataIO.LoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 //画面のボタン (JobTriggerField) から起動したジョブの失敗をアプリのログに出す
 JobTriggerTracker.LoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 //非同期のジョブの状態の置き場 (複数インスタンスでは共有キャッシュ)
