@@ -38,6 +38,24 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         /// <summary>今の値に「全員」のメンションが入っているか。</summary>
         public bool MentionsAll => MentionHtml.MentionsAll(Value);
 
+        //通知メールを送る設定で、この編集で「全員」が新しく入ったとき (開いたときの本文には無く、今の本文にある) だけ、最後に読んだ候補の全員の Id を保存に載せる。
+        //サーバーは一覧の検索条件を再現できないので、候補を読んだ画面が「全員」の宛先を伝える。候補を読んでいなければ載せない (「全員」の通知は出ない)
+        [ScriptHide]
+        public override FieldSubmitData GetSubmitData()
+        {
+            var submit = base.GetSubmitData();
+            if (!Design.UsesMentionMail || _mentionPeople.Count == 0) return submit;
+            if (!MentionHtml.MentionsAll(Current.Value) || MentionHtml.MentionsAll(Source.Value)) return submit;
+            submit.ExtendedData.Add(new MentionAllRecipientsData
+            {
+                ModuleName = Module.Design.Name,
+                RecordId = Module.GetField<IdField>(SystemFieldNames.Id)?.Value ?? string.Empty,
+                FieldName = Design.Name,
+                Ids = _mentionPeople.Select(e => e.Id).ToList(),
+            });
+            return submit;
+        }
+
         [ScriptHide]
         public override async Task<bool> ValidateInput()
         {
