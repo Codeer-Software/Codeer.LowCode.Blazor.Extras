@@ -6,6 +6,7 @@ using Codeer.LowCode.Blazor.Extras.Server.Approval;
 using Codeer.LowCode.Blazor.Extras.Server.Excel;
 using Codeer.LowCode.Blazor.Extras.Server.Jobs;
 using Codeer.LowCode.Blazor.Extras.Server.Mail;
+using Codeer.LowCode.Blazor.Extras.Server.Mention;
 using Codeer.LowCode.Blazor.Extras.Server.WebApi;
 using Extras.Server.AI;
 using Extras.Server.Jobs;
@@ -30,6 +31,8 @@ namespace Extras.Server.Services
                 new WebApiApi(SystemConfig.Instance.WebApi),
                 //承認フロー (ApprovalFlowField)。順番到達の通知メールはメンバー契約の TurnNotifyMail が設定されているときだけ
                 new ApprovalApi(SystemConfig.Instance.Mail, MailSenderTable.Create),
+                //メンションの通知メール (RichTextField)。保存が成功した後に画面が呼ぶ
+                new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create),
                 //AI チャット (AIChatField)。Agent は AI/AIChatAgentTable で選ばれる
                 new AIChatApi(AIChatAgentTable.Service),
                 //意味検索の再索引 (SemanticSearchField のスクリプト)。バックグラウンドではリクエストの HttpContext が無いので、ユーザー Id を固定した DataService を開いて渡す
