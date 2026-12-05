@@ -109,7 +109,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         {
             Assert.That(Create(new() { MobileCallbackUrl = "lowcodeapp://auth" }).MobileCallback("error", "user_not_registered"), Is.EqualTo("lowcodeapp://auth?error=user_not_registered"));
             Assert.That(Create(new() { MobileCallbackUrl = "lowcodeapp://auth?x=1" }).MobileCallback("error", "a b"), Is.EqualTo("lowcodeapp://auth?x=1&error=a%20b"));
-            Assert.That(Create(new() { LoginPath = "/login.html" }).LoginErrorUrl(ExternalLoginError.RemoteFailure), Is.EqualTo("/login.html?error=remote_failure"));
+            Assert.That(Create(new() { LoginPath = "/login.html" }).LoginErrorUrl(string.Empty, ExternalLoginError.RemoteFailure), Is.EqualTo("/login.html?error=remote_failure"));
+            //サブパスで公開しているアプリ: アプリ内のパスにはベースパスが付く (別サイトの URL には付けない)
+            Assert.That(Create(new() { LoginPath = "/login.html" }).LoginErrorUrl("/portal", ExternalLoginError.RemoteFailure), Is.EqualTo("/portal/login.html?error=remote_failure"));
+            Assert.That(Create(new() { LoginPath = "https://example.com/login" }).LoginErrorUrl("/portal", ExternalLoginError.RemoteFailure), Is.EqualTo("https://example.com/login?error=remote_failure"));
         }
     }
 }

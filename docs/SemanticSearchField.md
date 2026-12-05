@@ -364,7 +364,7 @@ new SemanticSearchApi(SemanticSearchTable.Service, userId =>
 }),
 ```
 
-クライアント側の設定は不要です (共通の API `ExtrasTransport.EndPoint` = `/api/extras` に送ります)。再索引専用のコントローラで受ける場合は、従来どおり `SemanticSearchField.EndPoint` にその URL (POST {EndPoint} / GET・DELETE {EndPoint}/{requestId}) を設定すればそちらに送ります。
+クライアント側の設定は不要です (共通の API `ExtrasTransport.EndPoint` = `api/extras` に送ります)。再索引専用のコントローラで受ける場合は、従来どおり `SemanticSearchField.EndPoint` にその URL (POST {EndPoint} / GET・DELETE {EndPoint}/{requestId}) を設定すればそちらに送ります。
 
 Example (`Source/Example/Extras`) には索引付けの結線 (`Services/CustomizedModuleDataIO.cs`)・埋め込みプロバイダの対応表と `SemanticSearchService` の持ち物 (`AI/EmbeddingProviderTable.cs` / `AI/SemanticSearchIndex.cs`)・エージェントへの結線 (`AI/AIChatAgentTable.cs`) が入っています。Example のデータは SQLite なので意味検索できるモジュールは置いていません。動かすには PostgreSQL (pgvector) のデータソースに上記の構成でモジュールを作ってください。
 

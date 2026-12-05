@@ -14,7 +14,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
     /// <summary><see cref="ExternalLoginAuthentication.AddExternalLogins"/> の追加設定。</summary>
     public class ExternalLoginOptions
     {
-        /// <summary>失敗時に差し戻すログイン画面。?error=理由 を付けて遷移する。</summary>
+        /// <summary>失敗時に差し戻すログイン画面。?error=理由 を付けて遷移する。"/" で始まるパスはアプリ内のパス (アプリをサブパスで公開しているときはその下)。</summary>
         public string LoginPath { get; set; } = "/login.html";
 
         /// <summary>
@@ -144,7 +144,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             return (new ExternalLoginUser(t.UserId, t.UserName, t.SessionStamp), t.Provider);
         }
 
-        internal string LoginErrorUrl(string error) => $"{_options.LoginPath}?error={Uri.EscapeDataString(error)}";
+        //LoginPath がアプリ内のパス ("/login.html") なら、アプリのベースパス (サブパスで公開しているときの "/portal" 等) を前に付ける
+        internal string LoginErrorUrl(string pathBase, string error)
+        {
+            var isAppPath = _options.LoginPath.StartsWith('/') && !_options.LoginPath.StartsWith("//");
+            return $"{(isAppPath ? pathBase : string.Empty)}{_options.LoginPath}?error={Uri.EscapeDataString(error)}";
+        }
 
         internal string MobileCallback(string key, string value)
             => $"{_options.MobileCallbackUrl}{(_options.MobileCallbackUrl.Contains('?') ? "&" : "?")}{key}={Uri.EscapeDataString(value)}";
