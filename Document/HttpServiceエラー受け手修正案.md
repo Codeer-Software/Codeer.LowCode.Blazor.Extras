@@ -4,7 +4,7 @@
 
 状態: **まだ入れていません。** メンションのレビュー (2026-12-06) で、feature/mention では `HttpService` を変えないと決まっています。コードはこの文書に置くだけです。TODO に着手するときに、このとおりに入れて、ブラウザで確かめます。
 
-経緯: 案 1 は、メンションのレビューのとき (2026-12-04) に一度作られて、取り下げられました。そのときのコードは残っていませんでした (リポジトリの履歴にも枝にも無い)。この文書のコードは、TODO の説明をもとに 2026-12-07 に作り直したものです。前のコードと同じとは限りません。
+経緯: 案 1 は、メンションのレビューのとき (2026-12-04) に一度作られて、取り下げられました。そのときのコードはリポジトリの履歴にも枝にも無かったので、この文書のコードは、TODO の説明をもとに 2026-12-07 に作り直したものです。その後、元のコードが作業用の一時フォルダに残っていたので、末尾の「付録」に置きました。仕組みは同じで、元のコードでもこの文書のテストは通ります (違いは付録)。**入れるときに使うのは、この文書の「コード」と「テスト」です。**
 
 ## 変えること
 
@@ -326,3 +326,226 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Services
 - ブラウザでの動き (Blazor WebAssembly・Blazor Server)。入れるときは、受け手を使う機能の全部を動かして確かめます: AI チャット・意味検索の再索引・ジョブ・スクリプトの Web API・認証アプリの状態・メールのプレビュー・メンションの通知。
 - ホストやアプリの独自のコード (上の「修正の後は、次の書き方では受け手が効きません」)。
 - `IHttpService` を独自に実装したホストには、この修正は効きません。テストの偽物 (`JobTriggerFieldTest` の `FakeHttpService`) も、今の持ち方 (一覧) のままです。
+
+## 付録: 2026-12-04 に作った元のコード
+
+メンションのレビューのとき (2026-12-04) に作って、取り下げたコードです。作業用の一時フォルダに残っていたので、記録としてここに置きます (2026-12-07)。**入れるときに使うのは、上の「コード」と「テスト」です。** この付録は使いません。
+
+上のコード (作り直したもの) と、仕組みは同じです: 受け手を `AsyncLocal` で流れごとに持つ・1 つ前の受け手 (`Parent`) を指す・外した印 (`IsDisposed`) を見て呼ばない・登録した流れで外したら 1 つ前に戻す。違いは次の 3 つです。
+
+| | 元のコード (この付録) | 作り直したコード (上) |
+|---|---|---|
+| 流れに受け手を入れる所 | `AddChecker` の中 | 受け手のコンストラクターの中 (どちらも同期の処理なので、動きは同じ) |
+| 外した印 | ふつうのプロパティ | `volatile` のフィールド (別のスレッドから読んでも、外したことがすぐ見える) |
+| テスト | 4 本 | 9 本 (元の 4 本が見る場面を含む) |
+
+確かめたこと (2026-12-07): 元のコードを今のブランチ (78f0403) に当てて、元のテスト 4 本と、上のテスト 9 本を動かすと、13 本とも通りました。確かめた後に、当てたコードは外しました (feature/mention には入れていません)。
+
+### 元のコード
+
+`Source/Codeer.LowCode.Blazor.Extras/Services/HttpService.cs` の差分です。
+
+```diff
+diff --git a/Source/Codeer.LowCode.Blazor.Extras/Services/HttpService.cs b/Source/Codeer.LowCode.Blazor.Extras/Services/HttpService.cs
+index be7e7bc..c8c04e8 100644
+--- a/Source/Codeer.LowCode.Blazor.Extras/Services/HttpService.cs
++++ b/Source/Codeer.LowCode.Blazor.Extras/Services/HttpService.cs
+@@ -12,7 +12,10 @@ namespace Codeer.LowCode.Blazor.Extras.Services
+         readonly HttpClient _http;
+         readonly Codeer.LowCode.Blazor.RequestInterfaces.ILogger _logger;
+         readonly LoadingService _loadingService;
+-        readonly List<ErrorCheckerScope> _checkers = new List<ErrorCheckerScope>();
++        //エラーの受け手 (AddChecker)。登録した処理の流れ (その中で await した通信) にだけ効くように、流れごとに持つ。
++        //サービスに 1 つの一覧で持つと、応答を待たずに出した要求 (メンションの通知など) が受け手を登録している間、
++        //同じ画面で並行して走るほかの通信 (保存など) のエラーまで受け手に渡り、その通知が出なくなる
++        readonly AsyncLocal<ErrorCheckerScope?> _checkers = new();
+ 
+         public HttpService(HttpClient http, LoadingService loadingService, Codeer.LowCode.Blazor.RequestInterfaces.ILogger logger)
+         {
+@@ -133,26 +136,46 @@ namespace Codeer.LowCode.Blazor.Extras.Services
+ 
+         async Task Error(HttpStatusCode code, string message)
+         {
+-            if (_checkers.Any()) _checkers.ForEach(e => e.Error(code, message));
++            //この流れで登録されていて、まだ外されていない受け手 (登録した順)
++            var checkers = new List<ErrorCheckerScope>();
++            for (var e = _checkers.Value; e != null; e = e.Parent)
++            {
++                if (!e.IsDisposed) checkers.Insert(0, e);
++            }
++            if (checkers.Count > 0) checkers.ForEach(e => e.Error(code, message));
+             else await _logger.Error(message);
+         }
+ 
+         public IDisposable AddChecker(Action<HttpStatusCode, string> check)
+-            => new ErrorCheckerScope(check, _checkers);
++        {
++            var scope = new ErrorCheckerScope(check, _checkers);
++            _checkers.Value = scope;
++            return scope;
++        }
+ 
+         class ErrorCheckerScope : IDisposable
+         {
+-            List<ErrorCheckerScope> _checkers;
+-            Action<HttpStatusCode, string> _check;
++            readonly AsyncLocal<ErrorCheckerScope?> _current;
++            readonly Action<HttpStatusCode, string> _check;
+ 
+-            public ErrorCheckerScope(Action<HttpStatusCode, string> check, List<ErrorCheckerScope> checkers)
++            public ErrorCheckerScope(Action<HttpStatusCode, string> check, AsyncLocal<ErrorCheckerScope?> current)
+             {
+                 _check = check;
+-                _checkers = checkers;
+-                _checkers.Add(this);
++                _current = current;
++                Parent = current.Value;
+             }
+ 
+-            public void Dispose() => _checkers.Remove(this);
++            /// <summary>この受け手を登録したときに、同じ流れで先に登録されていた受け手。</summary>
++            public ErrorCheckerScope? Parent { get; }
++
++            /// <summary>外した後は呼ばない (登録中に始まった別の流れには、外した受け手が残って見える)。</summary>
++            public bool IsDisposed { get; private set; }
++
++            public void Dispose()
++            {
++                IsDisposed = true;
++                if (_current.Value == this) _current.Value = Parent;
++            }
+ 
+             public void Error(HttpStatusCode code, string message)
+                 => _check(code, message);
+```
+
+### 元のテスト
+
+`Source/Codeer.LowCode.Blazor.Extras.Test/Services/HttpServiceCheckerTest.cs` として置いていたものです。今のコードのまま動かすと、「応答を待たずに出した要求の受け手は_並行するほかの通信のエラーを受けない」が失敗します (問題の再現)。
+
+```csharp
+using Codeer.LowCode.Blazor.Extras.Services;
+using Codeer.LowCode.Blazor.Extras.Test.Harness;
+using System.Net;
+
+namespace Codeer.LowCode.Blazor.Extras.Test.Services
+{
+    /// <summary>
+    /// HttpService のエラーの受け手 (AddChecker)。受け手は、登録した処理の流れの中の通信にだけ効く。
+    /// 応答を待たずに出した要求 (メンションの通知など) が受け手を登録している間に、同じ画面のほかの通信が失敗しても、その通知は消えない。
+    /// </summary>
+    public class HttpServiceCheckerTest
+    {
+        //応答を返す時をテストが決める通信
+        class PendingHandler : HttpMessageHandler
+        {
+            readonly Dictionary<string, TaskCompletionSource<HttpResponseMessage>> _pending = new();
+
+            public TaskCompletionSource<HttpResponseMessage> Add(string path)
+                => _pending[path] = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => _pending[request.RequestUri!.AbsolutePath].Task;
+        }
+
+        PendingHandler _handler = null!;
+        ListLogger _logger = null!;
+        HttpService _http = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _handler = new PendingHandler();
+            _logger = new ListLogger();
+            //loading: false で呼ぶので LoadingService は使わない
+            _http = new HttpService(new HttpClient(_handler) { BaseAddress = new Uri("http://localhost/") }, null!, _logger);
+        }
+
+        [TearDown]
+        public void TearDown() => _handler.Dispose();
+
+        static HttpResponseMessage Failure() => new(HttpStatusCode.ServiceUnavailable);
+
+        [Test]
+        public async Task 受け手を登録した処理の通信のエラーは受け手に渡り_通知しない()
+        {
+            var errors = new List<HttpStatusCode>();
+            _handler.Add("/a").SetResult(Failure());
+            using (_http.AddChecker((code, _) => errors.Add(code)))
+            {
+                Assert.That(await _http.GetAsync("/a", loading: false), Is.Null);
+            }
+            Assert.That(errors, Is.EqualTo(new[] { HttpStatusCode.ServiceUnavailable }));
+            Assert.That(_logger.ErrorList, Is.Empty);
+
+            //受け手を外した後は通知する
+            _handler.Add("/b").SetResult(Failure());
+            Assert.That(await _http.GetAsync("/b", loading: false), Is.Null);
+            Assert.That(errors.Count, Is.EqualTo(1));
+            Assert.That(_logger.ErrorList.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task 重ねて登録した受け手はどちらも呼ばれる()
+        {
+            var outer = 0;
+            var inner = 0;
+            _handler.Add("/a").SetResult(Failure());
+            using (_http.AddChecker((_, _) => outer++))
+            using (_http.AddChecker((_, _) => inner++))
+            {
+                await _http.GetAsync("/a", loading: false);
+            }
+            Assert.That((outer, inner), Is.EqualTo((1, 1)));
+            Assert.That(_logger.ErrorList, Is.Empty);
+        }
+
+        [Test]
+        public async Task 応答を待たずに出した要求の受け手は_並行するほかの通信のエラーを受けない()
+        {
+            var quietErrors = 0;
+            var slow = _handler.Add("/slow");
+            var other = _handler.Add("/other");
+
+            //応答を待たない要求 (失敗を画面に知らせない)。受け手を登録したまま、応答を待っている
+            var quiet = QuietAsync();
+
+            //その間に、同じ画面のほかの通信が失敗する。受け手を登録していないので、通知する
+            var normal = _http.GetAsync("/other", loading: false);
+            other.SetResult(Failure());
+            Assert.That(await normal, Is.Null);
+            Assert.That(_logger.ErrorList.Count, Is.EqualTo(1));
+            Assert.That(quietErrors, Is.EqualTo(0));
+
+            //待っていた要求の失敗は、自分の受け手に渡る (通知しない)
+            slow.SetResult(Failure());
+            await quiet;
+            Assert.That(quietErrors, Is.EqualTo(1));
+            Assert.That(_logger.ErrorList.Count, Is.EqualTo(1));
+
+            async Task QuietAsync()
+            {
+                using var checker = _http.AddChecker((_, _) => quietErrors++);
+                await _http.GetAsync("/slow", loading: false);
+            }
+        }
+
+        [Test]
+        public async Task 外した受け手は_その流れから始まった後の通信のエラーを受けない()
+        {
+            var errors = 0;
+            Task<HttpResponseMessage?> later;
+            var slow = _handler.Add("/slow");
+            using (_http.AddChecker((_, _) => errors++))
+            {
+                //受け手を登録している間に始めた通信が、受け手を外した後で失敗する
+                later = _http.GetAsync("/slow", loading: false);
+            }
+            slow.SetResult(Failure());
+            Assert.That(await later, Is.Null);
+            Assert.That(errors, Is.EqualTo(0));
+            Assert.That(_logger.ErrorList.Count, Is.EqualTo(1));
+        }
+    }
+}
+```
