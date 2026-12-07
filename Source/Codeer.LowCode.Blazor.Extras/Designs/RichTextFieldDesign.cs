@@ -13,7 +13,7 @@ using Codeer.LowCode.Blazor.Repository.Design;
 namespace Codeer.LowCode.Blazor.Extras.Designs
 {
     [Designer(DisplayName = "$RichTextField")]
-    public class RichTextFieldDesign() : ValueFieldDesignBase(typeof(RichTextFieldDesign).FullName!)
+    public class RichTextFieldDesign() : ValueFieldDesignBase(typeof(RichTextFieldDesign).FullName!), IMailRecipientSupplierFieldDesign
     {
         /// <summary>
         /// デザインチェック指摘の番号。DesignCheckCode.Create で発行クラス名と結合して "クラス名:番号" になる。番号は固定(追加は末尾・欠番は再利用しない)。
@@ -69,6 +69,9 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
 
         /// <summary>メンションの通知メールを送るか (メンションを使い、通知メールの MailField が指定されているか)。</summary>
         internal bool UsesMentionMail => UsesMention && !string.IsNullOrEmpty(MentionMailField);
+
+        /// <summary>通知メールの文面に使う MailField の宛先は、サーバーが入れる (メンションされた人のアドレス)。</summary>
+        public bool SuppliesMailRecipient(string mailFieldName) => UsesMentionMail && MentionMailField == mailFieldName;
 
         public override string GetWebComponentTypeFullName() => typeof(RichTextFieldComponent).FullName!;
 

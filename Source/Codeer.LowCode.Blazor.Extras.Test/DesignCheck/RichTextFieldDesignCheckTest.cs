@@ -2,7 +2,9 @@ using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.DesignLogic.Check;
 using Codeer.LowCode.Blazor.DesignLogic.Refactor;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 
@@ -495,6 +497,38 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignCheck
 
             Assert.That(CheckMail(true), Is.Empty);
             Assert.That(CheckMail(false).Select(e => e.Code), Is.EqualTo(new[] { DesignCheckCode.Create(typeof(MailFieldDesign), 1) }));
+        }
+
+        //Extras の外のフィールドのテストダブル。指定した名前の MailField の宛先を自分で入れると宣言する
+        class RecipientSupplierFieldDesign() : FieldDesignBase(typeof(RecipientSupplierFieldDesign).FullName!), IMailRecipientSupplierFieldDesign
+        {
+            public string MailField { get; set; } = string.Empty;
+
+            public bool SuppliesMailRecipient(string mailFieldName) => MailField == mailFieldName;
+
+            public override string GetWebComponentTypeFullName() => string.Empty;
+            public override string GetSearchWebComponentTypeFullName() => string.Empty;
+            public override string GetSearchControlTypeFullName() => string.Empty;
+            public override FieldDataBase? CreateData() => null;
+            public override FieldBase CreateField() => throw new NotSupportedException();
+        }
+
+        [Test]
+        public void 宛先を自分で入れると宣言したフィールドがあればMailFieldは宛先が空でよい()
+        {
+            //RichTextField でなくても、宣言 (IMailRecipientSupplierFieldDesign) を実装したフィールドなら同じに扱う
+            static List<DesignCheckInfo> CheckMail(string suppliedMailField)
+            {
+                var (designData, module) = Utilities.CreateDesignData();
+                var mail = new MailFieldDesign { Name = "Notify", Subject = "件名", Body = "本文" };
+                module.Fields.Add(mail);
+                module.Fields.Add(new RecipientSupplierFieldDesign { Name = "Supplier", MailField = suppliedMailField });
+                return mail.CheckDesign(new DesignCheckContext("mod", designData, Utilities.CreateDataSource()));
+            }
+
+            Assert.That(CheckMail("Notify"), Is.Empty);
+            //別の MailField の宛先を入れるフィールドでは、免れない
+            Assert.That(CheckMail("Other").Select(e => e.Code), Is.EqualTo(new[] { DesignCheckCode.Create(typeof(MailFieldDesign), 1) }));
         }
 
         [Test]

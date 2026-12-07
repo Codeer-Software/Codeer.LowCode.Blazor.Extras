@@ -109,10 +109,10 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
             var result = base.CheckDesign(context);
 
             //宛先は必須 (変数か値のどちらか。スクリプトで設定する場合でもどちらかの宣言を推奨)
-            //メンションの通知メールの文面として使う MailField は、宛先をサーバーが入れる (メンションされた人のアドレス) ので、宛先が空でよい
-            var usedAsMentionMail = context.DesignData.Modules.Find(context.OwnerModule)?.Fields
-                .OfType<RichTextFieldDesign>().Any(e => e.UsesMentionMail && e.MentionMailField == Name) == true;
-            if (string.IsNullOrEmpty(ToVariable) && string.IsNullOrEmpty(To) && !usedAsMentionMail)
+            //この MailField を文面のひな型に使い、宛先を自分で入れるフィールド (IMailRecipientSupplierFieldDesign) が同じモジュールにあれば、宛先が空でよい
+            var recipientSupplied = context.DesignData.Modules.Find(context.OwnerModule)?.Fields
+                .OfType<IMailRecipientSupplierFieldDesign>().Any(e => e.SuppliesMailRecipient(Name)) == true;
+            if (string.IsNullOrEmpty(ToVariable) && string.IsNullOrEmpty(To) && !recipientSupplied)
             {
                 result.Add(new FieldDesignCheckInfo
                 {
