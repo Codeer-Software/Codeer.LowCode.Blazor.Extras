@@ -122,6 +122,8 @@ function markMentions(editorElement) {
 
 // 値として渡す HTML。編集中だけの印 (contenteditable) は残さない
 function contentHtml(editorElement) {
+    // 印を付けるのはメンションの部品だけ。メンションの無い本文はそのまま返す (1 文字打つごとに呼ばれるので、編集欄を複製しない)
+    if (!editorElement.querySelector('span.mention')) return editorElement.innerHTML;
     markMentions(editorElement);
     const clone = editorElement.cloneNode(true);
     clone.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
