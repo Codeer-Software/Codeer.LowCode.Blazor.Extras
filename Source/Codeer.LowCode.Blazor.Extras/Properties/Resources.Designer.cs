@@ -4960,6 +4960,15 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
+        ///   The field '{0}' of the module '{1}' read by the mention candidate list does not have a value. Specify a field that has a value, such as a text field. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_RowFieldNoValue {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_RowFieldNoValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   The module '{0}' looks at the same table as the login user module '{1}', so it must not be writable. Turn off CanCreate, CanUpdate and CanDelete. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RichTextMentionCheck_ModuleWritable {

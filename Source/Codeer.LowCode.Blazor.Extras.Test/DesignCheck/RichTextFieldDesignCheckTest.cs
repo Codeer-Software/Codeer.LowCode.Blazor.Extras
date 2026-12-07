@@ -245,6 +245,72 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignCheck
 
         #endregion
 
+        #region :10 行の項目は値を持つフィールド
+
+        [Test]
+        public void 表示名の項目は値を持つフィールドであること()
+        {
+            //一覧フィールドは値 (Value) を持たない。画面でもサーバーでも名前が空になる
+            var ret = Check(e =>
+            {
+                e.User.Fields.Add(new ListFieldDesign { Name = "Groups" });
+                e.Field.MentionDisplayNameField = "Groups";
+            });
+            AssertSingle(ret, 10, nameof(RichTextFieldDesign.MentionDisplayNameField));
+            Assert.That(ret[0].Message, Does.Contain("Groups").And.Contain("AppUser"));
+        }
+
+        [Test]
+        public void サブ表示名の項目は値を持つフィールドであること()
+        {
+            var ret = Check(e =>
+            {
+                e.User.Fields.Add(new LabelFieldDesign { Name = "Caption" });
+                e.Field.MentionDisplayNameSubField = "Caption";
+            });
+            AssertSingle(ret, 10, nameof(RichTextFieldDesign.MentionDisplayNameSubField));
+        }
+
+        [Test]
+        public void アドレスの項目は値を持つフィールドであること()
+        {
+            var ret = Check(e =>
+            {
+                UseMail(e);
+                e.User.Fields.Add(new FileFieldDesign { Name = "Photo" });
+                e.Field.MentionMailAddressField = "Photo";
+            });
+            AssertSingle(ret, 10, nameof(RichTextFieldDesign.MentionMailAddressField));
+        }
+
+        [Test]
+        public void 値を持つフィールドなら文字の項目でなくてもよい()
+        {
+            //Id・数値なども Value を持つ (読めるので指摘しない)
+            Assert.That(Check(e =>
+            {
+                e.User.Fields.Add(new NumberFieldDesign { Name = "EmployeeNo", DbColumn = "employee_no" });
+                e.Field.MentionDisplayNameField = "Id";
+                e.Field.MentionDisplayNameSubField = "EmployeeNo";
+            }), Is.Empty);
+        }
+
+        [Test]
+        public void 値を持つかは一般向けのユーザーモジュールの側で確かめる()
+        {
+            //ユーザーのモジュールでは値を持つ項目でも、一覧が読むモジュールの同じ名前の項目が値を持たなければ指摘
+            var ret = Check(e =>
+            {
+                var module = e.AddPublicUserModule();
+                module.Fields.RemoveAll(f => f.Name == "LoginName");
+                module.Fields.Add(new LabelFieldDesign { Name = "LoginName" });
+            });
+            AssertSingle(ret, 10, nameof(RichTextFieldDesign.MentionDisplayNameSubField));
+            Assert.That(ret[0].Message, Does.Contain("PublicUser"));
+        }
+
+        #endregion
+
         #region :6 / :7 一般向けのユーザーモジュール
 
         [TestCase(nameof(ModuleDesign.CanCreate))]

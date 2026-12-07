@@ -2094,6 +2094,9 @@
   <data name="RichTextMentionCheck_RowFieldNotFound" xml:space="preserve">
     <value>'{0}' は、メンションの候補の一覧が読むモジュール '{1}' にありません。</value>
   </data>
+  <data name="RichTextMentionCheck_RowFieldNoValue" xml:space="preserve">
+    <value>'{0}' (メンションの候補の一覧が読むモジュール '{1}' の項目) は、値を持つフィールドではありません。テキストなど、値を持つフィールドを指定してください。</value>
+  </data>
   <data name="RichTextMentionCheck_ModuleWritable" xml:space="preserve">
     <value>モジュール '{0}' はログインユーザーのモジュール '{1}' と同じ表を見るので、書き込めない設計にしてください (作成・更新・削除をすべて不可に)。</value>
   </data>

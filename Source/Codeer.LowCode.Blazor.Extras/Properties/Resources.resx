@@ -2094,6 +2094,9 @@ Recipients: {1}</value>
   <data name="RichTextMentionCheck_RowFieldNotFound" xml:space="preserve">
     <value>The field '{0}' does not exist in the module '{1}' read by the mention candidate list.</value>
   </data>
+  <data name="RichTextMentionCheck_RowFieldNoValue" xml:space="preserve">
+    <value>The field '{0}' of the module '{1}' read by the mention candidate list does not have a value. Specify a field that has a value, such as a text field.</value>
+  </data>
   <data name="RichTextMentionCheck_ModuleWritable" xml:space="preserve">
     <value>The module '{0}' looks at the same table as the login user module '{1}', so it must not be writable. Turn off CanCreate, CanUpdate and CanDelete.</value>
   </data>

@@ -102,6 +102,7 @@
 | `RichTextFieldDesign:7` | ユーザーのモジュールが論理削除なのに、一般向けのユーザーモジュールに同じ論理削除の設定が無い |
 | `RichTextFieldDesign:8` | `MentionMailField` が同じモジュールの MailField でない (`MentionMailField` が空でないときだけ) |
 | `RichTextFieldDesign:9` | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ) |
+| `RichTextFieldDesign:10` | 表示名・サブ表示名・通知メールのアドレスの項目が、値を持つフィールド (TextField など) でない。ListField・ModuleField・FileField・LabelField などは使えない (アドレスの項目は `MentionMailField` が空でないときだけ) |
 
 #### JSON例 (メンションあり)
 

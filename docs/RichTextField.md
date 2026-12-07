@@ -353,6 +353,7 @@ new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId =>
 | RichTextFieldDesign:7 | ユーザーのモジュールが論理削除なのに、一般向けのユーザーモジュールに同じ論理削除の設定が無い |
 | RichTextFieldDesign:8 | `MentionMailField` が、同じモジュールの MailField でない (`MentionMailField` が空でないときだけ見る) |
 | RichTextFieldDesign:9 | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ見る) |
+| RichTextFieldDesign:10 | 表示名・サブ表示名・通知メールのアドレスの項目が、値を持つフィールドでない (一覧・埋め込みモジュール・添付ファイル・ラベルなど。名前や宛先が空になる。アドレスの項目は `MentionMailField` が空でないときだけ見る) |
 
 一覧と項目の名前の変更 (リファクタ) にも追従します (`ChangeName`)。
 

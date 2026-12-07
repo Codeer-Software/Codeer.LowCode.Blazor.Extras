@@ -27,6 +27,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         private const int CodeMentionModuleLogicalDelete = 7;
         private const int CodeMentionMail = 8;
         private const int CodeMentionMailAddress = 9;
+        private const int CodeMentionRowFieldNoValue = 10;
 
         [Designer(Index = 0, CandidateType = CandidateType.DbColumn, DisplayName = "$RichTextFieldDbColumn"), DbColumn(nameof(RichTextFieldData.Value))]
         public string DbColumn { get; set; } = string.Empty;
@@ -147,6 +148,13 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 return;
             }
 
+            //:10 行の項目は値 (Value) を持つフィールド。画面もサーバーも項目の Value を読むので、値を持たない項目 (一覧・添付など) では名前や宛先が空になる
+            void CheckRowFieldHasValue(string member, string field)
+            {
+                if (listModule.Fields.FirstOrDefault(e => e.Name == field) is ValueFieldDesignBase) return;
+                Add(CodeMentionRowFieldNoValue, member, string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNoValue, field, listModule.Name));
+            }
+
             //:5 表示名・サブ表示名の項目 (行のレイアウトに置かれているかは見ない)
             if (string.IsNullOrEmpty(MentionDisplayNameField))
             {
@@ -154,8 +162,13 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
             }
             foreach (var (member, field) in new[] { (nameof(MentionDisplayNameField), MentionDisplayNameField), (nameof(MentionDisplayNameSubField), MentionDisplayNameSubField) })
             {
-                if (string.IsNullOrEmpty(field) || listModule.Fields.Any(e => e.Name == field)) continue;
-                Add(CodeMentionListRowField, member, string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, field, listModule.Name));
+                if (string.IsNullOrEmpty(field)) continue;
+                if (!listModule.Fields.Any(e => e.Name == field))
+                {
+                    Add(CodeMentionListRowField, member, string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, field, listModule.Name));
+                    continue;
+                }
+                CheckRowFieldHasValue(member, field);
             }
 
             //:8 / :9 通知メール (指定したときだけ)。文面の MailField は同じモジュールに、宛先のアドレスの項目は一覧が読むモジュールにあること
@@ -172,6 +185,10 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 else if (!listModule.Fields.Any(e => e.Name == MentionMailAddressField))
                 {
                     Add(CodeMentionMailAddress, nameof(MentionMailAddressField), string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, MentionMailAddressField, listModule.Name));
+                }
+                else
+                {
+                    CheckRowFieldHasValue(nameof(MentionMailAddressField), MentionMailAddressField);
                 }
             }
 
