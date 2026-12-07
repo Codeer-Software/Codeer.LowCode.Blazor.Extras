@@ -45,6 +45,10 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         //保存で増えたメンションの控え (保存の要求を作るときに取り、保存が成功したら通知の要求にして送る)
         sealed record MentionChange(string RecordId, bool IsNewRecord, List<string> Ids, List<string> AllIds);
         MentionChange? _mentionChange;
+        //控えを取った処理の流れ (保存の要求を作った処理と、その中で待った処理) の印。その流れの中でだけ、取った控えが見える。
+        //通常の保存は「保存の要求を作る → 保存 → 読み直し」が 1 つの流れなので、成功の後の読み直しでは見える。
+        //保存が失敗した後の読み直し・保存せずに保存の要求だけ作った後の読み直しは別の流れで、見えない
+        readonly AsyncLocal<MentionChange?> _mentionSubmitFlow = new();
 
         /// <summary>通知の要求を送っている処理 (テスト用。送っていなければ完了済み)。画面は応答を待たない。</summary>
         internal Task MentionNotifying { get; private set; } = Task.CompletedTask;
@@ -58,6 +62,7 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         public override FieldSubmitData GetSubmitData()
         {
             _mentionChange = CreateMentionChange();
+            _mentionSubmitFlow.Value = _mentionChange;
             return base.GetSubmitData();
         }
 
@@ -83,6 +88,10 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
             var change = _mentionChange;
             _mentionChange = null;
             if (change == null) return;
+
+            //控えを取った保存の流れの中の読み直しでだけ使う。保存が失敗した後・保存せずに保存の要求だけ作った後に、
+            //別の操作で読み直したときは出さない (読み直した本文に同じ人がいても、この画面の保存で増えたのではない)
+            if (!ReferenceEquals(_mentionSubmitFlow.Value, change)) return;
 
             //別のレコードを読んだときは出さない (新規作成は Id が決まるのが保存の後なので比べない)
             var recordId = RecordId();

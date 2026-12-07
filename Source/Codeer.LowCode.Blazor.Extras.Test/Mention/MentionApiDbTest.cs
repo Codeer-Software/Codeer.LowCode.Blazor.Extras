@@ -405,6 +405,88 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         }
 
         [Test]
+        public async Task 保存が失敗した後の読み直しでは_ほかの人が同じ人を入れていても要求を出さない()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            _failSave = true;
+            await Body(module).SetValueAsync(M("2"));
+            Assert.That(await module.SubmitAsync(), Is.False);
+            _failSave = false;
+
+            //その間に、ほかの人が同じ人を入れた本文を保存した。読み直した本文に 2 はいるが、この画面の保存で増えたのではない
+            await WriteBodyAsync("1", M("2"));
+            await module.ReloadAsync();
+            await Body(module).MentionNotifying;
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 新規作成の保存が失敗した後に_同じ画面で別のレコードを読んでも要求を出さない()
+        {
+            await WriteBodyAsync("1", M("2"));
+            var client = await ClientAsync();
+            var module = await client.CreateNewAsync("Memo");
+            await ((TextField)module.GetField("Dept")!).SetValueAsync("営業");
+            _failSave = true;
+            await Body(module).SetValueAsync(M("2"));
+            Assert.That(await module.SubmitAsync(), Is.False);
+            _failSave = false;
+
+            //新規作成の控えは、レコードの Id を比べられない (Id が決まるのは保存の後)。同じ画面に、同じ人のいる別のレコードを読む
+            await module.GetField<IdField>("Id")!.SetValueAsync("1");
+            await module.ReloadAsync();
+            await Body(module).MentionNotifying;
+            Assert.That(Body(module).MentionedIds, Is.EqualTo(new[] { "2" }));
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_sent, Is.Empty);
+        }
+
+        [Test]
+        public async Task 保存せずに保存の要求だけ作った後の読み直しでは要求を出さない()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).SetValueAsync(M("2"));
+            //ジョブに画面の内容を渡すとき (JobTriggerField の UseSubmitData) と同じ: 保存の要求を作る処理 (保存はしない) が終わった後に、別の操作で読み直す
+            await RunJobAsync();
+
+            async Task RunJobAsync()
+            {
+                module.GetSubmitData();
+                await Task.Yield();
+            }
+
+            await WriteBodyAsync("1", M("2"));
+            await module.ReloadAsync();
+            await Body(module).MentionNotifying;
+            Assert.That(_requests, Is.Empty);
+        }
+
+        [Test]
+        public async Task 保存の要求を作った流れの中で_別の口で保存して読み直したときは要求を出す()
+        {
+            var client = await ClientAsync();
+            var module = await client.OpenAsync("Memo", "1");
+            await Body(module).SetValueAsync(M("2"));
+
+            //承認フローの申請と同じ流れ: 保存の要求を作り、サーバーの別の口がそれを保存し、同じ流れの中でレコードを読み直す
+            await SubmitByOtherRouteAsync();
+            await Body(module).MentionNotifying;
+            Assert.That(_requests.Single().Ids, Is.EqualTo(new[] { "2" }));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+
+            async Task SubmitByOtherRouteAsync()
+            {
+                var submit = module.GetSubmitData();
+                var results = await CreateIO().SubmitWithTransactionAsync([submit]);
+                Assert.That(results.Single().ExceptionMessage, Is.Empty);
+                await module.ReloadAsync();
+            }
+        }
+
+        [Test]
         public async Task 自動保存は読み直さずに受け入れたところで要求を出す()
         {
             var client = await ClientAsync();
