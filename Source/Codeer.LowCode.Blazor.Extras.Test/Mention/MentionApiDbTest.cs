@@ -845,6 +845,27 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         }
 
         [Test]
+        public async Task 全員の宛先が大量でも_重複を除いて上限までにし_時間をかけない()
+        {
+            //AllIds は画面が送る値で、書き換えれば何件でも入れられる。重複を 1 件ずつ探すと件数の 2 乗の手間になり、1 つの要求がサーバーの処理を長くふさぐ
+            const int count = 100000;
+            var request = Request("1");
+            request.AllIds = new[] { "2", "2" }.Concat(Enumerable.Range(1000001, count).Select(i => i.ToString())).ToList();
+            await WriteBodyAsync("1", All);
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var response = await NotifyAsync(request);
+            watch.Stop();
+
+            //上限までに入る実在の人は 2 だけ (重複は 1 人に数える)
+            Assert.That(response.AcceptedCount, Is.EqualTo(1));
+            Assert.That(SentTo(), Is.EqualTo(new[] { "sato@example.com" }));
+            Assert.That(_errors.Single(), Does.Contain($"{count + 1 - MentionApi.MaxMailsPerRequest} recipients were skipped"));
+            //件数の 2 乗の手間なら数十秒かかる
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+        }
+
+        [Test]
         public async Task 保存した人が別の人ならその人には届かず元の自分には届く()
         {
             var client = await ClientAsync("2");

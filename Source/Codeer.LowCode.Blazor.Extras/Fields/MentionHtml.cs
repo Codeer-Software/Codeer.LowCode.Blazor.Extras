@@ -19,12 +19,14 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         {
             if (string.IsNullOrEmpty(html)) return [];
             var ids = new List<string>();
+            //重複は集合で見る (本文は利用者が書き換えられるので、一覧を 1 件ずつ探すとメンションの数の 2 乗の手間になる)
+            var added = new HashSet<string>();
             foreach (Match tag in SpanTag.Matches(html))
             {
                 var match = MentionId.Match(tag.Value);
                 if (!match.Success) continue;
                 var id = WebUtility.HtmlDecode(match.Groups["v"].Value);
-                if (id.Length > 0 && !ids.Contains(id)) ids.Add(id);
+                if (id.Length > 0 && added.Add(id)) ids.Add(id);
             }
             return ids.ToArray();
         }

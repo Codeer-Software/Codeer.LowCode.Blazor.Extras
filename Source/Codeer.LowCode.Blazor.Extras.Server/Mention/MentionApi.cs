@@ -132,9 +132,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             var ids = (request.Ids ?? []).Where(e => !string.IsNullOrEmpty(e) && inBody.Contains(e)).Distinct().ToList();
             if (MentionHtml.MentionsAll(html))
             {
+                //重複は集合で見る。AllIds は画面が送る値で、書き換えれば何件でも入れられるので、一覧を 1 件ずつ探すと件数の 2 乗の手間になる
+                var added = ids.ToHashSet();
                 foreach (var id in request.AllIds ?? [])
                 {
-                    if (!string.IsNullOrEmpty(id) && !ids.Contains(id)) ids.Add(id);
+                    if (!string.IsNullOrEmpty(id) && added.Add(id)) ids.Add(id);
                 }
             }
             //自分自身には送らない

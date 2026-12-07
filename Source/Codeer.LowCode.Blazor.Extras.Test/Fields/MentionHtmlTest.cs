@@ -37,6 +37,25 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
         }
 
         [Test]
+        public void メンションが大量でも時間をかけない()
+        {
+            //本文は利用者が書き換えられる。重複を 1 件ずつ探すと、メンションの数の 2 乗の手間になる
+            const int count = 100000;
+            var html = string.Concat(Enumerable.Range(1, count).Select(i => $"<span class=\"mention\" data-mention-id=\"{1000000 + i}\">@x</span>"))
+                + "<span class=\"mention\" data-mention-id=\"1000001\">@x</span>";
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var ids = MentionHtml.GetMentionedIds(html);
+            watch.Stop();
+
+            Assert.That(ids.Length, Is.EqualTo(count));
+            Assert.That(ids[0], Is.EqualTo("1000001"));
+            Assert.That(ids[^1], Is.EqualTo((1000000 + count).ToString()));
+            //数の 2 乗の手間なら数十秒かかる
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+        }
+
+        [Test]
         public void 空の値()
         {
             Assert.That(MentionHtml.GetMentionedIds(null), Is.Empty);
