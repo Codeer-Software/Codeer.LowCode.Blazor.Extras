@@ -21,7 +21,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mail
             List<ModuleData> rows, IEnumerable<string> fieldPaths)
             => LoadAsync(io.GetListAsync, designData, design, rows, fieldPaths);
 
-        /// <summary>リンク先の読み方を指定する形 (システムの権限で読むメンションの通知メールが使う)。</summary>
+        /// <summary>リンク先の読み方を指定する形 (システムの権限で読むときなど)。</summary>
         public static async Task LoadAsync(Func<SearchCondition, int, Task<Paging<ModuleData>>> getList, DesignData designData, ModuleDesign design,
             List<ModuleData> rows, IEnumerable<string> fieldPaths)
         {

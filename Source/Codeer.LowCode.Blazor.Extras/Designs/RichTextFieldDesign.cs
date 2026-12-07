@@ -17,7 +17,6 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
     {
         /// <summary>
         /// デザインチェック指摘の番号。DesignCheckCode.Create で発行クラス名と結合して "クラス名:番号" になる。番号は固定(追加は末尾・欠番は再利用しない)。
-        /// メンションは未公開のうちに方式を変えたので、番号は前の方式 (サーバーの API) から振り直している。
         /// </summary>
         private const int CodeMentionList = 1;
         private const int CodeMentionListNotAllRecords = 2;
@@ -69,12 +68,6 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
 
         /// <summary>メンションの通知メールを送るか (メンションを使い、通知メールの MailField が指定されているか)。</summary>
         internal bool UsesMentionMail => UsesMention && !string.IsNullOrEmpty(MentionMailField);
-
-        /// <summary>通知メールの文面に使える、保存した人の表示名の変数。</summary>
-        internal const string MentionSenderVariable = "MentionSender";
-
-        /// <summary>通知メールの文面に使える、宛先の人の表示名の変数。</summary>
-        internal const string MentionRecipientVariable = "MentionRecipient";
 
         public override string GetWebComponentTypeFullName() => typeof(RichTextFieldComponent).FullName!;
 

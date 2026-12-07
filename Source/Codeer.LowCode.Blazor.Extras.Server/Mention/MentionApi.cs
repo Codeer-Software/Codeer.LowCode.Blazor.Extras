@@ -44,6 +44,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
         //宛先の行を引くときに 1 回の問い合わせに入れる Id の数
         const int IdChunkSize = 100;
 
+        //通知メールの文面に使える、保存した人の表示名の変数
+        const string MentionSenderVariable = "MentionSender";
+
+        //通知メールの文面に使える、宛先の人の表示名の変数
+        const string MentionRecipientVariable = "MentionRecipient";
+
         //通知メールを設定した RichTextField (文面の MailField・候補の一覧が読むモジュール)
         sealed record Target(ModuleDesign Module, RichTextFieldDesign Field, MailFieldDesign Mail, ModuleDesign ListModule);
 
@@ -295,14 +301,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
         }
 
         static bool IsMentionVariable(string name)
-            => name == RichTextFieldDesign.MentionSenderVariable || name == RichTextFieldDesign.MentionRecipientVariable;
+            => name == MentionSenderVariable || name == MentionRecipientVariable;
 
         //保存した人・宛先の人の表示名の変数を足す (HTML の本文に入れるときはエスケープする。名前はユーザーが入力した値)
         static Dictionary<string, string> WithMentionVariables(Dictionary<string, string> variables, string senderName, string recipientName, bool encode)
             => new(variables)
             {
-                [RichTextFieldDesign.MentionSenderVariable] = encode ? WebUtility.HtmlEncode(senderName) : senderName,
-                [RichTextFieldDesign.MentionRecipientVariable] = encode ? WebUtility.HtmlEncode(recipientName) : recipientName,
+                [MentionSenderVariable] = encode ? WebUtility.HtmlEncode(senderName) : senderName,
+                [MentionRecipientVariable] = encode ? WebUtility.HtmlEncode(recipientName) : recipientName,
             };
 
         //有効なユーザーの Id (ユーザーのモジュールに行があり、ログインアカウント契約の有効フラグが偽でない。論理削除の行は読めないので入らない)
