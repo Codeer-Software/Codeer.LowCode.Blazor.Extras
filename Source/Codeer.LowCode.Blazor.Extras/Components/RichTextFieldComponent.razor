@@ -155,6 +155,27 @@ else
         <button type="button" class="richtext-link-popup-btn richtext-link-popup-cancel" @onclick="CancelLink">&#215;</button>
       </div>
     }
+
+    @if (_showMention)
+    {
+      @* 候補のクリックで編集欄からフォーカスを外さないのは richtext-interop.js (枠の mousedown を止める) *@
+      <div class="richtext-mention-popup" role="listbox" style="top: @Px(_mentionTop); left: @Px(_mentionLeft);">
+        @for (var i = 0; i < _mentionItems.Count; i++)
+        {
+          var index = i;
+          var item = _mentionItems[i];
+          <div class="richtext-mention-item @(index == _mentionIndex ? "active" : "") @(item.IsAll ? "richtext-mention-item-all" : "")"
+               role="option" aria-selected="@(index == _mentionIndex ? "true" : "false")" data-mention-candidate="@(item.IsAll ? "*" : item.Id)"
+               @onclick="() => SelectMentionAsync(item)">
+            <span class="richtext-mention-name">@item.DisplayName</span>
+            @if (!string.IsNullOrEmpty(item.DisplayNameSub) && item.DisplayNameSub != item.DisplayName)
+            {
+              <span class="richtext-mention-sub">@item.DisplayNameSub</span>
+            }
+          </div>
+        }
+      </div>
+    }
   </div>
 }
 
@@ -204,7 +225,7 @@ else
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
         "import", "./_content/Codeer.LowCode.Blazor.Extras/richtext-interop.js");
       _dotNetRef = DotNetObjectReference.Create(this);
-      await _jsModule.InvokeVoidAsync("initEditor", _editorElement, _toolbarElement, _dotNetRef);
+      await _jsModule.InvokeVoidAsync("initEditor", _editorElement, _toolbarElement, _dotNetRef, new { mention = Field.Design.UsesMention });
 
       if (!string.IsNullOrEmpty(Field.Value))
       {
@@ -213,6 +234,8 @@ else
 
       Field.OnDataChangedAsync = OnFieldDataChanged;
     }
+    //候補の枠を画面に収め、選んでいる候補を見える位置にする (↑↓ で選び直したときも)
+    if (_showMention && _jsModule != null) await _jsModule.InvokeVoidAsync("placeMentionPopup", _editorElement);
   }
 
   private async Task OnFieldDataChanged()
@@ -334,6 +357,99 @@ else
      : Task.CompletedTask;
 
   private record LinkPopupPosition(double Top, double Left);
+
+  // ===== Mention =====
+
+  private record MentionItem(string Id, string DisplayName, string DisplayNameSub, bool IsAll);
+
+  private bool _showMention;
+  private double _mentionTop;
+  private double _mentionLeft;
+  private int _mentionIndex;
+  private List<MentionItem> _mentionItems = new();
+  //問い合わせの番号。候補の一覧を読んでいる間に打った文字が変わったら、後から打った文字の結果だけを使う
+  private int _mentionSeq;
+
+  //マウスを動かして載せた候補を選ぶ。呼ぶのは richtext-interop.js で、マウスが実際に動いたときだけ
+  //(↑ ↓ で枠の中が送られて、止まっているマウスの下に別の候補が来たときは呼ばれない)
+  [JSInvokable]
+  public void OnMentionHover(int index)
+  {
+    if (!_showMention || index < 0 || index >= _mentionItems.Count || index == _mentionIndex) return;
+    _mentionIndex = index;
+    StateHasChanged();
+  }
+
+  private static string Px(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "px";
+
+  [JSInvokable]
+  public async Task OnMentionQuery(string query, double top, double left)
+  {
+    var seq = ++_mentionSeq;
+    if (IsDisabled || !Field.Design.UsesMention) return;
+
+    //候補は一覧フィールドの行 (最初の @ と、一覧の条件が変わったときだけ一覧を読む。それ以外は手元の行に当てるだけ)
+    var candidates = await Field.GetMentionCandidatesAsync(query);
+    if (seq != _mentionSeq) return;
+
+    var items = new List<MentionItem>();
+    //「全員」は一覧に人がいて、打った文字が表記の先頭と一致するときだけ (何も打っていないときを含む)
+    var allLabel = Resources.RichTextMentionAll;
+    if (candidates.HasPeople && allLabel.StartsWith(query, StringComparison.CurrentCultureIgnoreCase)) items.Add(new MentionItem(string.Empty, allLabel, string.Empty, true));
+    items.AddRange(candidates.Items.Select(e => new MentionItem(e.Id, e.DisplayName, e.DisplayNameSub, false)));
+
+    _mentionItems = items;
+    _mentionIndex = 0;
+    _mentionTop = top;
+    _mentionLeft = left;
+    await SetMentionVisibleAsync(items.Count > 0);
+  }
+
+  [JSInvokable]
+  public async Task OnMentionClose()
+  {
+    _mentionSeq++;
+    if (!_showMention) return;
+    await SetMentionVisibleAsync(false);
+  }
+
+  [JSInvokable]
+  public async Task OnMentionKey(string key)
+  {
+    if (!_showMention || _mentionItems.Count == 0) return;
+    switch (key)
+    {
+      case "ArrowDown":
+        _mentionIndex = (_mentionIndex + 1) % _mentionItems.Count;
+        StateHasChanged();
+        break;
+      case "ArrowUp":
+        _mentionIndex = (_mentionIndex - 1 + _mentionItems.Count) % _mentionItems.Count;
+        StateHasChanged();
+        break;
+      case "Enter":
+      case "Tab":
+        await SelectMentionAsync(_mentionItems[_mentionIndex]);
+        break;
+    }
+  }
+
+  private async Task SetMentionVisibleAsync(bool visible)
+  {
+    _showMention = visible;
+    if (_jsModule != null) await _jsModule.InvokeVoidAsync("setMentionVisible", _editorElement, visible);
+    StateHasChanged();
+  }
+
+  private async Task SelectMentionAsync(MentionItem item)
+  {
+    _mentionSeq++;
+    _showMention = false;
+    StateHasChanged();
+    if (_jsModule == null || IsDisabled) return;
+    var html = await _jsModule.InvokeAsync<string?>("insertMention", _editorElement, item.Id, item.DisplayName, item.IsAll);
+    if (html != null) await UpdateFieldValueAsync(html);
+  }
 
   public override async ValueTask DisposeAsync()
   {

@@ -4859,5 +4859,186 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
                 return ResourceManager.GetString("ClipboardCopyButtonSourceInvalid", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Mention candidate list に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionListField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionListField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Candidate display name field に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionDisplayNameField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionDisplayNameField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Candidate sub display name field に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionDisplayNameSubField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionDisplayNameSubField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' is not a ListField in the same module (DetailList and TileList cannot be used). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListNotListField {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListNotListField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' is in column mode (DbColumn). Use a list that reads a module. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListColumnMode {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListColumnMode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' is bound to the SearchField '{1}'. Use a list that is not bound to a SearchField. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListBoundToSearchField {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListBoundToSearchField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' has a row limit, so people beyond the limit are not offered. Remove the limit or turn on in-memory paging. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListNotAllRecords {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListNotAllRecords", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' must be read-only. Turn off CanCreate, CanUpdate, CanDelete and DeleteTogether. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListEditable {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListEditable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention candidate list '{0}' reads the module '{1}'. It must read the login user module '{2}' or a module with the same data source, table and Id column. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ListModule {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ListModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   To use mentions, set the candidate display name field. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_DisplayNameRequired {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_DisplayNameRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The field '{0}' does not exist in the module '{1}' read by the mention candidate list. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_RowFieldNotFound {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_RowFieldNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The field '{0}' of the module '{1}' read by the mention candidate list does not have a value. Specify a field that has a value, such as a text field. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_RowFieldNoValue {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_RowFieldNoValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The module '{0}' looks at the same table as the login user module '{1}', so it must not be writable. Turn off CanCreate, CanUpdate and CanDelete. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ModuleWritable {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ModuleWritable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The login user module '{1}' uses logical delete, but the module '{0}' does not have the same logical delete fields. Deleted users would be offered as candidates. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_ModuleLogicalDelete {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_ModuleLogicalDelete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Mention notification mail に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionMailField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionMailField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Notification mail address field に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionMailAddressField {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionMailAddressField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is not a MailField in this module. Specify the MailField used as the text of the mention notification mail. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_MailNotMailField {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_MailNotMailField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Specify the mail address field (a field of the module read by the mention candidate list) to send the mention notification mail. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_MailAddressRequired {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_MailAddressRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   everyone に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionAll {
+            get {
+                return ResourceManager.GetString("RichTextMentionAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   To use mentions, set the login user module (AppSettings.CurrentUserModuleDesignName). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_NoUserModule {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_NoUserModule", resourceCulture);
+            }
+        }
+        
     }
 }

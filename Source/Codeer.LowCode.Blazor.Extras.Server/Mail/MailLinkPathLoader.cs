@@ -5,6 +5,7 @@ using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
+using Codeer.LowCode.Blazor.Utils;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Mail
 {
@@ -16,7 +17,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mail
     internal static class MailLinkPathLoader
     {
         /// <summary>rows に実体の無いリンクパスの値をリンク先モジュールから一括で引き、ドット名で row.Fields へ注入する。</summary>
-        public static async Task LoadAsync(ModuleDataIO io, DesignData designData, ModuleDesign design,
+        public static Task LoadAsync(ModuleDataIO io, DesignData designData, ModuleDesign design,
+            List<ModuleData> rows, IEnumerable<string> fieldPaths)
+            => LoadAsync(io.GetListAsync, designData, design, rows, fieldPaths);
+
+        /// <summary>リンク先の読み方を指定する形 (システムの権限で読むときなど)。</summary>
+        public static async Task LoadAsync(Func<SearchCondition, int, Task<Paging<ModuleData>>> getList, DesignData designData, ModuleDesign design,
             List<ModuleData> rows, IEnumerable<string> fieldPaths)
         {
             if (rows.Count == 0) return;
@@ -60,10 +66,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mail
                     SelectFields = restPaths.Select(e => new FieldName(e).Root)
                         .Append(keyPath).Append(SystemFieldNames.Id).Distinct().ToList(),
                 };
-                var targetRows = (await io.GetListAsync(condition, 0)).Items;
+                var targetRows = (await getList(condition, 0)).Items;
 
                 //さらに深いリンクパスは再帰で解決してから注入する
-                await LoadAsync(io, designData, targetDesign, targetRows,
+                await LoadAsync(getList, designData, targetDesign, targetRows,
                     restPaths.Where(e => new FieldName(e).IsLink));
 
                 var map = targetRows

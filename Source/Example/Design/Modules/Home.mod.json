@@ -101,6 +101,9 @@
     },
     {
       "DbColumn": "",
+      "MentionListField": "",
+      "MentionDisplayNameField": "",
+      "MentionDisplayNameSubField": "",
       "DisplayName": "",
       "IsRequired": false,
       "OnDataChanged": "",
@@ -946,8 +949,13 @@
       "SortDescending": false,
       "ModuleName": ""
     },
+    "DbColumn": "",
     "IsInMemoryPaging": false,
+    "PagingGroupField": "",
+    "PagingGroupRowCount": 0,
+    "ConfirmBeforePageChange": true,
     "PagerPosition": "Bottom",
+    "PagerAlignment": "Right",
     "ReplaceMode": "None",
     "DeleteTogether": false,
     "CanCreate": false,

@@ -187,7 +187,7 @@ using Codeer.LowCode.Blazor.Extras;
 ExtrasServerInitializer.Initialize();
 ```
 
-メール送信・ジョブ・外部 Web API・承認フロー・AI チャット・意味検索の再索引・自分の認証アプリ解除ボタン・Excel PDF 変換・AI 解析を使う場合は、共通の API の受け口
+メール送信・ジョブ・外部 Web API・承認フロー・メンションの通知メール・AI チャット・意味検索の再索引・自分の認証アプリ解除ボタン・Excel PDF 変換・AI 解析を使う場合は、共通の API の受け口
 `Controllers/ExtrasController.cs` (`POST api/extras`) と、出す機能の対応表 `Extras/ExtrasApiTable.cs` が必要です。
 新しいアプリテンプレート (Cookie) には含まれています。対応表には Extras.Server の機能を 1 行ずつ並べ、並べていない機能の要求は 404 になります。
 
@@ -201,6 +201,7 @@ public static ExtrasApi Create() => new()
         new JobTriggerApi(JobRuntimeHost.Names),                                           //ジョブ
         new WebApiApi(SystemConfig.Instance.WebApi),                           //外部 Web API (接続先は appsettings の WebApi)
         new ApprovalApi(SystemConfig.Instance.Mail, MailSenderTable.Create),   //承認フロー (通知メール)
+        new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId => ...), //メンションの通知メール (RichTextField)
         new AIChatApi(AIChatAgentTable.Service),                               //AI チャット
         new SemanticSearchApi(SemanticSearchTable.Service, userId => ...),     //意味検索の再索引
         new TotpApi(SystemConfig.Instance.TotpLogin),                          //自分の認証アプリの解除
