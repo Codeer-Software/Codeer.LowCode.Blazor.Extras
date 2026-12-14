@@ -4,7 +4,7 @@
 
 **外部ライブラリ:** `Codeer.LowCode.Blazor.Extras`
 
-> **非推奨。新規では使わないこと。** 本体(Codeer.LowCode.Blazor)の**フォーカス制御**が後継:
+> **非推奨。新規では使わないこと。** 本体(Elaphos)の**フォーカス制御**が後継:
 > `DetailLayoutDesign.FocusControlMode`(None/Enter/Tab/EnterAndTab)でEnter/Tabによるフォーカス遷移が有効になる。
 > 加えて `FocusOrder`(順序の明示)/`LastFieldBehavior`(末尾で循環・停止・Submit実行)/`InitialFocusField`(初期フォーカス)/
 > フィールド側 `OnFocusMoving`(遷移直前のスクリプト。bool返し、Focus()+falseで条件分岐遷移)/`IsFocusSkip`/

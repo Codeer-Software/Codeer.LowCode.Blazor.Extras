@@ -5,18 +5,19 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.40.0</Version>
+		<Version>0.41.0</Version>
+		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
-		<Description>Server-side services for Codeer.LowCode.Blazor apps. Includes AI document analysis (Azure Document Intelligence + Azure OpenAI), mail sending (SMTP / Microsoft Graph / SendGrid / Gmail), file storage (file system / Azure Blob / S3), external logins (Entra ID / Google / AWS Cognito / OIDC), TOTP two-factor authentication, audit log (who / when / from where / what / result, per Web API, to database and JSON Lines files), and ASP.NET Core helpers (hot reload, ETag file responses).</Description>
+		<Description>Server-side services for Elaphos apps. Includes AI document analysis (Azure Document Intelligence + Azure OpenAI), mail sending (SMTP / Microsoft Graph / SendGrid / Gmail), file storage (file system / Azure Blob / S3), external logins (Entra ID / Google / AWS Cognito / OIDC), TOTP two-factor authentication, audit log (who / when / from where / what / result, per Web API, to database and JSON Lines files), and ASP.NET Core helpers (hot reload, ETag file responses).</Description>
 		<PackageProjectUrl>https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
-		<PackageTags>Blazor;LowCode;Codeer;AI;Mail;Excel;PDF;OpenIdConnect;EntraID</PackageTags>
+		<PackageTags>Blazor;LowCode;Codeer;AI;Mail;Excel;PDF;OpenIdConnect;EntraID;Elaphos</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageReleaseNotes>Add MentionApi (mention notification mail of RichTextField).</PackageReleaseNotes>
+		<PackageReleaseNotes>Rebranded as Elaphos (package IDs and namespaces are unchanged).</PackageReleaseNotes>
 		<PackageId>Codeer.LowCode.Blazor.Extras.Server</PackageId>
 		<!-- NU5104: Azure.AI.OpenAI has no stable release built for the OpenAI 2.9+ line yet, so the prerelease dependency is intentional -->
 		<NoWarn>$(NoWarn);NU5104</NoWarn>
@@ -81,4 +82,7 @@
 		</Compile>
 	</ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\IconNuget.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

@@ -2,7 +2,8 @@
 
 ## プロジェクト概要
 
-Codeer.LowCode.Blazor 向けの拡張フィールドライブラリ。
+Elaphos 向けの拡張フィールドライブラリ。
+製品名は Elaphos (NuGet のパッケージ ID・名前空間・リポジトリ名は `Codeer.LowCode.Blazor` のまま)。
 カレンダー、ガントチャート、カンバンボードなど、ローコードフレームワークに高機能UIコンポーネントを追加する。
 NuGetパッケージ `Codeer.LowCode.Blazor.Extras` (MIT) として配布。
 

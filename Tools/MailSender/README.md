@@ -1,6 +1,6 @@
 ﻿# MailSender
 
-Web アプリ (Codeer.LowCode.Blazor + Extras) でダウンロードしたメールの**プレビュー HTML** を開き、
+Web アプリ (Elaphos + Extras) でダウンロードしたメールの**プレビュー HTML** を開き、
 **本人のアカウント** (Gmail / Microsoft 365 / SMTP サーバー) から送る Windows アプリです。
 トークンや SMTP パスワードは本人の PC にだけ置きます (サーバーには置かない)。利用者向けの説明は `docs/MailSender.md`。
 

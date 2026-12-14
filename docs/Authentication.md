@@ -1,12 +1,12 @@
 # 認証 (ログイン) の全体像
 
-Codeer.LowCode.Blazor 本体が持つのは**認可** (ログインしたユーザーに何を見せ、何を書かせるか) だけで、
+Elaphos 本体が持つのは**認可** (ログインしたユーザーに何を見せ、何を書かせるか) だけで、
 **認証** (誰がログインしたかの確認) はライブラリに含まれません。認証はホストアプリ (Visual Studio テンプレートで作る Server プロジェクト) の担当で、
 その実装をこの Extras が **MIT ライセンス**で提供します。動作を変えたい場合はソースをコピーして改変できます。
 
 | 役割 | 担当 | 場所 |
 |---|---|---|
-| 認可 (CurrentUser・モジュール / 行 / PageFrame の条件・権限フィールド) | Codeer.LowCode.Blazor 本体 | 製品 ([マニュアル: 認証 / 認可の概要](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual/blob/main/JP/authorization/authorization.md)) |
+| 認可 (CurrentUser・モジュール / 行 / PageFrame の条件・権限フィールド) | Elaphos 本体 | 製品 ([マニュアル: 認証 / 認可の概要](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Manual/blob/main/JP/authorization/authorization.md)) |
 | ログインアカウントの宣言 (ユーザーモジュールの契約フィールド) | Codeer.LowCode.Blazor.Extras | このリポジトリ (MIT) |
 | ID/パスワード照合・パスワードのハッシュ化・外部 IdP・二要素認証 | Codeer.LowCode.Blazor.Extras.Server | このリポジトリ (MIT) |
 | ログイン画面・Cookie の発行・エンドポイント (`api/account/*`) | ホストアプリ | [Starter リポジトリ](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Starter) の Cookie ホスト (テンプレートに同梱) |
