@@ -28,6 +28,8 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         private const int CodeMentionMail = 8;
         private const int CodeMentionMailAddress = 9;
         private const int CodeMentionRowFieldNoValue = 10;
+        private const int CodeMentionNotifierName = 11;
+        private const int CodeMentionNotifierAddress = 12;
 
         [Designer(Index = 0, CandidateType = CandidateType.DbColumn, DisplayName = "$RichTextFieldDbColumn"), DbColumn(nameof(RichTextFieldData.Value))]
         public string DbColumn { get; set; } = string.Empty;
@@ -69,6 +71,25 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
 
         /// <summary>メンションの通知メールを送るか (メンションを使い、通知メールの MailField が指定されているか)。</summary>
         internal bool UsesMentionMail => UsesMention && !string.IsNullOrEmpty(MentionMailField);
+
+        /// <summary>
+        /// メンションされた人への通知の、メール以外の届け方 (Teams など)。届け方ごとに、ホストの対応表での名前と、宛先の項目 (一覧が読むモジュールのフィールド名) を指定する。
+        /// 既定は空 = メール以外では送らない。通知メール (<see cref="MentionMailField"/>) とは別々に指定でき、片方だけでも両方でもよい。
+        /// 送る処理は Extras には無い (ホストが、サーバーの MentionApi に届け方の対応表を渡す)。
+        /// </summary>
+        [Designer(Index = 6, DisplayName = "$RichTextFieldMentionNotifiers")]
+        public MentionNotifiers MentionNotifiers { get; set; } = new();
+
+        /// <summary>
+        /// 設定の揃った届け方 (名前と宛先の項目の両方があるもの)。メンションを使わないなら空。
+        /// 揃っていないものは使わない (設計チェックが指摘する)。
+        /// </summary>
+        internal IReadOnlyList<MentionNotifierSetting> ActiveMentionNotifiers => !UsesMention
+            ? []
+            : (MentionNotifiers?.Items ?? []).Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) && !string.IsNullOrEmpty(e.AddressField)).ToList();
+
+        /// <summary>メンションの通知を送るか (通知メールか、メール以外の届け方のどれかが指定されているか)。</summary>
+        internal bool UsesMentionNotification => UsesMentionMail || ActiveMentionNotifiers.Count > 0;
 
         /// <summary>通知メールの文面に使う MailField の宛先は、サーバーが入れる (メンションされた人のアドレス)。</summary>
         public bool SuppliesMailRecipient(string mailFieldName) => UsesMentionMail && MentionMailField == mailFieldName;
@@ -195,6 +216,34 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 }
             }
 
+            //:11 / :12 メール以外の届け方 (指定したときだけ)。名前はホストの対応表が受ける名前、宛先の項目は一覧が読むモジュールにあること。
+            //名前がホストの対応表にあるかは、ここでは確かめられない (対応表はサーバーにある。無い名前は、サーバーがログに出して送らない)
+            var notifiers = (MentionNotifiers?.Items ?? []).Where(e => e != null).ToList();
+            for (var i = 0; i < notifiers.Count; i++)
+            {
+                var notifier = notifiers[i];
+                if (string.IsNullOrWhiteSpace(notifier.Name))
+                {
+                    Add(CodeMentionNotifierName, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierNameRequired, i + 1));
+                }
+                else if (notifiers.Take(i).Any(e => e.Name == notifier.Name))
+                {
+                    Add(CodeMentionNotifierName, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierNameDuplicated, notifier.Name));
+                }
+                if (string.IsNullOrEmpty(notifier.AddressField))
+                {
+                    Add(CodeMentionNotifierAddress, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierAddressRequired, i + 1));
+                }
+                else if (!listModule.Fields.Any(e => e.Name == notifier.AddressField))
+                {
+                    Add(CodeMentionNotifierAddress, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_RowFieldNotFound, notifier.AddressField, listModule.Name));
+                }
+                else
+                {
+                    CheckRowFieldHasValue(nameof(MentionNotifiers), notifier.AddressField);
+                }
+            }
+
             //:6 / :7 一般向けのユーザーモジュール (ユーザーのモジュールとは別の、同じ表を見るモジュール) に守ってもらう条件
             if (listModule.Name == userModule.Name) return;
             if (listModule.CanCreate || listModule.CanUpdate || listModule.CanDelete)
@@ -249,7 +298,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
             var builder = context.Builder(base.ChangeName(context))
                 .AddField(MentionListField, x => MentionListField = x)
                 .AddField(MentionMailField, x => MentionMailField = x);
-            //表示名・サブ表示名・宛先のアドレスの項目は、一覧が読むモジュールの項目
+            //表示名・サブ表示名・宛先のアドレスの項目・届け方の宛先の項目は、一覧が読むモジュールの項目
             var list = context.DesignData.Modules.Find(context.OwnerModule)?.Fields.FirstOrDefault(e => e.Name == MentionListField) as ListFieldDesign;
             var listModuleName = list?.SearchCondition.ModuleName;
             if (!string.IsNullOrEmpty(listModuleName))
@@ -257,6 +306,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 builder.AddField(listModuleName, MentionDisplayNameField, x => MentionDisplayNameField = x)
                     .AddField(listModuleName, MentionDisplayNameSubField, x => MentionDisplayNameSubField = x)
                     .AddField(listModuleName, MentionMailAddressField, x => MentionMailAddressField = x);
+                foreach (var notifier in MentionNotifiers?.Items ?? [])
+                {
+                    if (notifier == null) continue;
+                    builder.AddField(listModuleName, notifier.AddressField, x => notifier.AddressField = x);
+                }
             }
             return builder.Build();
         }

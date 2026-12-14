@@ -53,7 +53,7 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         /// <summary>通知の要求を送っている処理 (テスト用。送っていなければ完了済み)。画面は応答を待たない。</summary>
         internal Task MentionNotifying { get; private set; } = Task.CompletedTask;
 
-        //通知メールを送る設定のとき、保存の要求を作るたびに、この保存で増えるメンションを控える (保存の要求には何も足さない)。
+        //通知を送る設定 (通知メールか、メール以外の届け方) のとき、保存の要求を作るたびに、この保存で増えるメンションを控える (保存の要求には何も足さない)。
         //増えた人 = 今の本文にいて、開いたとき (前に保存したとき) の本文にいなかった人。
         //「全員」は、新しく入ったときだけ、最後に読んだ候補の全員の Id を宛先にする (サーバーは一覧の検索条件を再現できないので、候補を読んだ画面が伝える。
         //候補を読んでいなければ「全員」の通知は出ない)。
@@ -68,7 +68,7 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
 
         MentionChange? CreateMentionChange()
         {
-            if (!Design.UsesMentionMail || Services.AppInfoService.IsDesignMode) return null;
+            if (!Design.UsesMentionNotification || Services.AppInfoService.IsDesignMode) return null;
             var ids = MentionHtml.GetMentionedIds(Current.Value).Except(MentionHtml.GetMentionedIds(Source.Value)).ToList();
             var allIds = MentionHtml.MentionsAll(Current.Value) && !MentionHtml.MentionsAll(Source.Value)
                 ? _mentionPeople.Select(e => e.Id).ToList()

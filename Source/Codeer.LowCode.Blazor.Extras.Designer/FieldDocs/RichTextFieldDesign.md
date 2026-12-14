@@ -25,10 +25,11 @@
 | `MentionDisplayNameSubField` | string | `""` | 一覧が読むモジュールのフィールド名。表示名の横に補助で小さく出す (メールアドレス・所属など)。絞り込みにも使い、表示名が空の人はこの値で出す。空なら出さない。 |
 | `MentionMailField` | string | `""` | メンションされた人へ送るメールの文面にする MailField (同じモジュール) の名前。空 = 通知しない。下の「通知メール」。 |
 | `MentionMailAddressField` | string | `""` | 一覧が読むモジュールのフィールド名。宛先のメールアドレス (通知メールを使うなら必須)。 |
+| `MentionNotifiers` | object | `{ "Items": [] }` | メール以外の届け方 (Teams など) の一覧。`Items` の要素は `{ "Name": 届け方の名前, "AddressField": 宛先の項目 }`。空 = 使わない。下の「メール以外の届け方」。 |
 
 ### メンション
 
-本文の中で `@` を打つと候補が出て、選んだ人を本文に埋め込める (「全員」も選べる)。`MentionMailField` を設定すれば、新しくメンションされた人へメールで通知する (下の「通知メール」)。アプリの中の通知のページ (メンションの記録) は無い。候補を出して本文に埋め込むまでは、メンション専用のサーバーの処理もホストの結線も無い。
+本文の中で `@` を打つと候補が出て、選んだ人を本文に埋め込める (「全員」も選べる)。`MentionMailField` を設定すれば、新しくメンションされた人へメールで通知する (下の「通知メール」)。ホストに届け方が入っていれば、メール以外 (Teams など) でも通知できる (下の「メール以外の届け方」)。アプリの中の通知のページ (メンションの記録) は無い。候補を出して本文に埋め込むまでは、メンション専用のサーバーの処理もホストの結線も無い。
 
 候補は、同じモジュールに置いた ListField の検索条件で読める行。誰が候補になるかは、その一覧の検索条件と、一覧が読むモジュールの権限 (`@` を打っている人の権限) で決まる。
 
@@ -89,6 +90,30 @@
 - 届かない人: 保存した本人・無効な人・メールアドレスが空の人。「全員」は、候補を読んだ画面 (その画面で `@` を打って候補を出した) での保存のときだけ届く。
 - 自動保存 (`AutoSubmitField`) の画面では、候補を選んだ直後 (書き終える前) に届く。避けるなら RichTextField を `ExcludeFields` に入れる。
 
+#### メール以外の届け方
+
+メンションされた人に、メール以外の届け方 (Teams など) でも通知する。**届け方そのものはホスト (サーバー) に入れるもので、デザインだけでは動かない。ユーザーが「ホストに入っている届け方の名前」を伝えてきたときだけ設定する** (名前を推測して入れない)。通知メールとは別々の設定で、メールだけ・届け方だけ・両方のどれでもよい。
+
+設定のしかた。
+
+1. 一覧が読むモジュール (通知メールのアドレスの項目と同じ所) に、その届け方での宛先を持つ値フィールド (TextField など) があること。何を入れる項目か (Teams なら UPN かオブジェクト ID) は、ユーザーに確かめる。一覧の行のレイアウトに置く必要は無い。
+2. RichTextField の `MentionNotifiers.Items` に 1 行足す。`Name` = ホストの対応表に登録された届け方の名前 (ユーザーに確かめる。大文字・小文字も合わせる)、`AddressField` = 1 の項目の名前。
+
+```json
+"MentionNotifiers": {
+  "Items": [
+    { "Name": "Teams", "AddressField": "TeamsUpn" }
+  ]
+}
+```
+
+制約 (設計チェックに出ない)。
+
+- **`Name` がホストの対応表に無いと、何も送られない** (エラーにもならない。サーバーのログに出るだけ)。デザインからはホストの対応表が見えないので、設定したらユーザーに「サーバーの ExtrasApiTable の MentionApi に、届け方の対応表 (4 つ目の引数) が要る。名前は対応表と同じにする」と伝える。
+- 通知が出る条件・出ない条件 (画面のモジュールを通した保存だけ・一覧の行のモジュールでは出ない、など) と、宛先を決める責任は、上の「通知メール」の制約と同じ。
+- 届け方に渡るのは、宛先・宛先の人と保存した人のユーザー Id と表示名・モジュール名・レコードの Id・フィールド名だけ。本文と、通知メールの MailField の文面は渡らない (届け方の文面は、届け方が決める)。
+- 宛先の項目が空の人には、その届け方では送らない。
+
 #### 設計チェック
 
 どれも `MentionListField` が空でないときだけ見る (空なら、ほかの設定に値が入っていても指摘しない)。
@@ -104,7 +129,9 @@
 | `RichTextFieldDesign:7` | ユーザーのモジュールが論理削除なのに、一般向けのユーザーモジュールに同じ論理削除の設定が無い |
 | `RichTextFieldDesign:8` | `MentionMailField` が同じモジュールの MailField でない (`MentionMailField` が空でないときだけ) |
 | `RichTextFieldDesign:9` | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ) |
-| `RichTextFieldDesign:10` | 表示名・サブ表示名・通知メールのアドレスの項目が、値を持つフィールド (TextField など) でない。ListField・ModuleField・FileField・LabelField などは使えない (アドレスの項目は `MentionMailField` が空でないときだけ) |
+| `RichTextFieldDesign:10` | 表示名・サブ表示名・通知メールのアドレスの項目・届け方の宛先の項目 (`MentionNotifiers` の `AddressField`) が、値を持つフィールド (TextField など) でない。ListField・ModuleField・FileField・LabelField などは使えない (アドレスの項目は `MentionMailField` が空でないときだけ) |
+| `RichTextFieldDesign:11` | `MentionNotifiers` の `Name` が空か、同じ `Name` が 2 つ以上ある |
+| `RichTextFieldDesign:12` | `MentionNotifiers` の `AddressField` が空か、一覧が読むモジュールに無い |
 
 #### JSON例 (メンションあり)
 
@@ -163,6 +190,7 @@ content TEXT NULL
   "MentionDisplayNameSubField": "",
   "MentionMailField": "",
   "MentionMailAddressField": "",
+  "MentionNotifiers": { "Items": [] },
   "DisplayName": "本文",
   "IsRequired": false,
   "OnDataChanged": "",

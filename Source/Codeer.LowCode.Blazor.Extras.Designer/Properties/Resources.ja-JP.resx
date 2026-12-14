@@ -276,4 +276,13 @@
   <data name="SetupTagTarget" xml:space="preserve">
     <value>タグを付けるモジュール</value>
   </data>
+  <data name="MentionNotifiersDescription" xml:space="preserve">
+    <value>メンションされた人に、メール以外の届け方 (Teams など) でも通知します。名前は、ホストが届け方を登録した名前です。宛先の項目は、メンションの候補の一覧が読むモジュールの項目です (Teams なら UPN かオブジェクト ID を入れた項目)。</value>
+  </data>
+  <data name="MentionNotifierName" xml:space="preserve">
+    <value>届け方の名前</value>
+  </data>
+  <data name="MentionNotifierAddressField" xml:space="preserve">
+    <value>宛先の項目</value>
+  </data>
 </root>

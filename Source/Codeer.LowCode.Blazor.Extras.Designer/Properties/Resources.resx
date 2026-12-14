@@ -276,4 +276,13 @@
   <data name="SetupTagTarget" xml:space="preserve">
     <value>Module to Tag</value>
   </data>
+  <data name="MentionNotifiersDescription" xml:space="preserve">
+    <value>Besides mail, mentioned people are notified by the notifiers below (Teams, for example). The name is the name the host registered for the notifier. The address field is a field of the module read by the mention candidate list (for Teams, a field that holds the UPN or the object ID).</value>
+  </data>
+  <data name="MentionNotifierName" xml:space="preserve">
+    <value>Notifier name</value>
+  </data>
+  <data name="MentionNotifierAddressField" xml:space="preserve">
+    <value>Address field</value>
+  </data>
 </root>
