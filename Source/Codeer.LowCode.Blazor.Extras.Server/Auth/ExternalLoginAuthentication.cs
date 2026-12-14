@@ -174,7 +174,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         {
             await AuditAsync(http, AuditResult.Denied, string.Empty, $"Provider={provider}; Error={error}" + (string.IsNullOrEmpty(detail) ? string.Empty : $"; {detail}"));
             var service = http.RequestServices.GetRequiredService<ExternalLoginService>();
-            http.Response.Redirect(mobile && service.IsMobileEnabled ? service.MobileCallback("error", error) : service.LoginErrorUrl(error));
+            http.Response.Redirect(mobile && service.IsMobileEnabled ? service.MobileCallback("error", error) : service.LoginErrorUrl(http.Request.PathBase, error));
             handleResponse();
         }
 

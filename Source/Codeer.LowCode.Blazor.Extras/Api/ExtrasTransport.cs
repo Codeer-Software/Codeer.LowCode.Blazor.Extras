@@ -6,13 +6,13 @@ namespace Codeer.LowCode.Blazor.Extras.Api
 {
     /// <summary>
     /// Extras の機能がホストの 1 本の API へ要求を送る共通の口。
-    /// Web アプリは <see cref="EndPoint"/> (既定 "/api/extras" = テンプレの Controllers/ExtrasController.cs) へ POST する。
+    /// Web アプリは <see cref="EndPoint"/> (既定 "api/extras" = テンプレの Controllers/ExtrasController.cs。HttpClient の BaseAddress からの相対) へ POST する。
     /// デスクトップアプリなど HTTP を使わないホストは <see cref="Handler"/> を設定し、Extras.Server の ExtrasApi を直接呼ぶ。
     /// 機能ごとの古い結線 (MailTransport の EndPoint / Handler、JobTriggerField の EndPoint / RunCoreAsync) が設定されていれば、その機能はそちらを使う。
     /// </summary>
     public static class ExtrasTransport
     {
-        public static string EndPoint { get; set; } = "/api/extras";
+        public static string EndPoint { get; set; } = "api/extras";
 
         /// <summary>設定すると、全機能の要求が HTTP の代わりにこのハンドラを通る (デスクトップアプリ = Extras.Server の ExtrasApi.ExecuteAsync を呼ぶ実装をアプリ側で用意する)。</summary>
         public static Func<ExtrasRequest, Task<ExtrasResponse?>>? Handler { get; set; }

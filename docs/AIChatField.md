@@ -132,7 +132,7 @@ Func<IChatClient>? chatClientFactory = AzureOpenAIClients.ChatClientFactory(Syst
 // Func<IChatClient> chatClientFactory = () => new OllamaChatClient(...);
 ```
 
-クライアント側の設定は不要です (共通の API `ExtrasTransport.EndPoint` = `/api/extras` に送ります)。チャット専用のコントローラで受ける場合は、従来どおり `AIChatField.EndPoint` にその URL (POST {EndPoint} / GET・DELETE {EndPoint}/{requestId}) を設定すればそちらに送ります。
+クライアント側の設定は不要です (共通の API `ExtrasTransport.EndPoint` = `api/extras` に送ります)。チャット専用のコントローラで受ける場合は、従来どおり `AIChatField.EndPoint` にその URL (POST {EndPoint} / GET・DELETE {EndPoint}/{requestId}) を設定すればそちらに送ります。
 
 ### RawDataAccessAgent と DB の権限
 
