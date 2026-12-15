@@ -8,6 +8,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Notification
     /// <item>1 人につき 1 回呼ばれる。呼ぶ側 (Extras) は再送しない・時間切れも掛けない。待ち直し (外部のサービスの流量の制限など) は、届け方の中で行う</item>
     /// <item>対応表は、呼ばれるたびに同じ届け方を返す (届け方がトークンなどを持ち回るため。ホストの側で持つ)</item>
     /// <item>届け方は並んで呼ばれることがある (通知の要求が重なったとき)</item>
+    /// <item>知らない種類 (<see cref="PersonalNotification.Kind"/>) の通知は、送らずに <see cref="PersonalNotifyStatus.Failed"/> で返す (例外にしない。種類は今後増えることがある。ほかの種類の通知を、自分の文面で出さない)</item>
     /// </list>
     /// </summary>
     public interface IPersonalNotifier

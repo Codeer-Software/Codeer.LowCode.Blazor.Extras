@@ -6,7 +6,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Notification
     /// </summary>
     public sealed class PersonalNotification
     {
-        /// <summary>通知の種類 (<see cref="PersonalNotificationKinds"/>)。メンションは "Mention"。</summary>
+        /// <summary>通知の種類 (<see cref="PersonalNotificationKinds"/>)。メンションは "Mention"。種類は今後増えることがある (届け方は、知らない種類を送らずに Failed で返す)。</summary>
         public required string Kind { get; init; }
 
         /// <summary>この届け方での宛先 (デザインで指定した宛先の項目の、宛先の人の行の値。前後の空白は除いてある)。Teams なら UPN かオブジェクト ID。</summary>

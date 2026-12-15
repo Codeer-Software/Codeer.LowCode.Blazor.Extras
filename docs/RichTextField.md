@@ -439,7 +439,7 @@ public interface IPersonalNotifier
 
 | プロパティ | 入る値 |
 |---|---|
-| Kind | 通知の種類。メンションは `"Mention"` (`PersonalNotificationKinds.Mention`) |
+| Kind | 通知の種類。メンションは `"Mention"` (`PersonalNotificationKinds.Mention`)。種類は、今後増えることがあります |
 | RecipientAddress | この届け方での宛先 (デザインで指定した宛先の項目の値。空のものは渡されない) |
 | RecipientUserId / RecipientDisplayName | 宛先の人のユーザー Id と表示名 |
 | SenderUserId / SenderDisplayName | 送った人 (保存した人) のユーザー Id と表示名 |
@@ -452,6 +452,7 @@ public interface IPersonalNotifier
 - 呼ばれるのは、応答を返した後の裏の処理からです。**要求のスコープのサービス (HttpContext・要求ごとの DI のサービス) は使えません。**
 - 宛先 1 人につき 1 回呼ばれます。同じ届け方が、別々の要求から同時に呼ばれることがあります (同時に呼ばれても動くように作ります)。
 - 失敗は、例外でも `Failed` でも構いません (どちらもログに出して、残りを続けます)。
+- **知らない種類 (`Kind`) の通知は、送らずに `Failed` で返します** (例外にしません。`Message` に、その種類を書きます)。今の種類はメンションだけですが、今後増えることがあります。ほかの種類の通知を、メンション用の文面で出さないためです。
 - `cancellationToken` には、今は `CancellationToken.None` が渡されます (Extras は停止の合図を持っていません)。ホストの停止で止めたい届け方は、ホストが届け方を作るときに、停止の合図 (`IHostApplicationLifetime.ApplicationStopping`) を渡します。
 - 送信待ちの表・再送・重複の排除は、Extras にはありません。送り終える前にサーバーが止まれば、残りは送られません。
 
