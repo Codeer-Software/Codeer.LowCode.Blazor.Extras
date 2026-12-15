@@ -12,6 +12,7 @@ using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
 using Codeer.LowCode.Blazor.Extras.Server.Mail;
 using Codeer.LowCode.Blazor.Extras.Server.Mention;
+using Codeer.LowCode.Blazor.Extras.Server.Notification;
 using Codeer.LowCode.Blazor.Extras.Test.Harness;
 using Codeer.LowCode.Blazor.Json;
 using Codeer.LowCode.Blazor.OperatingModel;
@@ -33,7 +34,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
     /// サーバーは応答を返した後に裏で送るので、テストは裏の送信 (MentionApi.Sending) が終わるのを待ってから確かめる。
     /// ユーザー: 1 山田 (営業・保存する人) / 2 佐藤 (営業) / 3 鈴木 (営業・アドレスなし) / 4 高橋 (開発) / 5 退職 (営業・無効)。メモ 1 = 営業。
     /// </summary>
-    public class MentionApiDbTest : IAuthenticationContext
+    public partial class MentionApiDbTest : IAuthenticationContext
     {
         const string Ds = "Main";
         string _dbFile = string.Empty;
@@ -126,7 +127,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             _userId = "1";
             _dbFile = Path.Combine(Path.GetTempPath(), $"mention_api_test_{Guid.NewGuid():N}.db");
             _db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
-            await _db.ExecuteAsync(Ds, "CREATE TABLE app_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login TEXT, dept TEXT, email TEXT, is_active INTEGER)", new());
+            await _db.ExecuteAsync(Ds, "CREATE TABLE app_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login TEXT, dept TEXT, email TEXT, is_active INTEGER, teams TEXT)", new());
             await _db.ExecuteAsync(Ds, "CREATE TABLE memos (id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT, title TEXT, body TEXT)", new());
             await _db.ExecuteAsync(Ds, "CREATE TABLE mail_histories (id INTEGER PRIMARY KEY AUTOINCREMENT, sent_at DATETIME, mail_infra_name TEXT, subject TEXT, total_count INTEGER, success_count INTEGER, failure_details TEXT, source_module TEXT, source_id TEXT)", new());
             await _db.ExecuteAsync(Ds, "INSERT INTO app_users (name, login, dept, email, is_active) VALUES " +
@@ -147,10 +148,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             };
         }
 
-        //ホストの ExtrasApiTable と同じ 1 行
-        void UseApi(MailConfig mail, Func<string, MentionMailScope>? openScope)
+        //ホストの ExtrasApiTable と同じ 1 行 (メール以外の届け方の対応表を渡すのは、届け方のテストだけ)
+        void UseApi(MailConfig mail, Func<string, MentionMailScope>? openScope, Func<string, IPersonalNotifier?>? createNotifier = null)
         {
-            _mentionApi = new MentionApi(mail, _ => new FakeMailSender(this), openScope);
+            _mentionApi = createNotifier == null
+                ? new MentionApi(mail, _ => new FakeMailSender(this), openScope)
+                : new MentionApi(mail, _ => new FakeMailSender(this), openScope, createNotifier);
             _api = new ExtrasApi { Handlers = { _mentionApi } };
         }
 
@@ -181,6 +184,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
             user.Fields.Add(new TextFieldDesign { Name = "Login", DbColumn = "login" });
             user.Fields.Add(new TextFieldDesign { Name = "Dept", DbColumn = "dept" });
             user.Fields.Add(new TextFieldDesign { Name = "Email", DbColumn = "email" });
+            user.Fields.Add(new TextFieldDesign { Name = "Teams", DbColumn = "teams" });
             user.Fields.Add(new BooleanFieldDesign { Name = "IsActive", DbColumn = "is_active" });
             user.Fields.Add(new LoginAccountContractFieldDesign { Name = "Account", LoginName = "Login", IsActive = "IsActive" });
             user.ListLayouts[""] = new ListLayoutDesign { Elements = [[new ListElement { FieldName = "Name" }, new ListElement { FieldName = "Login" }]] };

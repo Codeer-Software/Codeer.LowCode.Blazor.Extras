@@ -2115,4 +2115,16 @@
   <data name="RichTextMentionCheck_MailAddressRequired" xml:space="preserve">
     <value>メンションの通知メールを送るには、宛先のメールアドレスの項目 (メンションの候補の一覧が読むモジュールの項目) を指定してください。</value>
   </data>
+  <data name="RichTextFieldMentionNotifiers" xml:space="preserve">
+    <value>メンションの届け方 (メール以外)</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierNameRequired" xml:space="preserve">
+    <value>{0} 番目の届け方の名前が空です。ホストの対応表が受ける名前 (例: Teams) を入れてください。</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierNameDuplicated" xml:space="preserve">
+    <value>届け方 '{0}' が 2 つ以上あります。同じ人に、同じ届け方で 2 回送られます。</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierAddressRequired" xml:space="preserve">
+    <value>{0} 番目の届け方に、宛先の項目 (メンションの候補の一覧が読むモジュールの項目) を指定してください。</value>
+  </data>
 </root>

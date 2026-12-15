@@ -74,6 +74,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer
             PropertyTypeManager.AddPropertyControl<TaskBoardStatuses, TaskBoardStatusesPropertyControl>();
             PropertyTypeManager.AddPropertyControl<MappingColumns, MappingColumnsPropertyControl>();
             PropertyTypeManager.AddPropertyControl<CrossTabSetting, CrossTabSettingPropertyControl>();
+            PropertyTypeManager.AddPropertyControl<MentionNotifiers, MentionNotifiersPropertyControl>();
 
             //AI 用フィールドドキュメント。.md は Extras 本体プロジェクトにあるが、WASM に配信しないため
             //このアセンブリに埋め込まれている (リンク EmbeddedResource)。FieldCatalog が

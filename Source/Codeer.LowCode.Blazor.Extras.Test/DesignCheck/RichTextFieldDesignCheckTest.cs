@@ -558,5 +558,187 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignCheck
         }
 
         #endregion
+
+        #region メール以外の届け方
+
+        static void UseNotifier(Setup e)
+        {
+            e.User.Fields.Add(new TextFieldDesign { Name = "TeamsUpn", DbColumn = "teams_upn" });
+            e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Teams", AddressField = "TeamsUpn" });
+        }
+
+        [Test]
+        public void 届け方の正しい形なら指摘なし()
+        {
+            //通知メールが無くてもよい
+            Assert.That(Check(UseNotifier), Is.Empty);
+            //通知メールと両方でもよい。届け方が 2 つでもよい
+            Assert.That(Check(e =>
+            {
+                UseMail(e);
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Slack", AddressField = "LoginName" });
+            }), Is.Empty);
+        }
+
+        [Test]
+        public void 一覧が空なら届け方は見ない()
+        {
+            var ret = Check(e =>
+            {
+                e.List = null;
+                e.Field.MentionListField = string.Empty;
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = string.Empty, AddressField = "Nothing" });
+            });
+            Assert.That(ret, Is.Empty);
+        }
+
+        [TestCase("")]
+        [TestCase(" ")]
+        public void 届け方の名前が要る(string name)
+        {
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items[0].Name = name;
+            });
+            AssertSingle(ret, 11, nameof(RichTextFieldDesign.MentionNotifiers));
+        }
+
+        [Test]
+        public void 同じ名前の届け方は1つだけ()
+        {
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Teams", AddressField = "LoginName" });
+            });
+            AssertSingle(ret, 11, nameof(RichTextFieldDesign.MentionNotifiers));
+            Assert.That(ret[0].Message, Does.Contain("Teams"));
+        }
+
+        [Test]
+        public void 届け方の名前は_前後の空白を除いて使う()
+        {
+            //前後に空白があっても指摘しない (除いた名前で、ホストの対応表を引く)
+            RichTextFieldDesign field = null!;
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items[0].Name = " Teams\t";
+                field = e.Field;
+            });
+            Assert.That(ret, Is.Empty);
+            Assert.That(field.ActiveMentionNotifiers.Select(e => (e.Name, e.AddressField)), Is.EqualTo(new[] { ("Teams", "TeamsUpn") }));
+            Assert.That(field.MentionNotifiers.GetCurrentSettings(), Is.EqualTo("Teams"));
+            //デザインの値は書き換えない
+            Assert.That(field.MentionNotifiers.Items[0].Name, Is.EqualTo(" Teams\t"));
+
+            //同じ名前かどうかも、除いた名前で比べる (同じ人に 2 回送られるため)
+            ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Teams ", AddressField = "LoginName" });
+            });
+            AssertSingle(ret, 11, nameof(RichTextFieldDesign.MentionNotifiers));
+            Assert.That(ret[0].Message, Does.Contain("'Teams'"));
+        }
+
+        [Test]
+        public void 届け方には宛先の項目が要る()
+        {
+            AssertSingle(Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items[0].AddressField = string.Empty;
+            }), 12, nameof(RichTextFieldDesign.MentionNotifiers));
+        }
+
+        [Test]
+        public void 届け方の宛先の項目は一覧が読むモジュールにあること()
+        {
+            //このフィールドのモジュールにあっても駄目
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Module.Fields.Add(new TextFieldDesign { Name = "Address" });
+                e.Field.MentionNotifiers.Items[0].AddressField = "Address";
+            });
+            AssertSingle(ret, 12, nameof(RichTextFieldDesign.MentionNotifiers));
+            Assert.That(ret[0].Message, Does.Contain("Address"));
+        }
+
+        [Test]
+        public void 届け方の宛先の項目は値を持つフィールドであること()
+        {
+            AssertSingle(Check(e =>
+            {
+                UseNotifier(e);
+                e.User.Fields.Add(new ListFieldDesign { Name = "Children" });
+                e.Field.MentionNotifiers.Items[0].AddressField = "Children";
+            }), 10, nameof(RichTextFieldDesign.MentionNotifiers));
+        }
+
+        [Test]
+        public void 届け方ごとに指摘する()
+        {
+            //1 つ目は名前が空で宛先の項目が無い。2 つ目は正しい。3 つ目は宛先の項目が空
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items.Insert(0, new MentionNotifierSetting { Name = string.Empty, AddressField = "Nothing" });
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Slack", AddressField = string.Empty });
+            });
+            Assert.That(ret.Select(e => e.Code), Is.EqualTo(new[] { Code(11), Code(12), Code(12) }));
+        }
+
+        [Test]
+        public void 届け方の宛先の項目の名前の変更に追従する()
+        {
+            var setup = new Setup();
+            UseMail(setup);
+            UseNotifier(setup);
+            setup.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Slack", AddressField = "LoginName" });
+            setup.Module.Fields.Add(setup.List!);
+            setup.Module.Fields.Add(setup.Field);
+            var field = setup.Field;
+
+            //このフィールドのモジュールの同じ名前の項目には追従しない
+            var other = field.ChangeName(new RenameContext(setup.DesignData)
+            {
+                Type = RenameType.Field, ModuleName = setup.Module.Name, OwnerModule = setup.Module.Name, Source = "TeamsUpn", Destination = "Upn",
+            });
+            Assert.That(other.RenameNeeded, Is.False);
+
+            var result = field.ChangeName(new RenameContext(setup.DesignData)
+            {
+                Type = RenameType.Field, ModuleName = "AppUser", OwnerModule = setup.Module.Name, Source = "TeamsUpn", Destination = "Upn",
+            });
+            Assert.That(result.RenameNeeded, Is.True);
+            result.RenameAction();
+            Assert.That(field.MentionNotifiers.Items.Select(e => (e.Name, e.AddressField)), Is.EqualTo(new[] { ("Teams", "Upn"), ("Slack", "LoginName") }));
+            Assert.That(field.MentionMailAddressField, Is.EqualTo("Email"));
+        }
+
+        [Test]
+        public void 届け方の設定の無い古いデザインも読める()
+        {
+            //MentionNotifiers の無い JSON (0.38 までのデザイン) は、届け方なしになる
+            var old = new RichTextFieldDesign { Name = "Body", MentionListField = "Users", MentionMailField = "Notify", MentionMailAddressField = "Email" };
+            var json = Codeer.LowCode.Blazor.Json.JsonConverterEx.SerializeObject(old, indented: false);
+            var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            Assert.That(node.Remove(nameof(RichTextFieldDesign.MentionNotifiers)), Is.True);
+            var loaded = Codeer.LowCode.Blazor.Json.JsonConverterEx.DeserializeObject<RichTextFieldDesign>(node.ToJsonString())!;
+            Assert.That(loaded.MentionNotifiers.Items, Is.Empty);
+            Assert.That(loaded.MentionMailField, Is.EqualTo("Notify"));
+
+            //届け方を入れたデザインは、保存して読み直しても同じ
+            old.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Teams", AddressField = "TeamsUpn" });
+            var reloaded = Codeer.LowCode.Blazor.Json.JsonConverterEx.JsonClone(old)!;
+            Assert.That(reloaded.MentionNotifiers.Items.Select(e => (e.Name, e.AddressField)), Is.EqualTo(new[] { ("Teams", "TeamsUpn") }));
+            Assert.That(reloaded.MentionNotifiers.GetCurrentSettings(), Is.EqualTo("Teams"));
+        }
+
+        #endregion
     }
 }

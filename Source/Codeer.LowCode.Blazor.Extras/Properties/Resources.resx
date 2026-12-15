@@ -2115,4 +2115,16 @@ Recipients: {1}</value>
   <data name="RichTextMentionCheck_MailAddressRequired" xml:space="preserve">
     <value>Specify the mail address field (a field of the module read by the mention candidate list) to send the mention notification mail.</value>
   </data>
+  <data name="RichTextFieldMentionNotifiers" xml:space="preserve">
+    <value>Mention notifiers (other than mail)</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierNameRequired" xml:space="preserve">
+    <value>The name of mention notifier #{0} is empty. Enter the name the host uses for the notifier (for example, Teams).</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierNameDuplicated" xml:space="preserve">
+    <value>The mention notifier '{0}' is specified more than once. The same person would be notified twice by the same notifier.</value>
+  </data>
+  <data name="RichTextMentionCheck_NotifierAddressRequired" xml:space="preserve">
+    <value>Specify the address field (a field of the module read by the mention candidate list) of mention notifier #{0}.</value>
+  </data>
 </root>

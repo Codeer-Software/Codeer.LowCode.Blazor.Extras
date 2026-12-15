@@ -231,5 +231,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Properties
         internal static string SetupMenuTag => GetString("SetupMenuTag");
 
         internal static string SetupTagTarget => GetString("SetupTagTarget");
+
+        public static string MentionNotifiersDescription => GetString("MentionNotifiersDescription");
+
+        public static string MentionNotifierName => GetString("MentionNotifierName");
+
+        public static string MentionNotifierAddressField => GetString("MentionNotifierAddressField");
     }
 }

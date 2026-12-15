@@ -5040,5 +5040,41 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
             }
         }
         
+        /// <summary>
+        ///   Mention notifiers (other than mail) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextFieldMentionNotifiers {
+            get {
+                return ResourceManager.GetString("RichTextFieldMentionNotifiers", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The name of mention notifier #{0} is empty. Enter the name the host uses for the notifier (for example, Teams). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_NotifierNameRequired {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_NotifierNameRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The mention notifier '{0}' is specified more than once. The same person would be notified twice by the same notifier. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_NotifierNameDuplicated {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_NotifierNameDuplicated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Specify the address field (a field of the module read by the mention candidate list) of mention notifier #{0}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RichTextMentionCheck_NotifierAddressRequired {
+            get {
+                return ResourceManager.GetString("RichTextMentionCheck_NotifierAddressRequired", resourceCulture);
+            }
+        }
+        
     }
 }

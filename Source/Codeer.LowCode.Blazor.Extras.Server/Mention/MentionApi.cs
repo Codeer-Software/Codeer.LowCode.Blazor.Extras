@@ -9,6 +9,7 @@ using Codeer.LowCode.Blazor.Extras.Server.Api;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.Auth;
 using Codeer.LowCode.Blazor.Extras.Server.Mail;
+using Codeer.LowCode.Blazor.Extras.Server.Notification;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -21,24 +22,26 @@ using System.Net;
 namespace Codeer.LowCode.Blazor.Extras.Server.Mention
 {
     /// <summary>
-    /// 共通の API で受けるメンションの通知 (RichTextField のメンションの通知メール)。
+    /// 共通の API で受けるメンションの通知 (RichTextField のメンションの通知メールと、メール以外の届け方 = Teams など)。
     /// 保存とは別の要求で、保存が成功した後に画面の RichTextField が送る (増えた人を決めるのは画面)。保存そのものには関わらない。
     /// 要求の値はどれも画面が送る値なので、確かめてから送る:
     /// <list type="bullet">
-    /// <item>フィールド: 通知メールを設定した RichTextField (MentionMailField) で、呼んだ人が書けること</item>
+    /// <item>フィールド: 通知メール (MentionMailField) か、メール以外の届け方 (MentionNotifiers) を設定した RichTextField で、呼んだ人が書けること</item>
     /// <item>レコード: 呼んだ人が読めること</item>
     /// <item>本文: 増えた人の Id が、DB にある今の本文に入っていること (確定していない保存・巻き戻った保存の Id は本文に無いので送られない)。
     /// 「全員」の宛先は、今の本文に「全員」が入っているときだけ使う</item>
-    /// <item>宛先: 実在・有効・自分自身は除く・アドレスあり・1 回の要求の上限</item>
+    /// <item>宛先 (メールと届け方で共通): 実在・有効・自分自身は除く・1 回の要求の上限。その上で、メールはメールアドレスのある人に、届け方はその届け方の宛先のある人に送る</item>
     /// </list>
     /// 「新しく増えたか」は確かめられない (要求が届く時点では、保存の前の本文はもう無い)。書ける人が要求を出し直せば、本文にいる人へもう一度送れる。
-    /// 文面は MailField をひな型に、保存したレコードで {変数} を解決して作る (システムの権限で読む。呼んだ人の権限で文面が変わらない)。
-    /// 要求の中で行うのは、確かめることとメールを作ることまで。送るのは応答を返した後 (裏)。応答は送り終えるのを待たない。
-    /// 送信待ちの表は持たず、再送もしない (プロセスが止まれば、送り終えていない分は送られない)。1 通の失敗で残りを止めない (失敗はログとメールの送信履歴)。
+    /// メールの文面は MailField をひな型に、保存したレコードで {変数} を解決して作る (システムの権限で読む。呼んだ人の権限で文面が変わらない)。
+    /// メール以外の届け方は、送る処理を持たない: 確かめた宛先を、ホストが対応表に並べた届け方 (<see cref="IPersonalNotifier"/>) に 1 人ずつ渡すだけ。
+    /// 要求の中で行うのは、確かめることとメール・通知を作ることまで。送るのは応答を返した後 (裏)。応答は送り終えるのを待たない。
+    /// メールと届け方は互いを待たずに送る (片方の遅れ・失敗でもう片方を止めない。片方で送れなかった人に、代わりにもう片方で送ることもしない)。
+    /// 送信待ちの表は持たず、再送もしない (プロセスが止まれば、送り終えていない分は送られない)。1 通の失敗で残りを止めない (失敗はログ。メールはメールの送信履歴にも)。
     /// </summary>
     public sealed class MentionApi : IExtrasApiHandler
     {
-        /// <summary>1 回の要求で宛先にする人数の上限 (書き換えた Id で大量のメールを送らせないため)。超えた分は送らずにログに出す。</summary>
+        /// <summary>1 回の要求で宛先にする人数の上限 (書き換えた Id で大量のメール・通知を送らせないため)。メールと届け方で共通。超えた分は送らずにログに出す。</summary>
         public const int MaxMailsPerRequest = 500;
 
         //宛先の行を引くときに 1 回の問い合わせに入れる Id の数
@@ -50,21 +53,30 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
         //通知メールの文面に使える、宛先の人の表示名の変数
         const string MentionRecipientVariable = "MentionRecipient";
 
-        //通知メールを設定した RichTextField (文面の MailField・候補の一覧が読むモジュール)
-        sealed record Target(ModuleDesign Module, RichTextFieldDesign Field, MailFieldDesign Mail, ModuleDesign ListModule);
+        //通知を設定した RichTextField (候補の一覧が読むモジュール・通知メールの文面の MailField・メール以外の届け方)。
+        //Mail は通知メールの設定が揃っているときだけ (揃っていなければ null = メールは送らない)。Notifiers は使える届け方だけ (無ければ空)
+        sealed record Target(ModuleDesign Module, RichTextFieldDesign Field, ModuleDesign ListModule, MailFieldDesign? Mail, IReadOnlyList<MentionNotifierSetting> Notifiers);
 
-        //宛先の人 (アドレスが空の人も入る。表示名が空ならサブ表示名)
-        sealed record Person(string Address, string DisplayName);
+        //確かめた人 (表示名が空ならサブ表示名)。Addresses = 宛先の項目の名前 → その人の行の値 (メールアドレスの項目と、届け方ごとの宛先の項目。空の値も入る)
+        sealed record Person(string Id, string DisplayName, Dictionary<string, string> Addresses)
+        {
+            public string Address(string fieldName) => Addresses.GetValueOrDefault(fieldName) ?? string.Empty;
+        }
 
-        //1 回の要求で出来上がったメール (応答を返した後に裏で送る)。要求の ModuleDataIO・DB の接続・監査の記録は持たない (応答の後は使えない)
-        sealed record SendJob(string InfraName, List<MailMessage> Mails, MailHistorySource? Source, string UserId, DesignData DesignData, ILogger? Logger);
+        //届け方 1 つの分の通知 (宛先の人ごとに 1 つ)
+        sealed record NotifierJob(string Name, IPersonalNotifier Notifier, List<PersonalNotification> Notifications);
+
+        //1 回の要求で出来上がったメールと通知 (応答を返した後に裏で送る)。要求の ModuleDataIO・DB の接続・監査の記録は持たない (応答の後は使えない)
+        sealed record SendJob(string InfraName, List<MailMessage> Mails, MailHistorySource? Source, List<NotifierJob> Notifiers, string UserId, DesignData DesignData, ILogger? Logger);
 
         readonly MailConfig _mail;
         readonly Func<string, IMailSender?> _createSender;
         readonly Func<string, MentionMailScope>? _openScope;
+        readonly Func<string, IPersonalNotifier?>? _createNotifier;
         readonly object _sendingSync = new();
         Task _sending = Task.CompletedTask;
         int _historySkippedLogged;
+        int _notifierTableMissingLogged;
 
         /// <param name="mail">appsettings の Mail (通知メールの送信元と履歴モジュール)。</param>
         /// <param name="createSender">送信先の呼び名 → 送信インフラ (テンプレの MailSenderTable.Create)。</param>
@@ -74,12 +86,26 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
         /// null なら送信履歴は書かない (メールは送る。履歴を取る設定なのに null なら、ログに 1 回出す)。
         /// </param>
         public MentionApi(MailConfig mail, Func<string, IMailSender?> createSender, Func<string, MentionMailScope>? openScope = null)
+            : this(mail, createSender, openScope, null)
+        {
+        }
+
+        /// <param name="mail">appsettings の Mail (通知メールの送信元と履歴モジュール)。</param>
+        /// <param name="createSender">送信先の呼び名 → 送信インフラ (テンプレの MailSenderTable.Create)。</param>
+        /// <param name="openScope">裏で送る間に使う ModuleDataIO を開く (メールの送信履歴用。3 つの引数のコンストラクターと同じ)。メール以外の届け方には使わない。</param>
+        /// <param name="createNotifier">
+        /// 届け方の名前 (デザインの MentionNotifiers の Name) → メール以外の届け方 (Teams など)。届け方の対応表。
+        /// 知らない名前には null を返す (その届け方は送らずに、ログに出す)。届け方はトークンなどを持ち回るので、呼ばれるたびに同じものを返す (ホストの側で持つ)。
+        /// null なら、デザインに届け方の設定があっても何も送らない (ログに 1 回出す)。
+        /// </param>
+        public MentionApi(MailConfig mail, Func<string, IMailSender?> createSender, Func<string, MentionMailScope>? openScope, Func<string, IPersonalNotifier?>? createNotifier)
         {
             ArgumentNullException.ThrowIfNull(mail);
             ArgumentNullException.ThrowIfNull(createSender);
             _mail = mail;
             _createSender = createSender;
             _openScope = openScope;
+            _createNotifier = createNotifier;
         }
 
         /// <summary>裏で送っている処理 (テスト用。送っていなければ完了済み)。</summary>
@@ -92,7 +118,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
 
         public AuditCategory GetAuditCategory(string action) => action switch
         {
-            //メールを外へ出す (メール送信の Mail.Send と同じ分類)
+            //メール・通知を外へ出す (メール送信の Mail.Send と同じ分類)
             MentionApiNames.Notify => AuditCategory.Export,
             _ => AuditCategory.Other,
         };
@@ -116,7 +142,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             var field = await FieldApiAuthorization.CheckWriteAsync<RichTextFieldDesign>(context.ModuleDataIO, request.ModuleName, request.FieldName, Resources.RichTextField_NotFound);
             var target = FindTarget(context.DesignData, request.ModuleName, field);
             if (target == null || string.IsNullOrEmpty(request.RecordId) || IdFieldData.IsTemporaryId(request.RecordId)) return response;
-            context.Audit?.AddTarget(request.ModuleName, request.RecordId, $"MentionMail:{request.FieldName}");
+            //監査ログの対象: 通知メールを設定したフィールドは MentionMail、メール以外の届け方を設定したフィールドは MentionNotifier (両方なら 2 つ)
+            if (target.Mail != null) context.Audit?.AddTarget(request.ModuleName, request.RecordId, $"MentionMail:{request.FieldName}");
+            if (target.Notifiers.Count > 0) context.Audit?.AddTarget(request.ModuleName, request.RecordId, $"MentionNotifier:{request.FieldName}");
 
             //そのレコードを読める人だけ (呼んだ人の権限で読んで確かめる)
             if (!await CanReadAsync(context.ModuleDataIO, request.ModuleName, request.RecordId)) return response;
@@ -148,15 +176,21 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             }
             if (ids.Count == 0) return response;
 
-            var mails = await BuildMailsAsync(access, context, target, request.RecordId, row, ids);
-            if (mails.Count == 0) return response;
+            //宛先を確かめる (メールと届け方で共通)。アドレスでは、ここでは絞らない (メールアドレスが空の人にも、届け方の宛先があれば届け方では送る。逆も同じ)
+            var (senderName, recipients) = await ReadRecipientsAsync(access, context, target, ids);
+            if (recipients.Count == 0) return response;
+            var mails = target.Mail == null ? [] : await BuildMailsAsync(access, context, target, target.Mail, row, senderName, recipients);
+            var notifiers = BuildNotifierJobs(context, target, request, senderName, recipients);
+            if (mails.Count == 0 && notifiers.Count == 0) return response;
 
             //送るのは応答を返した後 (裏)。ここでは受け付けた数を返す
             response.AcceptedCount = mails.Count;
-            //監査ログ: 通知メールを何通送ろうとしたか (宛先は残さない。送れたかは、ログとメールの送信履歴)
-            context.Audit?.AddCount("MentionMail", mails.Count);
-            StartSending(new SendJob(target.Mail.MailInfraName, mails, MailDispatcher.CreateSource(request.ModuleName, request.RecordId),
-                context.UserId, context.DesignData, context.Logger));
+            response.NotifierAcceptedCount = notifiers.Sum(e => e.Notifications.Count);
+            //監査ログ: 通知メールを何通、届け方ごとに何件送ろうとしたか (宛先は残さない。送れたかは、ログとメールの送信履歴)
+            if (mails.Count > 0) context.Audit?.AddCount("MentionMail", mails.Count);
+            foreach (var notifier in notifiers) context.Audit?.AddCount($"MentionNotifier:{notifier.Name}", notifier.Notifications.Count);
+            StartSending(new SendJob(target.Mail?.MailInfraName ?? string.Empty, mails, MailDispatcher.CreateSource(request.ModuleName, request.RecordId),
+                notifiers, context.UserId, context.DesignData, context.Logger));
             return response;
         }
 
@@ -179,8 +213,43 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             lock (_sendingSync) _sending = _sending.IsCompleted ? task : Task.WhenAll(_sending, task);
         }
 
-        //1 通ずつ送る。1 通の失敗で残りを止めない。失敗はログだけ (再送しない)。例外は外へ出さない (待つ人がいない)
+        //メールと、届け方ごとの通知を、互いを待たずに送る。届け方は 1 回の送信に分の単位で掛かることがある (外部のサービスの流量の制限の待ち)。
+        //メールの遅れ・失敗で届け方を止めず、届け方の遅れ・失敗でメールとほかの届け方を止めない
         async Task SendAsync(SendJob job)
+        {
+            var tasks = job.Notifiers.Select(notifier => Task.Run(() => SendNotificationsAsync(notifier, job.Logger))).ToList();
+            if (job.Mails.Count > 0) tasks.Add(SendMailsAsync(job));
+            await Task.WhenAll(tasks);
+        }
+
+        //届け方 1 つの分を、1 人ずつ送る。1 人の失敗・例外で残りを止めない。Sent 以外と例外はログだけ (再送しない)。
+        //時間切れは掛けない (待ち直しは届け方の中の仕事)。取り消しの合図も持たないので None を渡す。例外は外へ出さない (待つ人がいない)。
+        //結果の Message はログにだけ出す (外部のサービスの失敗の文言には、宛先のアカウントなどが入ることがある。画面への応答・監査ログには入れない)
+        static async Task SendNotificationsAsync(NotifierJob job, ILogger? logger)
+        {
+            foreach (var notification in job.Notifications)
+            {
+                try
+                {
+                    var result = await job.Notifier.SendAsync(notification, CancellationToken.None);
+                    if (result == null)
+                    {
+                        LogError(logger, $"Mention notification by '{job.Name}' to user '{notification.RecipientUserId}' failed: the notifier returned no result.");
+                    }
+                    else if (result.Status != PersonalNotifyStatus.Sent)
+                    {
+                        LogError(logger, $"Mention notification by '{job.Name}' to user '{notification.RecipientUserId}' failed: {result.Status}: {result.Message}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogError(logger, $"Mention notification by '{job.Name}' to user '{notification.RecipientUserId}' failed: {ex.Message}");
+                }
+            }
+        }
+
+        //メールを 1 通ずつ送る。1 通の失敗で残りを止めない。失敗はログだけ (再送しない)。例外は外へ出さない (待つ人がいない)
+        async Task SendMailsAsync(SendJob job)
         {
             try
             {
@@ -232,16 +301,82 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             }
         }
 
-        //通知メールの設定が揃っている RichTextField か (揃っていないものは送らない。設計チェックが指摘する)
+        //通知の設定が揃っている RichTextField か (揃っていないものは送らない。設計チェックが指摘する)。
+        //共通の条件 = メンションを使う・候補の一覧・一覧が読むモジュール。その上で、通知メールの設定か、メール以外の届け方の設定のどちらかが揃っていること (片方だけでよい)
         static Target? FindTarget(DesignData designData, string moduleName, RichTextFieldDesign field)
         {
-            if (!field.UsesMentionMail || string.IsNullOrEmpty(field.MentionMailAddressField)) return null;
+            if (!field.UsesMention) return null;
             var module = designData.Modules.Find(moduleName);
             if (module == null) return null;
-            if (module.Fields.FirstOrDefault(e => e.Name == field.MentionMailField) is not MailFieldDesign mail) return null;
             if (module.Fields.FirstOrDefault(e => e.Name == field.MentionListField) is not ListFieldDesign list) return null;
             var listModule = designData.Modules.Find(list.SearchCondition.ModuleName);
-            return listModule == null ? null : new Target(module, field, mail, listModule);
+            if (listModule == null) return null;
+
+            //通知メール: 文面の MailField と、メールアドレスの項目
+            var mail = field.UsesMentionMail && !string.IsNullOrEmpty(field.MentionMailAddressField)
+                ? module.Fields.FirstOrDefault(e => e.Name == field.MentionMailField) as MailFieldDesign
+                : null;
+            //メール以外の届け方: 名前と、宛先の項目 (一覧が読むモジュールの、値を持つフィールド。そうでない設定は使わない = 宛先の行の読み込みに混ぜない)
+            var notifiers = field.ActiveMentionNotifiers
+                .Where(e => listModule.Fields.FirstOrDefault(f => f.Name == e.AddressField) is ValueFieldDesignBase)
+                .ToList();
+            return mail == null && notifiers.Count == 0 ? null : new Target(module, field, listModule, mail, notifiers);
+        }
+
+        //メール以外の届け方ごとに、その届け方の宛先のある人への通知を作る。届け方の宛先が空の人は、その届け方では送らない (エラーにしない)。
+        //届け方は、ホストの対応表から名前で引く。対応表が無い・知らない名前の届け方は送らない (ログに出す。メールとほかの届け方は送る)
+        List<NotifierJob> BuildNotifierJobs(ExtrasApiContext context, Target target, MentionNotifyRequest request, string senderName, List<Person> recipients)
+        {
+            var jobs = new List<NotifierJob>();
+            foreach (var setting in target.Notifiers)
+            {
+                var notifications = new List<PersonalNotification>();
+                foreach (var person in recipients)
+                {
+                    var address = person.Address(setting.AddressField);
+                    if (address.Length == 0) continue;
+                    notifications.Add(new PersonalNotification
+                    {
+                        Kind = PersonalNotificationKinds.Mention,
+                        RecipientAddress = address,
+                        RecipientUserId = person.Id,
+                        RecipientDisplayName = person.DisplayName,
+                        SenderUserId = context.UserId,
+                        SenderDisplayName = senderName,
+                        ModuleName = request.ModuleName,
+                        RecordId = request.RecordId,
+                        FieldName = request.FieldName,
+                    });
+                }
+                if (notifications.Count == 0) continue;
+                var notifier = FindNotifier(context, setting.Name);
+                if (notifier != null) jobs.Add(new NotifierJob(setting.Name, notifier, notifications));
+            }
+            return jobs;
+        }
+
+        //届け方を、ホストの対応表から名前で引く (無ければ null)
+        IPersonalNotifier? FindNotifier(ExtrasApiContext context, string name)
+        {
+            if (_createNotifier == null)
+            {
+                if (Interlocked.Exchange(ref _notifierTableMissingLogged, 1) == 0)
+                {
+                    LogError(context, "Mention notification: notifiers are set in the design, but nothing is sent by them because MentionApi was created without createNotifier.");
+                }
+                return null;
+            }
+            try
+            {
+                var notifier = _createNotifier(name);
+                if (notifier == null) LogError(context, $"Mention notification: the notifier '{name}' is not registered in the host. It was skipped.");
+                return notifier;
+            }
+            catch (Exception ex)
+            {
+                LogError(context, $"Mention notification: the notifier '{name}' could not be created. It was skipped: {ex.Message}");
+                return null;
+            }
         }
 
         //呼んだ人がそのレコードを読めるか (呼んだ人の権限の一覧読みで、その Id の行が返るか)
@@ -258,15 +393,27 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             }
         }
 
-        //宛先を確かめて、メールを作る
-        async Task<List<MailMessage>> BuildMailsAsync(ModuleDataIOSystemAccess access, ExtrasApiContext context, Target target, string recordId, ModuleData row, List<string> ids)
+        //宛先を確かめる (メールと届け方で共通): 実在して、有効な人だけ (要求の Id の順)。保存した人の表示名も一緒に読む
+        static async Task<(string SenderName, List<Person> Recipients)> ReadRecipientsAsync(ModuleDataIOSystemAccess access, ExtrasApiContext context, Target target, List<string> ids)
         {
-            var mails = new List<MailMessage>();
-            var mail = target.Mail;
             var active = await ReadActiveUserIdsAsync(access, context.DesignData, ids);
             //宛先の人と保存した人の行 (候補の一覧が読むモジュール = ユーザーの表。システムの権限で読むので、一覧の検索条件・読み取り条件は効かない)
             var people = await ReadPeopleAsync(access, target, ids.Append(context.UserId).Where(e => !string.IsNullOrEmpty(e)).Distinct().ToList());
             var senderName = people.TryGetValue(context.UserId, out var sender) ? sender.DisplayName : string.Empty;
+            var recipients = new List<Person>();
+            foreach (var id in ids)
+            {
+                if (active.Contains(id) && people.TryGetValue(id, out var person)) recipients.Add(person);
+            }
+            return (senderName, recipients);
+        }
+
+        //メールアドレスのある人へのメールを作る
+        async Task<List<MailMessage>> BuildMailsAsync(ModuleDataIOSystemAccess access, ExtrasApiContext context, Target target, MailFieldDesign mail, ModuleData row, string senderName, List<Person> recipients)
+        {
+            var mails = new List<MailMessage>();
+            var addressField = target.Field.MentionMailAddressField;
+            if (!recipients.Any(e => e.Address(addressField).Length > 0)) return mails;
 
             //文面のひな型 (MailField と同じ規則: 値が入っていれば値、空なら変数のフィールドの値)。{変数} は保存したレコードで解決する (リンクパス可)
             var rows = new List<ModuleData> { row };
@@ -283,16 +430,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             var variables = MailVariableResolver.Resolve(target.Module, row, names, context.DesignData.Modules.Find);
             var replyTo = ResolveMailText(row, mail.ReplyToVariable, mail.ReplyTo);
 
-            foreach (var id in ids)
+            foreach (var person in recipients)
             {
-                //実在しない・有効でない・アドレスが空の人には送らない
-                if (!active.Contains(id) || !people.TryGetValue(id, out var person) || string.IsNullOrEmpty(person.Address)) continue;
+                //メールアドレスが空の人には、メールは送らない
+                var address = person.Address(addressField);
+                if (address.Length == 0) continue;
                 var subjectVariables = WithMentionVariables(variables, senderName, person.DisplayName, encode: false);
                 var bodyVariables = WithMentionVariables(variables, senderName, person.DisplayName, encode: mail.IsBodyHtml);
                 mails.Add(new MailMessage
                 {
                     //宛先はメンションされた人だけ (MailField の宛先・Cc・Bcc は使わない)。差出人は送信インフラ設定のシステム送信者
-                    To = { person.Address },
+                    To = { address },
                     Subject = MailTemplateEngine.Fill(subjectTemplate, subjectVariables),
                     Body = MailTemplateEngine.Fill(bodyTemplate, bodyVariables),
                     IsBodyHtml = mail.IsBodyHtml,
@@ -334,18 +482,23 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mention
             return result;
         }
 
-        //Id → 人 (アドレスと表示名)
+        //Id → 人 (表示名と、宛先の項目の値 = メールアドレスと、届け方ごとの宛先)
         static async Task<Dictionary<string, Person>> ReadPeopleAsync(ModuleDataIOSystemAccess access, Target target, List<string> ids)
         {
             var field = target.Field;
-            var selectFields = new[] { SystemFieldNames.Id, field.MentionMailAddressField, field.MentionDisplayNameField, field.MentionDisplayNameSubField }
+            //宛先の項目: 通知メールを送るならメールアドレスの項目、届け方ごとの宛先の項目
+            var addressFields = target.Notifiers.Select(e => e.AddressField)
+                .Prepend(target.Mail == null ? string.Empty : field.MentionMailAddressField)
+                .Where(e => !string.IsNullOrEmpty(e)).Distinct().ToList();
+            var selectFields = new[] { SystemFieldNames.Id, field.MentionDisplayNameField, field.MentionDisplayNameSubField }.Concat(addressFields)
                 .Where(e => !string.IsNullOrEmpty(e)).Distinct().ToList();
             var result = new Dictionary<string, Person>();
             foreach (var row in await ReadByIdsAsync(access, target.ListModule.Name, ids, selectFields))
             {
                 var displayName = Text(row, field.MentionDisplayNameField);
                 if (displayName.Length == 0) displayName = Text(row, field.MentionDisplayNameSubField);
-                result[ModuleDataValues.GetId(row)] = new Person(Text(row, field.MentionMailAddressField).Trim(), displayName);
+                var id = ModuleDataValues.GetId(row);
+                result[id] = new Person(id, displayName, addressFields.ToDictionary(e => e, e => Text(row, e).Trim()));
             }
             return result;
         }

@@ -201,7 +201,7 @@ public static ExtrasApi Create() => new()
         new JobTriggerApi(JobRuntimeHost.Names),                                           //ジョブ
         new WebApiApi(SystemConfig.Instance.WebApi),                           //外部 Web API (接続先は appsettings の WebApi)
         new ApprovalApi(SystemConfig.Instance.Mail, MailSenderTable.Create),   //承認フロー (通知メール)
-        new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId => ...), //メンションの通知メール (RichTextField)
+        new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId => ...), //メンションの通知メール (RichTextField。メール以外の届け方は 4 つ目に対応表)
         new AIChatApi(AIChatAgentTable.Service),                               //AI チャット
         new SemanticSearchApi(SemanticSearchTable.Service, userId => ...),     //意味検索の再索引
         new TotpApi(SystemConfig.Instance.TotpLogin),                          //自分の認証アプリの解除
