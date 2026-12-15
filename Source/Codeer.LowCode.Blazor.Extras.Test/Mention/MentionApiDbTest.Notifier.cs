@@ -409,6 +409,35 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mention
         }
 
         [Test]
+        public async Task 届け方の名前の前後の空白は除いて_対応表を引く()
+        {
+            //デザインの名前に前後の空白が入っていても (画面では見えない)、対応表には除いた名前を渡す。ログ・監査ログの名前も同じ
+            BodyDesign.MentionMailField = string.Empty;
+            BodyDesign.MentionMailAddressField = string.Empty;
+            AddNotifier(" Teams\t");
+            UseNotifiers("Teams");
+            _notifierFails.Add("2");
+            await SeedTeamsAsync();
+            await WriteBodyAsync("1", M("2") + M("3"));
+            var audit = new AuditContext();
+            AuditContext.Current = audit;
+            MentionNotifyResponse response;
+            try
+            {
+                response = await NotifyAsync(Request("1", "2", "3"));
+            }
+            finally
+            {
+                AuditContext.Current = null;
+            }
+
+            Assert.That(response.NotifierAcceptedCount, Is.EqualTo(2));
+            Assert.That(NotifiedTo("Teams"), Is.EqualTo(new[] { "sato@teams.example", "suzuki@teams.example" }));
+            Assert.That(_errors.Single(), Does.Contain("by 'Teams' to user '2'"));
+            Assert.That(audit.ComposeDetail(), Is.EqualTo("MentionNotifier:Teams=2"));
+        }
+
+        [Test]
         public async Task 対応表が例外を出した届け方は送らずにログに出し_メールは送る()
         {
             AddNotifier();

@@ -7,7 +7,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
     /// </summary>
     public class MentionNotifierSetting
     {
-        /// <summary>届け方の名前。ホストの対応表が受ける名前 (例 Teams)。MailField の MailInfraName と同じ考え。</summary>
+        /// <summary>届け方の名前。ホストの対応表が受ける名前 (例 Teams)。MailField の MailInfraName と同じ考え。前後の空白は除いて使う。</summary>
         public string Name { get; set; } = string.Empty;
 
         /// <summary>この届け方での宛先の項目 (候補の一覧が読むモジュールのフィールド名)。Teams なら UPN かオブジェクト ID を入れた項目。</summary>
@@ -20,6 +20,6 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         public List<MentionNotifierSetting> Items { get; set; } = [];
 
         public string GetCurrentSettings()
-            => string.Join(", ", Items.Select(e => e.Name).Where(e => !string.IsNullOrWhiteSpace(e)));
+            => string.Join(", ", Items.Select(e => e.Name?.Trim()).Where(e => !string.IsNullOrEmpty(e)));
     }
 }

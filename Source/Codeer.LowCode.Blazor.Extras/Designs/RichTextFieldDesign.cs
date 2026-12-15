@@ -83,10 +83,15 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         /// <summary>
         /// 設定の揃った届け方 (名前と宛先の項目の両方があるもの)。メンションを使わないなら空。
         /// 揃っていないものは使わない (設計チェックが指摘する)。
+        /// 名前は前後の空白を除いたもの (デザインの値の写しを返す)。ホストの対応表は名前の完全な一致で引くので、
+        /// 前後に空白の入った名前 (目で見えない) が「対応表に無い名前」にならないようにする (宛先の値と同じ扱い)。
         /// </summary>
         internal IReadOnlyList<MentionNotifierSetting> ActiveMentionNotifiers => !UsesMention
             ? []
-            : (MentionNotifiers?.Items ?? []).Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) && !string.IsNullOrEmpty(e.AddressField)).ToList();
+            : (MentionNotifiers?.Items ?? [])
+                .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) && !string.IsNullOrEmpty(e.AddressField))
+                .Select(e => new MentionNotifierSetting { Name = e.Name.Trim(), AddressField = e.AddressField })
+                .ToList();
 
         /// <summary>メンションの通知を送るか (通知メールか、メール以外の届け方のどれかが指定されているか)。</summary>
         internal bool UsesMentionNotification => UsesMentionMail || ActiveMentionNotifiers.Count > 0;
@@ -217,18 +222,20 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
             }
 
             //:11 / :12 メール以外の届け方 (指定したときだけ)。名前はホストの対応表が受ける名前、宛先の項目は一覧が読むモジュールにあること。
-            //名前がホストの対応表にあるかは、ここでは確かめられない (対応表はサーバーにある。無い名前は、サーバーがログに出して送らない)
+            //名前がホストの対応表にあるかは、ここでは確かめられない (対応表はサーバーにある。無い名前は、サーバーがログに出して送らない)。
+            //名前は前後の空白を除いて使う (ActiveMentionNotifiers) ので、同じ名前かどうかも、除いた名前で比べる
             var notifiers = (MentionNotifiers?.Items ?? []).Where(e => e != null).ToList();
             for (var i = 0; i < notifiers.Count; i++)
             {
                 var notifier = notifiers[i];
-                if (string.IsNullOrWhiteSpace(notifier.Name))
+                var name = notifier.Name?.Trim() ?? string.Empty;
+                if (name.Length == 0)
                 {
                     Add(CodeMentionNotifierName, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierNameRequired, i + 1));
                 }
-                else if (notifiers.Take(i).Any(e => e.Name == notifier.Name))
+                else if (notifiers.Take(i).Any(e => e.Name?.Trim() == name))
                 {
-                    Add(CodeMentionNotifierName, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierNameDuplicated, notifier.Name));
+                    Add(CodeMentionNotifierName, nameof(MentionNotifiers), string.Format(Properties.Resources.RichTextMentionCheck_NotifierNameDuplicated, name));
                 }
                 if (string.IsNullOrEmpty(notifier.AddressField))
                 {

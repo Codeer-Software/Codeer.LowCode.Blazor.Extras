@@ -64,6 +64,27 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignerControls
             Assert.That(value.GetCurrentSettings(), Is.EqualTo("Slack"));
         }
 
+        [Test]
+        public void 名前の前後の空白は_OKのときに除く()
+        {
+            var (designData, module, field) = CreateDesign();
+            var value = new MentionNotifiers { Items = { new MentionNotifierSetting { Name = "Teams", AddressField = "TeamsUpn" } } };
+            var viewModel = new MentionNotifiersViewModel(value, new CustomPropertyItemInfo(designData, module, field));
+
+            //入力の途中では除かない (途中に空白のある名前を打てる)
+            viewModel.Items[0].Name = "My ";
+            Assert.That(value.Items[0].Name, Is.EqualTo("My "));
+            viewModel.Items[0].Name = " My Teams  ";
+            viewModel.Add();
+            viewModel.Items[1].Name = "  ";
+
+            var changed = new List<string?>();
+            viewModel.Items[0].PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            viewModel.TrimNames();
+            Assert.That(value.Items.Select(e => e.Name), Is.EqualTo(new[] { "My Teams", "" }));
+            Assert.That(changed, Is.EqualTo(new[] { nameof(MentionNotifierViewModel.Name) }));
+        }
+
         [Test, Apartment(ApartmentState.STA)]
         public void 画面を読み込めて_OKとCancelで結果を返す()
         {

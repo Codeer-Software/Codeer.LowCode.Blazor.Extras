@@ -364,7 +364,7 @@ new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId =>
 
 | 項目 | 説明 |
 |---|---|
-| 名前 (`Name`) | ホストの対応表に登録した、届け方の名前 (例 `Teams`)。大文字・小文字も合わせる |
+| 名前 (`Name`) | ホストの対応表に登録した、届け方の名前 (例 `Teams`)。大文字・小文字も合わせる。前後の空白は除いて使う (デザイナの編集の画面も、OK のときに除く) |
 | 宛先の項目 (`AddressField`) | その届け方での宛先を持つ項目の名前。メンションの一覧が読むモジュールの項目 (`MentionMailAddressField` と同じ所)。何を入れるか (Teams なら UPN かオブジェクト ID) は、届け方の文書に従う |
 
 - デザイナでは、プロパティの欄から開く編集の画面で、行を足して入力します。宛先の項目は、一覧が読むモジュールの項目から選べます (手で入力もできます)。
@@ -471,7 +471,7 @@ public interface IPersonalNotifier
 | RichTextFieldDesign:8 | `MentionMailField` が、同じモジュールの MailField でない (`MentionMailField` が空でないときだけ見る) |
 | RichTextFieldDesign:9 | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ見る) |
 | RichTextFieldDesign:10 | 表示名・サブ表示名・通知メールのアドレスの項目・届け方の宛先の項目が、値を持つフィールドでない (一覧・埋め込みモジュール・添付ファイル・ラベルなど。名前や宛先が空になる。アドレスの項目は `MentionMailField` が空でないときだけ見る) |
-| RichTextFieldDesign:11 | `MentionNotifiers` の届け方の名前が空か、同じ名前の届け方が 2 つ以上ある |
+| RichTextFieldDesign:11 | `MentionNotifiers` の届け方の名前が空か、同じ名前の届け方が 2 つ以上ある (名前は、前後の空白を除いて比べる) |
 | RichTextFieldDesign:12 | `MentionNotifiers` の届け方の宛先の項目が空か、一覧が読むモジュールに無い |
 
 一覧と項目の名前の変更 (リファクタ) にも追従します (`ChangeName`。届け方の宛先の項目も)。

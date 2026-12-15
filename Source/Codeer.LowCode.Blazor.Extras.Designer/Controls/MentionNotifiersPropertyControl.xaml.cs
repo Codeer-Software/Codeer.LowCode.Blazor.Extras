@@ -31,7 +31,10 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Controls
         }
 
         private void OkClick(object sender, RoutedEventArgs e)
-            => _completion!(true);
+        {
+            _dataContext.TrimNames();
+            _completion!(true);
+        }
 
         private void CancelClick(object sender, RoutedEventArgs e)
             => _completion!(false);

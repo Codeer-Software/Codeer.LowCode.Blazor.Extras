@@ -42,6 +42,16 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.ViewModels
             _value.Items.Remove(item.Model);
         }
 
+        //OK のときに呼ぶ。名前の前後の空白を除く (末尾の空白は画面で見えず、ホストの対応表の名前と合わなく見えるため)。
+        //入力の途中では除かない (途中に空白のある名前を打てなくなる)
+        public void TrimNames()
+        {
+            foreach (var item in Items)
+            {
+                item.Name = item.Name.Trim();
+            }
+        }
+
         internal static List<string> BuildAddressFieldCandidates(DesignData designData, ModuleDesign module, FieldDesignBase field)
         {
             if (field is not RichTextFieldDesign richText) return [];

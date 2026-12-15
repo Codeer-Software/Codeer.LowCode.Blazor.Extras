@@ -618,6 +618,33 @@ namespace Codeer.LowCode.Blazor.Extras.Test.DesignCheck
         }
 
         [Test]
+        public void 届け方の名前は_前後の空白を除いて使う()
+        {
+            //前後に空白があっても指摘しない (除いた名前で、ホストの対応表を引く)
+            RichTextFieldDesign field = null!;
+            var ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items[0].Name = " Teams\t";
+                field = e.Field;
+            });
+            Assert.That(ret, Is.Empty);
+            Assert.That(field.ActiveMentionNotifiers.Select(e => (e.Name, e.AddressField)), Is.EqualTo(new[] { ("Teams", "TeamsUpn") }));
+            Assert.That(field.MentionNotifiers.GetCurrentSettings(), Is.EqualTo("Teams"));
+            //デザインの値は書き換えない
+            Assert.That(field.MentionNotifiers.Items[0].Name, Is.EqualTo(" Teams\t"));
+
+            //同じ名前かどうかも、除いた名前で比べる (同じ人に 2 回送られるため)
+            ret = Check(e =>
+            {
+                UseNotifier(e);
+                e.Field.MentionNotifiers.Items.Add(new MentionNotifierSetting { Name = "Teams ", AddressField = "LoginName" });
+            });
+            AssertSingle(ret, 11, nameof(RichTextFieldDesign.MentionNotifiers));
+            Assert.That(ret[0].Message, Does.Contain("'Teams'"));
+        }
+
+        [Test]
         public void 届け方には宛先の項目が要る()
         {
             AssertSingle(Check(e =>

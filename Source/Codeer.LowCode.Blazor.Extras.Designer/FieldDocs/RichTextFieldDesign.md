@@ -130,7 +130,7 @@
 | `RichTextFieldDesign:8` | `MentionMailField` が同じモジュールの MailField でない (`MentionMailField` が空でないときだけ) |
 | `RichTextFieldDesign:9` | `MentionMailAddressField` が空か、一覧が読むモジュールに無い (`MentionMailField` が空でないときだけ) |
 | `RichTextFieldDesign:10` | 表示名・サブ表示名・通知メールのアドレスの項目・届け方の宛先の項目 (`MentionNotifiers` の `AddressField`) が、値を持つフィールド (TextField など) でない。ListField・ModuleField・FileField・LabelField などは使えない (アドレスの項目は `MentionMailField` が空でないときだけ) |
-| `RichTextFieldDesign:11` | `MentionNotifiers` の `Name` が空か、同じ `Name` が 2 つ以上ある |
+| `RichTextFieldDesign:11` | `MentionNotifiers` の `Name` が空か、同じ `Name` が 2 つ以上ある (前後の空白は除いて比べる。`Name` には前後の空白を入れない) |
 | `RichTextFieldDesign:12` | `MentionNotifiers` の `AddressField` が空か、一覧が読むモジュールに無い |
 
 #### JSON例 (メンションあり)
