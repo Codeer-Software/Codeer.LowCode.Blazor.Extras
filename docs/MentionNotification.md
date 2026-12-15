@@ -341,7 +341,7 @@ RichTextField と同じモジュールに MailField を置き、件名と本文�
 | 2. デザインの設定の形と名前 | プロパティは `RichTextFieldDesign.MentionNotifiers`、届け方 1 つの型は `MentionNotifierSetting { Name, AddressField }` (ここまで提案のまま)。**変えた所: プロパティの型は、リストそのものではなく、`Items` にリストを持つ入れ物 (`MentionNotifiers` クラス)。** JSON は `"MentionNotifiers": { "Items": [ { "Name": "Teams", "AddressField": "TeamsUpn" } ] }`。理由: デザイナは、文字列でないクラスのプロパティを、プロパティの型ごとに登録した編集の画面で編集する。今あるフィールド (ファイルの列マッピング・カンバンのステータス) も同じ入れ物の形で、入れ物があるとプロパティの欄に今の設定 (届け方の名前) も出せる |
 | 3. 届け方の受け付けた数の出し方 | 応答は `MentionNotifyResponse.NotifierAcceptedCount` (届け方ごとの人数の合計。`AcceptedCount` は今のまま、メールの数)。監査ログは、Detail に届け方ごとの数 `MentionNotifier:名前=件数`、対象の操作に `MentionNotifier:フィールド名`。通知メールを設定したフィールドは、今のまま `MentionMail:フィールド名` と `MentionMail=件数` も残る (両方を設定したフィールドは、対象が 2 つ)。宛先と、届け方が返した失敗の理由は残さない |
 | 4. 裏の送信の取り消し (`cancellationToken`) | `CancellationToken.None`。`MentionApi` はホストの停止の合図を持っていない。ホストの停止で止めたい届け方は、ホストが届け方を作るときに停止の合図 (`IHostApplicationLifetime.ApplicationStopping`) を渡す |
-| 5. 出す版の番号 | ここでは決めていない (版を上げるのは、リリースの担当者の仕事)。依頼の時点は Extras 0.38.0 / Extras.Server 0.40.0 / Extras.Designer 0.38.0 で、この変更の入った版はまだ出していない |
+| 5. 出す版の番号 | Extras 0.40.0 / Extras.Server 0.42.0 / Extras.Designer 0.40.0 (依頼の時点は Extras 0.38.0 / Extras.Server 0.40.0 / Extras.Designer 0.38.0) |
 
 依頼に無くて、足したもの・決めたこと。
 
@@ -382,7 +382,7 @@ Connectors.M365 の側が、コミット `fda6f26` を読んだ結果です (Con
 |---|---|
 | 1. 届け方の実装の見本が無い | Connectors.M365 の側が main に入った後に、`docs/RichTextField.md` の「届け方を作る」から、見本 (`TeamsMentionNotifier`) へ案内する。今は足さない (案内の先が、まだブランチにしか無い) |
 | 2. 知らない種類 (`Kind`) の通知を受けた届け方がどうするかが、約束に無い | **足した。知らない種類は、送らずに `Failed` で返す** (例外にしない)。種類が増えたとき (承認フローなど) に、届け方ごとに動きがばらつかないようにする。ほかの種類の通知を、メンション用の文面で出さないため。`Failed` なので、Extras はその人の分をログに出して残りを続ける (今の動きのまま。コードは変えていない)。Connectors.M365 の届け方は、もうこの動き |
-| 3. どの版から使えるかが書かれていない | 公開のときに、版の番号と一緒に足す (版の番号は、まだ決まっていない) |
+| 3. どの版から使えるかが書かれていない | 足した (`docs/RichTextField.md` の「メール以外の届け方 (Teams など)」の書き出し。Extras 0.40.0 / Extras.Server 0.42.0 / Extras.Designer 0.40.0) |
 | 4. doc コメントが NuGet パッケージに入らない | 今回は見送る。この追加に限らない、Extras 全体の作りの話 (doc コメントの無い公開の型への警告を、合わせて抑えることになる) |
 
 ## 段階 5 (通知のページ)

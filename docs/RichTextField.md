@@ -348,7 +348,7 @@ new MentionApi(SystemConfig.Instance.Mail, MailSenderTable.Create, userId =>
 
 ### メール以外の届け方 (Teams など)
 
-メンションされた人に、メール以外の届け方 (Teams など) でも通知を送れます。2026-12-14 に足しました。
+メンションされた人に、メール以外の届け方 (Teams など) でも通知を送れます。Extras 0.40.0 / Extras.Server 0.42.0 / Extras.Designer 0.40.0 から使えます。
 
 - **Extras が持つのは、届け方を差し込む口だけです。** 外部アプリへ送る処理は、Connectors のシリーズ (`Codeer.LowCode.Blazor.Connectors.M365` など) か、アプリが実装します。届け方をホストに足していなければ、設定しても何も送りません。
 - **メールとは別々に設定します。** メールだけ・届け方だけ・両方、のどれでも使えます。片方の設定が、もう片方の動きを変えることはありません。
