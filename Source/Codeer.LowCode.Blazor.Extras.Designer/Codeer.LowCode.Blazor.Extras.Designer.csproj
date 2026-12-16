@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-	  <Version>0.40.0</Version>
+	  <Version>0.40.1</Version>
 	  <PackageIcon>IconNuget.png</PackageIcon>
     <Authors>Codeer</Authors>
     <Company>Codeer</Company>
@@ -18,7 +18,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>RichTextField: mention notifications through notifiers other than mail (Microsoft Teams, etc.).</PackageReleaseNotes>
+    <PackageReleaseNotes>CrossTabField document: script examples of ModuleAggregator point to the value member (.Value).</PackageReleaseNotes>
     <PackageId>Codeer.LowCode.Blazor.Extras.Designer</PackageId>
   </PropertyGroup>
 
