@@ -11,7 +11,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
     /// </summary>
     public class DatabaseAuditSink : IAuditSink
     {
-        static readonly JsonSerializerOptions TargetsJson = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+        static readonly JsonSerializerOptions TargetsJson = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = AuditEventJson.Encoder };
 
         readonly AuditLogDatabaseSettings _settings;
         readonly Func<IDbAccessor> _createDbAccessor;

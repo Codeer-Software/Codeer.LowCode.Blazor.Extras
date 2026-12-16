@@ -24,7 +24,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mail
                 SuccessCount = 8,
                 Failures =
                 {
-                    new MailSendFailure { To = "a@example.com", Error = "bounce" },
+                    new MailSendFailure { To = "a@example.com", Error = "宛先不明 (bounce)" },
                     new MailSendFailure { To = "b@example.com", Error = "bad address" },
                 }
             };
@@ -93,6 +93,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Mail
             Assert.That(((TextFieldData)written.Fields["SourceId"]).Value, Is.EqualTo("42"));
             var json = ((TextFieldData)written.Fields["FailureDetails"]).Value!;
             Assert.That(json, Does.Contain("a@example.com").And.Contain("bounce"));
+            //日本語のエラー文言は \uXXXX にしない (履歴の画面で読める)
+            Assert.That(json, Does.Contain("宛先不明"));
         }
 
         [Test]

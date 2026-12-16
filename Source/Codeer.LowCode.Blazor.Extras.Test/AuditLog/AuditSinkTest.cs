@@ -36,6 +36,20 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
         }
 
         [Test]
+        public async Task KeepsNonAsciiTextAsIs()
+        {
+            //日本語のモジュール名は \uXXXX にしない。改行は 1 行の JSON を崩さないようエスケープされる
+            var sink = new FileAuditSink(_dir);
+            var day = new DateTime(2026, 9, 30, 0, 0, 0, DateTimeKind.Utc);
+            await sink.WriteAsync(new AuditEvent { OccurredAtUtc = day, Host = "h", Action = "ModuleData.List", Detail = "1 行目\n2 行目", Targets = { new AuditTarget { Module = "監査ログ", Id = "受注-1", Operation = "Read" } } });
+
+            var lines = File.ReadAllText(Path.Combine(_dir, "audit-h-20260930.jsonl")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.That(lines, Has.Length.EqualTo(1));
+            Assert.That(lines[0], Does.Contain("{\"Module\":\"監査ログ\",\"Id\":\"受注-1\","));
+            Assert.That(lines[0], Does.Contain("\"Detail\":\"1 行目\\n2 行目\""));
+        }
+
+        [Test]
         public async Task WritesWhileAnotherProcessHoldsTheFileOpen()
         {
             //同じホストの別プロセス (IIS のオーバーラップリサイクル中の新旧ワーカー) が同じファイルを追記用に開いていても書ける。
@@ -110,6 +124,19 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
             Assert.That(row["occurred_at_utc"]!.ToString(), Does.StartWith("2026-09-30 01:02:03"));
         }
 
+
+        [Test]
+        public async Task KeepsNonAsciiTargetsAsIs()
+        {
+            //日本語のモジュール名は \uXXXX にしない (閲覧画面で読める・{"Module":"受注","Id":"123", の部分一致で探せる)
+            var sink = CreateSink();
+            await sink.WriteAsync(new AuditEvent { Action = "ModuleData.Submit", Targets = { new AuditTarget { Module = "受注", Id = "123", Operation = "Update" }, new AuditTarget { Module = "監査ログ", Operation = "Read" } } });
+
+            await using var db = new DbAccessor(_dataSources);
+            var rows = await db.QueryAsync(Ds, "select targets from audit_log where targets like '%{\"Module\":\"受注\",\"Id\":\"123\",%'", new());
+            Assert.That(rows, Has.Count.EqualTo(1));
+            Assert.That(rows[0]["targets"]!.ToString(), Is.EqualTo("[{\"Module\":\"受注\",\"Id\":\"123\",\"Operation\":\"Update\"},{\"Module\":\"監査ログ\",\"Operation\":\"Read\"}]"));
+        }
 
         [Test]
         public void CreateTableSqlPerDatabase()

@@ -40,6 +40,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mail
     /// </remarks>
     public class MailHistoryWriter
     {
+        //失敗の詳細 (宛先・エラーの文言) は日本語を \uXXXX にせずそのまま残す (履歴の画面で読める)
+        static readonly JsonSerializerOptions FailureDetailsJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
         readonly string _historyModuleName;
         readonly DesignData _designData;
         readonly Func<ModuleData, Task<string>> _addInternalAsync;
@@ -176,7 +179,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mail
                 set(names.SuccessCount, e => ((NumberFieldData)e).Value = result.SuccessCount);
                 set(names.FailureDetails, e =>
                 {
-                    var json = JsonSerializer.Serialize(result.Failures);
+                    var json = JsonSerializer.Serialize(result.Failures, FailureDetailsJson);
                     if (e is JsonFieldData jsonData) jsonData.Value = json;
                     else ((TextFieldData)e).Value = json;
                 });
