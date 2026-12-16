@@ -126,9 +126,9 @@ public class CrossTabCell   // OnCellClick の引数
 ```csharp
 // スクリプトで組んだ集計を表示する (元モジュールを空にしたフィールドに)。先頭 1 つ (担当者) を行、残り (年度) を列に
 var agg = new ModuleAggregator<Order>();
-agg.GroupBy(m => m.Owner);
-agg.GroupByYear(m => m.OrderedOn);
-agg.Sum(m => m.Amount);
+agg.GroupBy(m => m.Owner.Value);
+agg.GroupByYear(m => m.OrderedOn.Value);
+agg.Sum(m => m.Amount.Value);
 agg.Count("件数");
 Summary.Show(agg, 1);
 
@@ -148,7 +148,7 @@ void Summary_OnCellClick(CrossTabCell cell)
 
 // グラフに渡す
 var agg = new ModuleAggregator<Order>();
-agg.GroupByMonth(m => m.OrderedOn);
-agg.Sum(m => m.Amount);
+agg.GroupByMonth(m => m.OrderedOn.Value);
+agg.Sum(m => m.Amount.Value);
 var result = agg.Execute();
 ```

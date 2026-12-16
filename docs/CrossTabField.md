@@ -76,9 +76,9 @@ searcher.AddEquals(m => m.ステータス.Value, "受注");
 
 var agg = new ModuleAggregator<商談>();
 agg.Where(searcher);
-agg.GroupBy(m => m.商談責任者Id);
-agg.GroupByYear(m => m.受注予定日);
-agg.Sum(m => m.予測金額);
+agg.GroupBy(m => m.商談責任者Id.Value);
+agg.GroupByYear(m => m.受注予定日.Value);
+agg.Sum(m => m.予測金額.Value);
 agg.Count("件数");
 受注集計.Show(agg, 1);   // 先頭 1 つ (担当者) を行に、残り (年度) を列に
 ```
