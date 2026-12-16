@@ -456,6 +456,8 @@ public interface IPersonalNotifier
 - `cancellationToken` には、今は `CancellationToken.None` が渡されます (Extras は停止の合図を持っていません)。ホストの停止で止めたい届け方は、ホストが届け方を作るときに、停止の合図 (`IHostApplicationLifetime.ApplicationStopping`) を渡します。
 - 送信待ちの表・再送・重複の排除は、Extras にはありません。送り終える前にサーバーが止まれば、残りは送られません。
 
+実装の見本は、Connectors.M365 の Teams の届け方 [`TeamsMentionNotifier`](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Connectors.M365/blob/main/Source/Codeer.LowCode.Blazor.Connectors.M365.Extras/TeamsMentionNotifier.cs) です (パッケージ `Codeer.LowCode.Blazor.Connectors.M365.Extras`)。
+
 ### 設計チェック
 
 どれも `MentionListField` が空でないとき (メンションを使うとき) だけ見ます。空なら、ほかの設定に値が入っていても何も指摘しません。
