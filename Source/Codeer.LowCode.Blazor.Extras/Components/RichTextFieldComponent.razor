@@ -32,11 +32,28 @@ else
       <div class="richtext-toolbar-separator"></div>
 
       <div class="richtext-toolbar-group">
-        <select class="richtext-toolbar-select" @onchange="OnHeadingChanged" title="@Resources.RichTextHeading">
+        <select class="richtext-toolbar-select richtext-toolbar-select-heading" @onchange="OnHeadingChanged" title="@Resources.RichTextHeading">
           <option value="">@Resources.RichTextNormal</option>
           <option value="h1">H1</option>
           <option value="h2">H2</option>
           <option value="h3">H3</option>
+        </select>
+        @* フォントとサイズは選ぶたびに適用して先頭の見出しに戻す (同じものを続けて別の範囲に当てられるように)。戻すのは richtext-interop.js *@
+        <select @ref="_fontSelect" class="richtext-toolbar-select richtext-toolbar-select-font" @onchange="OnFontChanged" title="@Resources.RichTextFont">
+          <option value="" hidden>@Resources.RichTextFont</option>
+          <option value="@DefaultFont">@Resources.RichTextNormal</option>
+          @foreach (var font in _fonts)
+          {
+            <option value="@font.Family" style="font-family: @font.Family;">@(IsJapanese ? font.JapaneseName : font.Name)</option>
+          }
+        </select>
+        <select @ref="_fontSizeSelect" class="richtext-toolbar-select richtext-toolbar-select-fontsize" @onchange="OnFontSizeChanged" title="@Resources.RichTextFontSize">
+          <option value="" hidden>@Resources.RichTextFontSize</option>
+          <option value="@DefaultFont">@Resources.RichTextNormal</option>
+          @foreach (var size in _fontSizes)
+          {
+            <option value="@size.Value">@size.Name</option>
+          }
         </select>
       </div>
 
@@ -198,6 +215,31 @@ else
   private string _linkUrl = string.Empty;
   private ElementReference _linkInput;
 
+  private ElementReference _fontSelect;
+  private ElementReference _fontSizeSelect;
+  //「標準」(フォント・サイズの指定を外す) の選択肢の値
+  private const string DefaultFont = "default";
+  private static bool IsJapanese => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja";
+
+  //Family は font 要素の face に入れる値 (無い環境では後ろの総称フォントで表示される)
+  private static readonly (string Name, string JapaneseName, string Family)[] _fonts =
+  [
+    ("Yu Gothic", "游ゴシック", "Yu Gothic, YuGothic, sans-serif"),
+    ("Meiryo", "メイリオ", "Meiryo, sans-serif"),
+    ("MS PGothic", "ＭＳ Ｐゴシック", "MS PGothic, sans-serif"),
+    ("Yu Mincho", "游明朝", "Yu Mincho, YuMincho, serif"),
+    ("MS PMincho", "ＭＳ Ｐ明朝", "MS PMincho, serif"),
+    ("Arial", "Arial", "Arial, sans-serif"),
+    ("Times New Roman", "Times New Roman", "Times New Roman, serif"),
+    ("Courier New", "Courier New", "Courier New, monospace"),
+  ];
+
+  //Value は font 要素の size (1 - 7)。Name はブラウザがその size に当てる大きさ (px)
+  private static readonly (string Name, string Value)[] _fontSizes =
+  [
+    ("10", "1"), ("13", "2"), ("16", "3"), ("18", "4"), ("24", "5"), ("32", "6"), ("48", "7"),
+  ];
+
   private static readonly string[] _paletteColors =
   [
     "#000000", "#434343", "#666666", "#999999", "#cccccc", "#efefef", "#f3f3f3", "#ffffff",
@@ -216,14 +258,14 @@ else
     {
       //値の HTML は消毒してから表示する
       _safeHtmlModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/safe-html.js");
+        "import", ExtrasContent.Path("safe-html.js"));
       await _safeHtmlModule.InvokeVoidAsync("apply", _viewElement);
       return;
     }
     if (firstRender)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/richtext-interop.js");
+        "import", ExtrasContent.Path("richtext-interop.js"));
       _dotNetRef = DotNetObjectReference.Create(this);
       await _jsModule.InvokeVoidAsync("initEditor", _editorElement, _toolbarElement, _dotNetRef, new { mention = Field.Design.UsesMention });
 
@@ -273,6 +315,17 @@ else
     if (IsDisabled) return Task.CompletedTask;
     var value = e.Value?.ToString();
     return ExecCommand("formatBlock", string.IsNullOrEmpty(value) ? "div" : value);
+  }
+
+  private Task OnFontChanged(ChangeEventArgs e) => ApplyFont("fontName", _fontSelect, e.Value?.ToString());
+
+  private Task OnFontSizeChanged(ChangeEventArgs e) => ApplyFont("fontSize", _fontSizeSelect, e.Value?.ToString());
+
+  private async Task ApplyFont(string command, ElementReference select, string? value)
+  {
+    if (_jsModule == null || IsDisabled || string.IsNullOrEmpty(value)) return;
+    var html = await _jsModule.InvokeAsync<string>("applyFont", _editorElement, select, command, value == DefaultFont ? null : value);
+    await UpdateFieldValueAsync(html);
   }
 
   private void OnToolbarKeyDown(KeyboardEventArgs e)

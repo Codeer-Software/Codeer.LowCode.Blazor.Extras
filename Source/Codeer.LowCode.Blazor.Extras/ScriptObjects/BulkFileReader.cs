@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.Extras.BulkFile;
+using Codeer.LowCode.Blazor.Extras.Components;
 using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Script;
@@ -70,7 +71,7 @@ namespace Codeer.LowCode.Blazor.Extras.ScriptObjects
 
             //ファイル選択 (キャンセルは false)
             await using var interop = await js.InvokeAsync<IJSObjectReference>(
-                "import", "./_content/Codeer.LowCode.Blazor.Extras/bulkfilereader-interop.js");
+                "import", ExtrasContent.Path("bulkfilereader-interop.js"));
             var picked = await interop.InvokeAsync<PickedFile?>("pickFile", "");
             if (picked == null) return false;
 

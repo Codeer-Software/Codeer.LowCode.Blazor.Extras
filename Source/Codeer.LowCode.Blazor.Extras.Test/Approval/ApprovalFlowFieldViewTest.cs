@@ -1,10 +1,12 @@
 ﻿using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Api;
 using Codeer.LowCode.Blazor.Extras.Approval;
 using Codeer.LowCode.Blazor.Extras.Data;
 using Codeer.LowCode.Blazor.Extras.Designs;
 using Codeer.LowCode.Blazor.Extras.Fields;
 using Codeer.LowCode.Blazor.Extras.Test.Harness;
+using Codeer.LowCode.Blazor.Json;
 using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -215,6 +217,56 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Approval
             //最小契約 (履歴に Action/ActorUser 無し) でも同じ
             var (_, minimal) = await CreateAsync(minimal: true, currentUserId: "1");
             Assert.That(minimal.IsApplicant, Is.True);
+        }
+
+        static ModuleData RequestRow()
+            => Row("Request", ("Id", new IdFieldData { Value = "5" }), ("Approval", new ApprovalFlowFieldData { Id = FlowId }));
+
+        //サーバーの応答を成功に差し替えて操作し、その後に読み直したモジュールの名前を返す
+        static async Task<List<string>> ExecuteAndGetReloadedModulesAsync(Func<ApprovalFlowField, Task<ApprovalActionResult>> action)
+        {
+            var services = new TestServices(CreateDesignData(minimalContracts: false));
+            services.App.CurrentUserId = "1";
+            services.App.ListProvider = r => r.Condition.ModuleName == "Request"
+                ? new Paging<ModuleData> { Items = [RequestRow()], TotalCount = 1 }
+                : Respond(r, minimal: false);
+            var module = await ModuleCreationService.CreateModuleAsync(services.Core, RequestRow(), ModuleLayoutType.None, string.Empty);
+            var field = (ApprovalFlowField)module.GetField("Approval")!;
+            await field.ReloadAsync();
+            services.App.ListRequests.Clear();
+
+            var saved = ExtrasTransport.Handler;
+            try
+            {
+                ExtrasTransport.Handler = _ => Task.FromResult<ExtrasResponse?>(new ExtrasResponse
+                {
+                    Payload = JsonConverterEx.SerializeObject(new ApprovalActionResult { IsSuccess = true, FlowId = FlowId, TargetId = "5" }, indented: false),
+                });
+                var result = await action(field);
+                Assert.That(result.IsSuccess, Is.True, result.ErrorMessage);
+            }
+            finally
+            {
+                ExtrasTransport.Handler = saved;
+            }
+            return services.App.ListRequests.Select(e => e.Condition.ModuleName).ToList();
+        }
+
+        [Test]
+        public async Task 取り下げの後はレコードごと読み直す()
+        {
+            //申請者が編集できる状態に戻るので、書き込み条件の判定に使うレコードの内容を取り下げた後のものにする
+            var reloaded = await ExecuteAndGetReloadedModulesAsync(e => e.WithdrawAsync(string.Empty));
+            Assert.That(reloaded, Does.Contain("Request"));
+        }
+
+        [Test]
+        public async Task 承認の後は承認の表示だけを読み直す()
+        {
+            //レコードは読み直さない (承認者が入力中の内容を捨てない)
+            var reloaded = await ExecuteAndGetReloadedModulesAsync(e => e.ApproveAsync(string.Empty));
+            Assert.That(reloaded, Does.Not.Contain("Request"));
+            Assert.That(reloaded, Does.Contain("ApprovalFlow"));
         }
 
         [Test]

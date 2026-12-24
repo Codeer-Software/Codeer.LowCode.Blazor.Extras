@@ -128,7 +128,7 @@
     if (firstRender)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/taskboard-interop.js");
+        "import", ExtrasContent.Path("taskboard-interop.js"));
       await _jsModule.InvokeVoidAsync("initTaskBoard", Element);
     }
   }

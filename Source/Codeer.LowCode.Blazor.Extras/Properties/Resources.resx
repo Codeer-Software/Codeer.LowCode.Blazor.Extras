@@ -306,6 +306,12 @@
   <data name="RichTextHeading" xml:space="preserve">
     <value>Heading</value>
   </data>
+  <data name="RichTextFont" xml:space="preserve">
+    <value>Font</value>
+  </data>
+  <data name="RichTextFontSize" xml:space="preserve">
+    <value>Size</value>
+  </data>
   <data name="RichTextNormal" xml:space="preserve">
     <value>Normal</value>
   </data>

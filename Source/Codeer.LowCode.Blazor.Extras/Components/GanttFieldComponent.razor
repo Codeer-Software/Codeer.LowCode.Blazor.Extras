@@ -196,7 +196,7 @@
     if (firstRender && IsFitToWidth)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/gantt-interop.js");
+        "import", ExtrasContent.Path("gantt-interop.js"));
       _containerWidth = await _jsModule.InvokeAsync<int>("getTimelineWidth", Element);
       _dotNetRef = DotNetObjectReference.Create(this);
       await _jsModule.InvokeVoidAsync("observeResize", Element, _dotNetRef);

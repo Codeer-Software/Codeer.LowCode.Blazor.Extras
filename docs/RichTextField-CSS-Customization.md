@@ -35,7 +35,10 @@ RichTextFieldComponent の各要素にはCSSクラスが付与されています
 | `.richtext-toolbar` | ツールバー全体 | `background`, `border-bottom`, `padding`, `gap` |
 | `.richtext-toolbar-group` | ツールバーのボタングループ | `gap` |
 | `.richtext-toolbar-btn` | ツールバーボタン共通 | `width`, `height`, `border-radius`, `color`, `background` |
-| `.richtext-toolbar-select` | 見出しセレクト | `border`, `border-radius`, `background`, `font-size` |
+| `.richtext-toolbar-select` | セレクト共通（見出し・フォント・サイズ） | `border`, `border-radius`, `background`, `font-size` |
+| `.richtext-toolbar-select-heading` | 見出しセレクト | `display` |
+| `.richtext-toolbar-select-font` | フォントセレクト | `display`, `max-width` |
+| `.richtext-toolbar-select-fontsize` | サイズセレクト | `display` |
 | `.richtext-toolbar-separator` | グループ間の区切り線 | `width`, `height`, `background`, `margin` |
 | `.richtext-toolbar-icon` | ボタン内アイコン（テキスト） | `font-size` |
 | `.richtext-toolbar-svg-icon` | ボタン内アイコン（SVG） | `width`, `height` |
@@ -198,6 +201,15 @@ RichTextFieldComponent の各要素にはCSSクラスが付与されています
 
 ```css
 :root .richtext-toolbar {
+  display: none;
+}
+```
+
+### フォントとサイズの選択を隠す
+
+```css
+:root .richtext-toolbar-select-font,
+:root .richtext-toolbar-select-fontsize {
   display: none;
 }
 ```

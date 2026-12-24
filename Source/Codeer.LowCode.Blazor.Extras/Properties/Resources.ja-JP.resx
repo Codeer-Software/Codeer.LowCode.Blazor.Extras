@@ -306,6 +306,12 @@
   <data name="RichTextHeading" xml:space="preserve">
     <value>見出し</value>
   </data>
+  <data name="RichTextFont" xml:space="preserve">
+    <value>フォント</value>
+  </data>
+  <data name="RichTextFontSize" xml:space="preserve">
+    <value>サイズ</value>
+  </data>
   <data name="RichTextNormal" xml:space="preserve">
     <value>標準</value>
   </data>

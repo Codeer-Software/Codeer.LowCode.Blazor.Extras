@@ -122,8 +122,8 @@ else
     if (!firstRender || Field.Services.AppInfoService.IsDesignMode) return;
     try
     {
-      await using var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/Codeer.LowCode.Blazor.Extras/edit-history-interop.js");
-      await module.InvokeVoidAsync("ensureStyles", "./_content/Codeer.LowCode.Blazor.Extras/edit-history.css");
+      await using var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", ExtrasContent.Path("edit-history-interop.js"));
+      await module.InvokeVoidAsync("ensureStyles", ExtrasContent.Path("edit-history.css"));
     }
     catch (Exception ex)
     {

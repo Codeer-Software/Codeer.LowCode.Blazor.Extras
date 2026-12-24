@@ -150,9 +150,9 @@
     if (firstRender)
     {
       _safeHtmlModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/safe-html.js");
+        "import", ExtrasContent.Path("safe-html.js"));
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/aichat-interop.js");
+        "import", ExtrasContent.Path("aichat-interop.js"));
       await _jsModule.InvokeVoidAsync("initialize", _inputElement, Math.Max(1, Field.Design.MinInputRows), Field.Design.SendOnEnter);
       await _jsModule.InvokeVoidAsync("initializeMessages", _messagesElement);
     }

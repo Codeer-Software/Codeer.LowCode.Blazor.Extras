@@ -121,13 +121,13 @@ else
     await base.OnAfterRenderAsync(firstRender);
     //描画した HTML は消毒してから表示する
     _safeHtmlModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>(
-      "import", "./_content/Codeer.LowCode.Blazor.Extras/safe-html.js");
+      "import", ExtrasContent.Path("safe-html.js"));
     await _safeHtmlModule.InvokeVoidAsync("apply", Field.IsViewOnly ? _viewElement : Element);
     if (Field.IsViewOnly) return;
     if (_jsModule == null)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/markdown-interop.js");
+        "import", ExtrasContent.Path("markdown-interop.js"));
     }
     //編集欄は中身に合わせて伸びる (FillAvailable 等で高さが決まっているときは JS 側が判定して伸ばさない)。
     //タブ切替で textarea が作り直されるので毎描画で呼ぶ (JS 側は二重登録しない)

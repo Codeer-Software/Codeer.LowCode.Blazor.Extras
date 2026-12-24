@@ -1,4 +1,5 @@
-import { sanitize } from './safe-html.js';
+// 読む JS には自分の URL に付いた版を引き継ぐ (版を上げた後に前の版のファイルを使い続けないように。画面が読む safe-html.js と同じ URL になる)
+const { sanitize } = await import('./safe-html.js' + new URL(import.meta.url).search);
 
 const state = new WeakMap();
 
@@ -147,6 +148,47 @@ export function execFormatCommandWithRestore(editorElement, command, value) {
     document.execCommand(command, false, value || null);
     saveSelection(editorElement);
     return contentHtml(editorElement);
+}
+
+// フォント (command = fontName) とサイズ (fontSize。value は 1 - 7) を選んだ範囲に当てる。value が無ければ選んだ範囲の指定を外す。
+// 当てた後、選択欄 (selectElement) は先頭の見出しに戻す
+export function applyFont(editorElement, selectElement, command, value) {
+    restoreSelection(editorElement);
+    if (value) document.execCommand(command, false, value);
+    else removeFont(editorElement, command);
+    saveSelection(editorElement);
+    if (selectElement) selectElement.value = '';
+    return contentHtml(editorElement);
+}
+
+// 選んだ範囲のフォント (サイズ) の指定を外す。範囲に目印の値を当てさせてから (範囲の中の今の指定は目印に置き換わる)、目印の付いた font を外す
+function removeFont(editorElement, command) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed) return;
+    const attribute = command === 'fontName' ? 'face' : 'size';
+    // 目印は本文で使っていない値にする (サイズは 1 - 7 しか当てられないので、空いている値を使う)
+    const marker = command === 'fontName'
+        ? 'richtext-font-marker'
+        : ['7', '6', '5', '4', '3', '2', '1'].find(e => !editorElement.querySelector('font[size="' + e + '"]'));
+    if (!marker) return;
+    document.execCommand(command, false, marker);
+    const nodes = [];
+    editorElement.querySelectorAll('font[' + attribute + '="' + marker + '"]').forEach(e => {
+        e.removeAttribute(attribute);
+        if (e.attributes.length > 0) {
+            nodes.push(e);
+            return;
+        }
+        nodes.push(...e.childNodes);
+        e.replaceWith(...e.childNodes);
+    });
+    // font を外すと選択が崩れるので、外した範囲を選び直す
+    if (nodes.length === 0) return;
+    const range = document.createRange();
+    range.setStartBefore(nodes[0]);
+    range.setEndAfter(nodes[nodes.length - 1]);
+    sel.removeAllRanges();
+    sel.addRange(range);
 }
 
 export function clearAllFormatting(editorElement) {

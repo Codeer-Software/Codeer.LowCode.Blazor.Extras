@@ -636,6 +636,18 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
             }
         }
 
+        internal static string RichTextFont {
+            get {
+                return ResourceManager.GetString("RichTextFont", resourceCulture);
+            }
+        }
+
+        internal static string RichTextFontSize {
+            get {
+                return ResourceManager.GetString("RichTextFontSize", resourceCulture);
+            }
+        }
+
         internal static string RichTextNormal {
             get {
                 return ResourceManager.GetString("RichTextNormal", resourceCulture);

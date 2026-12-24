@@ -4,7 +4,8 @@
 // Blazor 側は要素の data-safe-html に HTML を書き、描画後に apply を呼ぶ。apply は消毒した HTML を中へ入れ、属性を外す
 // (値が変わると Blazor がまた属性を書くので、次の apply で入れ直される)。
 
-import createDOMPurify from './lib/dompurify/purify.es.js';
+// 読む JS には自分の URL に付いた版を引き継ぐ (版を上げた後に前の版のファイルを使い続けないように)
+const createDOMPurify = (await import('./lib/dompurify/purify.es.js' + new URL(import.meta.url).search)).default;
 
 // 用途ごとの許可。classes = 残す class (完全一致) / classPrefixes = 残す class の接頭辞 / checkbox = 表示専用のチェックボックス (タスクリスト) を残す /
 // newTab = target の無いリンクを別タブで開く / svg = SVG を残す (グラフ) / embeds = 動画サイトの埋め込み (Markdown の動画リンクが作る iframe) を残す /

@@ -89,7 +89,7 @@ else
     if (_jsModule == null)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/tag-interop.js");
+        "import", ExtrasContent.Path("tag-interop.js"));
       _dotNetRef = DotNetObjectReference.Create(this);
     }
     //閲覧から編集に切り替わると入力欄が作り直されるので毎描画で呼ぶ (JS 側は二重登録しない)

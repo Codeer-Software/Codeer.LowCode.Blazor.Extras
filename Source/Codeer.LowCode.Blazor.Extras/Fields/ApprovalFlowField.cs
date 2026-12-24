@@ -291,7 +291,11 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                 if (result.IsSuccess)
                 {
                     Comment = string.Empty;
-                    await ReloadAsync();
+                    //取り下げは申請者が編集できる状態に戻る操作なので、レコードごと読み直す (書き込み条件の判定と、同じモジュールの他のフィールドを
+                    //取り下げた後の状態にする。このフィールドの表示もその初期化で読み直される)。
+                    //ほかの操作はこのフィールドの表示だけを読み直す (承認者が入力中の内容を捨てない)
+                    if (command.Action == ApprovalAction.Withdraw) await Module.ReloadAsync();
+                    else await ReloadAsync();
                 }
                 return result;
             }

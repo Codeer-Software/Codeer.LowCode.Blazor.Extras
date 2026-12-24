@@ -23,7 +23,7 @@ else
     if (firstRender && !Field.Services.AppInfoService.IsDesignMode)
     {
       _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>(
-        "import", "./_content/Codeer.LowCode.Blazor.Extras/enterfocusmove-interop.js");
+        "import", ExtrasContent.Path("enterfocusmove-interop.js"));
       await _jsModule.InvokeVoidAsync("initialize", _anchor);
     }
   }
