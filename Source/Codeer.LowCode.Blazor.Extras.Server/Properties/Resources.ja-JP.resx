@@ -111,4 +111,22 @@
   <data name="WebApi_CallFailed" xml:space="preserve">
     <value>接続先 &apos;{0}&apos; の呼び出しに失敗しました。</value>
   </data>
+  <data name="OAuth_ConsentTitle" xml:space="preserve">
+    <value>アクセスの許可</value>
+  </data>
+  <data name="OAuth_ConsentMessage" xml:space="preserve">
+    <value>{0} が、{1} としてこのアプリケーションにアクセスすることを求めています。</value>
+  </data>
+  <data name="OAuth_ConsentRedirect" xml:space="preserve">
+    <value>許可すると次の宛先へ移動します: {0}</value>
+  </data>
+  <data name="OAuth_ConsentScope" xml:space="preserve">
+    <value>できるようになること: {0}</value>
+  </data>
+  <data name="OAuth_ConsentAllow" xml:space="preserve">
+    <value>許可する</value>
+  </data>
+  <data name="OAuth_ConsentDeny" xml:space="preserve">
+    <value>許可しない</value>
+  </data>
 </root>

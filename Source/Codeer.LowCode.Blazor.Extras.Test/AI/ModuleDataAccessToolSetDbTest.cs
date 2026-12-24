@@ -257,6 +257,26 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
         }
 
         [Test]
+        public async Task MCPの道具は渡したユーザーの権限で動き設計の参照とレコードの参照が揃う()
+        {
+            var mcp = new Codeer.LowCode.Blazor.Extras.Server.Mcp.ModuleDataMcpTools(OpenScope, () => _designData, new ModuleDataAccessOptions());
+
+            var tools = mcp.CreateTools("2");
+            Assert.That(tools.Select(t => t.Name), Is.EquivalentTo(new[] { "list_modules", "describe_module", "find_records", "get_record", "aggregate_records", "cross_tab" }));
+            Assert.That(mcp.GetInstructions(), Does.Contain("find_records"));
+            //結果は文字列のまま返る (JSON の文字列として包まない)
+            Assert.That(await tools.Single(t => t.Name == "list_modules").InvokeAsync(new AIFunctionArguments()), Is.InstanceOf<string>());
+
+            //担当 A の 3 行だけ
+            var mine = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p" });
+            Assert.That(mine.GetProperty("totalCount").GetInt32(), Is.EqualTo(3));
+
+            //閲覧権限の無いユーザーで作った道具は拒否される
+            var denied = await InvokeAsync(mcp.CreateTools("1"), "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p" });
+            Assert.That(denied.GetProperty("accessDenied").GetBoolean(), Is.True);
+        }
+
+        [Test]
         public async Task 条件は項目の型に合わせて変換されInとLikeとリンク先の項目が使える()
         {
             var tools = Create().CreateTools(Context("2")).ToList();

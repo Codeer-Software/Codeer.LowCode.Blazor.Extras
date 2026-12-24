@@ -349,6 +349,12 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **結線**: [共通の API](#共通の-api-extrastransport--extrasapi) の `TotpApi(TotpLoginSettings)` (Totp.Status / Reset。ログイン中のユーザーが対象)。専用ルートは `TotpResetClient.StatusEndPoint` / `ResetEndPoint` (互換)
 - **ファイル**: `Designs/MyTotpResetButtonFieldDesign.cs`, `Fields/MyTotpResetButtonField.cs`, `Fields/TotpResetClient.cs`, `Components/MyTotpResetButtonFieldComponent.razor`
 
+#### MCP サーバー (フィールドなし。Extras.Server `Mcp/` と `Auth/OAuth/`)
+- **状態**: 実装済み・未公開 (docs/McpServer.md)。読み取りだけ (保存・削除の道具は無い)。Cookie のホストだけ
+- **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(userId)` がそのユーザーの権限で動く道具を返す (結果は文字列のまま返す = `TextResultFunction`。JSON の文字列として包むと引用符とエスケープが付く)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function)` で道具にする)
+- **認可サーバー** `Auth/OAuth/OAuthServer`: OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)。クライアント ID = 登録の内容を Data Protection で保護した文字列 (`OAuthClient`)。OpenIddict の resource の検証は切って自前で見る (`DisableResourceValidation`。保存なしでは宛先の登録先が無い)。認可コードの 1 回きりは `IDistributedCache`、失効はセッションの印 (`OAuthBearerHandler` が要求のたびに `LoginAccountStore.IsSessionValidAsync`)。認証スキーム `OAuthBearer` は MCP の口のポリシーだけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (TestServer で通し)・`AI/ModuleDataAccessToolSetDbTest` の MCP の道具
+
 #### LoginAccountContractField のパスワード書き込み (2026-09-07)
 - 契約の `PasswordField` (同モジュールの PasswordField 参照) を指定すると、`PasswordHashHelper.ApplyPasswordHash` が契約のデータ (`LoginAccountContractFieldData` = PasswordHash / PasswordSalt。印の列があれば新しい SessionStamp も) を差し込み、本体が契約の書き込み専用列へ書く。ユーザーモジュールに PasswordHashField は不要 (併用はデザインチェック エラー・ヘルパーも契約を優先)
 - TOTP の 3 列は契約の列名プロパティだけ (DbColumn 属性なし)。本体の書き込みは「送られたフィールドの DbColumn メンバーを全部書く」ので、同じデータに載せるとパスワード保存で NULL 上書きされるため。`ContractFieldDesignBase.GetRoleProperties` は CandidateType.DbColumn のプロパティを役割から除外する

@@ -356,5 +356,59 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
                 return ResourceManager.GetString("WebApi_CallFailed", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Allow access に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentTitle {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   {0} is requesting access to this application as {1}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentMessage {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   After you allow it, you will be sent to: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentRedirect {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentRedirect", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   What it will be able to do: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentScope {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentScope", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Allow に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentAllow {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentAllow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Deny に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentDeny {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentDeny", resourceCulture);
+            }
+        }
     }
 }

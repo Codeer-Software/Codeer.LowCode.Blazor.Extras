@@ -111,4 +111,22 @@
   <data name="WebApi_CallFailed" xml:space="preserve">
     <value>The call to the Web API connection &apos;{0}&apos; failed.</value>
   </data>
+  <data name="OAuth_ConsentTitle" xml:space="preserve">
+    <value>Allow access</value>
+  </data>
+  <data name="OAuth_ConsentMessage" xml:space="preserve">
+    <value>{0} is requesting access to this application as {1}.</value>
+  </data>
+  <data name="OAuth_ConsentRedirect" xml:space="preserve">
+    <value>After you allow it, you will be sent to: {0}</value>
+  </data>
+  <data name="OAuth_ConsentScope" xml:space="preserve">
+    <value>What it will be able to do: {0}</value>
+  </data>
+  <data name="OAuth_ConsentAllow" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="OAuth_ConsentDeny" xml:space="preserve">
+    <value>Deny</value>
+  </data>
 </root>
