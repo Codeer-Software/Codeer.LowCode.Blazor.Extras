@@ -373,8 +373,14 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 #### MCP サーバー (フィールドなし。Extras.Server `Mcp/` と `Auth/OAuth/`)
 - **状態**: 実装済み・未公開 (docs/McpServer.md)。Cookie のホストだけ
 - **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(HttpContext)` が接続したユーザーの権限で動く道具 (`ModuleDataMcpTool` = `AIFunction` + Title / IsReadOnly / IsDestructive の印) を返す (結果は文字列のまま返す。JSON の文字列として包むと引用符とエスケープが付く)。書く道具 (`RecordWriteTools`) は data.write のスコープがある接続にだけ入れ、中身はレコード API の `RecordWriter`。Controller を通らないので監査は道具の呼び出しごとに自分で二段に書く (`AuditLog/AuditOperation` = ミドルウェアと共用)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function, options)` で道具にする)
-- **認可サーバー** `Auth/OAuth/OAuthServer`: OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)。クライアント ID = 登録の内容を Data Protection で保護した文字列 (`OAuthClient`)。OpenIddict の resource の検証は切って自前で見る (`DisableResourceValidation`。保存なしでは宛先の登録先が無い)。認可コードの 1 回きりは `IDistributedCache`、失効はセッションの印 (`OAuthBearerHandler` が要求のたびに `LoginAccountStore.IsSessionValidAsync`)。認証スキーム `OAuthBearer` は MCP の口のポリシーだけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
-- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (TestServer で通し)・`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+- **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
+  - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける
+  - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
+  - スコープと resource も自前 (`FindRequestedResources` / `IssuedScopes`)。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
+  - 系列 (1 回の認可から続くトークン全部) の番号をトークンに入れ、使用済みと失効を `OAuthTokenStore` (`IDistributedCache`) に置く。`OAuthBearerHandler` が要求のたびに 宛先・クライアント・系列・セッションの印 (`LoginAccountStore.IsSessionValidAsync`) を見て、スコープをその口の分に絞る。キャッシュの失敗は例外のまま上げる (通さない)
+  - client_credentials のユーザーはジョブと同じ `ServiceAccounts` から引く。印が空のユーザーには採番する (`LoginAccountStore.SignInByLoginNameAsync`)
+  - 認証スキーム `OAuthBearer` は `ReadPolicy` / `WritePolicy` だけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
 
 #### レコード API (フィールドなし。Extras.Server `RestApi/`)
 - **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)

@@ -2,6 +2,7 @@ using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DataLogic;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
+using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
@@ -341,7 +342,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //共通の外枠: アプリの利用条件 → 本体 → 失敗を problem に
         async Task<IActionResult> RunAsync(HttpContext http, Func<Task<IActionResult>> body)
         {
-            if (ApiClient.GetName(http.User) is { Length: > 0 } client) AuditContext.Current?.AddNote("Client", client);
+            if (OAuthServer.GetClient(http.User) is { Length: > 0 } client) AuditContext.Current?.AddNote("Client", client);
             try
             {
                 await _io.AuthorizationChecker.CheckAppAccessAsync();

@@ -385,7 +385,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
-        ///   What it will be able to do: {0} に類似しているローカライズされた文字列を検索します。
+        ///   What it will be able to do: に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string OAuth_ConsentScope {
             get {
@@ -1011,6 +1011,132 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         internal static string RestApi_VersionRequired {
             get {
                 return ResourceManager.GetString("RestApi_VersionRequired", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Read data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ScopeDataRead {
+            get {
+                return ResourceManager.GetString("OAuth_ScopeDataRead", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Add, change, and delete data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ScopeDataWrite {
+            get {
+                return ResourceManager.GetString("OAuth_ScopeDataWrite", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   The resources passed to AddOAuthServer are not valid. Pass one or more OAuthResource, each with a distinct Path starting with '/' (other than the root) and one or more Scopes. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ResourceSettingError {
+            get {
+                return ResourceManager.GetString("OAuth_ResourceSettingError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Clients of the OAuth server settings is not valid. Item {0} (ClientId '{1}'): {2} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingError {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   ClientId is empty or contains a character that cannot be used. Use printable ASCII characters other than spaces and ':'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingClientId {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingClientId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Another client has the same ClientId. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingDuplicated {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingDuplicated", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Scopes is empty. Write the scopes the client can be granted (such as data.read). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingScopes {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingScopes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Neither ServiceAccount nor RedirectUris is set. Set ServiceAccount for server-to-server access, or RedirectUris for a web app that users sign in to. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingNoGrant {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingNoGrant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   ServiceAccount '{0}' is not in ServiceAccounts, or its User is empty. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingServiceAccount {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingServiceAccount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of RedirectUris cannot be used. Write an absolute https URL (or http://localhost for this PC) without a fragment. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingRedirectUri {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingRedirectUri", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Neither PublicKeys nor Secrets is set. Set at least one of them to authenticate the client. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingNoCredential {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingNoCredential", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of Secrets is too short. Use at least {1} characters. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingSecret {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingSecret", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of PublicKeys is a private key. Write only the public key; the private key stays with the client. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingPrivateKey {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingPrivateKey", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of PublicKeys cannot be read as a public key. Write a PEM public key or certificate (RSA of 2048 bits or more, or ECDSA P-256 / P-384 / P-521). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingPublicKey {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingPublicKey", resourceCulture);
             }
         }
     }

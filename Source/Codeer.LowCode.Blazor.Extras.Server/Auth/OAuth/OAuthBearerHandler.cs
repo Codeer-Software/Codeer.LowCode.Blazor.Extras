@@ -5,13 +5,15 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
+using System.Security.Claims;
 using System.Text.Encodings.Web;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
     /// <summary>
-    /// アクセストークン (Authorization: Bearer) の認証。トークンの検証は OpenIddict、その上で 宛先 (この口のためのトークンか) と
-    /// セッションの印 (発行した後にパスワード変更・停止・失効が無いか) を見る。
+    /// アクセストークン (Authorization: Bearer) の認証。トークンの検証は OpenIddict、その上で要求のたびに次を見る:
+    /// 宛先 (この口のためのトークンか)・クライアント (今も使えるか)・系列 (失効していないか)・セッションの印 (発行した後にパスワード変更・停止・失効が無いか)。
+    /// 渡すスコープは、トークンのスコープのうちこの口とクライアントが認めるものだけにする。
     /// 認証できない要求には 401 と、認可サーバーの場所を書いたメタデータの URL を返す (クライアントはそこからログインへ進む)。
     /// </summary>
     internal sealed class OAuthBearerHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
@@ -19,23 +21,53 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
     {
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return AuthenticateResult.NoResult();
+
             var result = await Context.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
-            if (!result.Succeeded || result.Principal == null) return AuthenticateResult.NoResult();
+            if (!result.Succeeded || result.Principal == null) return AuthenticateResult.Fail("The access token is not valid.");
 
             var state = Context.RequestServices.GetRequiredService<OAuthServerState>();
-            if (!result.Principal.HasAudience(state.ResourceUrl(Request))) return AuthenticateResult.Fail("The access token was not issued for this resource.");
-            if (!await state.IsSessionValidAsync(Context, result.Principal)) return AuthenticateResult.Fail("The sign-in is no longer valid.");
+            var principal = result.Principal;
+            var resource = state.FindResource(Request.Path);
+            if (resource == null)
+            {
+                Logger.LogError("The endpoint {Path} is protected by an OAuth policy, but it is not under any OAuthResource passed to AddOAuthServer.", Request.Path);
+                return AuthenticateResult.Fail("The endpoint is not a resource of the OAuth server.");
+            }
+            if (!principal.HasAudience(OAuthServerState.ResourceUrl(Request, resource))) return AuthenticateResult.Fail("The access token was not issued for this resource.");
+            var client = state.FindClient(Context, principal.GetClaim(OpenIddictConstants.Claims.ClientId));
+            if (client == null || !state.IsGrantAllowed(client, principal)) return AuthenticateResult.Fail("The client is no longer registered.");
+            var family = OAuthServer.GetFamily(principal);
+            if (family == null || await OAuthTokenStore.IsFamilyRevokedAsync(Context, family)) return AuthenticateResult.Fail("The access token has been revoked.");
+            if (!await state.IsSessionValidAsync(Context, principal)) return AuthenticateResult.Fail("The sign-in is no longer valid.");
 
-            return AuthenticateResult.Success(new AuthenticationTicket(result.Principal, Scheme.Name));
+            principal.SetScopes(OAuthServerState.AllowedScopes([resource], client).Intersect(principal.GetScopes(), StringComparer.Ordinal));
+            ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(OAuthServer.ClientDisplayClaim, client.Display));
+            return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
         }
 
-        protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+        protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
         {
-            var state = Context.RequestServices.GetRequiredService<OAuthServerState>();
-            var metadata = OAuthServer.AppUrl(Request, OAuthServer.ResourceMetadataPath + "/" + state.Settings.ResourcePath.TrimStart('/'));
+            var result = await HandleAuthenticateOnceAsync();
             Response.StatusCode = StatusCodes.Status401Unauthorized;
-            Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{metadata}\"";
-            return Task.CompletedTask;
+            Response.Headers.WWWAuthenticate = Challenge(result.Failure == null ? null : "error=\"invalid_token\"");
+        }
+
+        protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            //スコープが足りないときだけ理由を書く (ほかの条件で断った要求は、スコープを取り直しても通らない)
+            var required = await OAuthScopeRequirement.GetRequiredScopesAsync(Context);
+            if (required.All(scope => OAuthServer.HasScope(Context.User, scope))) return;
+            Response.Headers.WWWAuthenticate = Challenge($"error=\"insufficient_scope\", scope=\"{string.Join(" ", required)}\"");
+        }
+
+        string Challenge(string? error)
+        {
+            var resource = Context.RequestServices.GetRequiredService<OAuthServerState>().FindResource(Request.Path);
+            var metadata = resource == null ? null : $"resource_metadata=\"{OAuthServer.AppUrl(Request, OAuthServer.ResourceMetadataPath + resource.Path)}\"";
+            var parameters = string.Join(", ", new[] { error, metadata }.Where(e => e != null));
+            return parameters.Length == 0 ? "Bearer" : "Bearer " + parameters;
         }
     }
 }

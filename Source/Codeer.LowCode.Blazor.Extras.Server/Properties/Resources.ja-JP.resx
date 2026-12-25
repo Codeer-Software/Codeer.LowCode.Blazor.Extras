@@ -121,7 +121,7 @@
     <value>許可すると次の宛先へ移動します: {0}</value>
   </data>
   <data name="OAuth_ConsentScope" xml:space="preserve">
-    <value>できるようになること: {0}</value>
+    <value>できるようになること:</value>
   </data>
   <data name="OAuth_ConsentAllow" xml:space="preserve">
     <value>許可する</value>
@@ -329,5 +329,47 @@
   </data>
   <data name="RestApi_VersionRequired" xml:space="preserve">
     <value>version が必要です。読んだときの version か、今の版でよければ * を書いてください。</value>
+  </data>
+  <data name="OAuth_ScopeDataRead" xml:space="preserve">
+    <value>データを読む</value>
+  </data>
+  <data name="OAuth_ScopeDataWrite" xml:space="preserve">
+    <value>データを追加・変更・削除する</value>
+  </data>
+  <data name="OAuth_ResourceSettingError" xml:space="preserve">
+    <value>AddOAuthServer に渡した守る口 (OAuthResource) に誤りがあります。1 つ以上を、/ で始まる重複しない Path (ルート以外) と 1 つ以上の Scopes で渡してください。</value>
+  </data>
+  <data name="OAuth_ClientSettingError" xml:space="preserve">
+    <value>OAuth の認可サーバーの設定の Clients に誤りがあります。{0} 番目 (ClientId '{1}'): {2}</value>
+  </data>
+  <data name="OAuth_ClientSettingClientId" xml:space="preserve">
+    <value>ClientId が空か、使えない文字を含んでいます。空白と : を除く半角の文字で書いてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingDuplicated" xml:space="preserve">
+    <value>同じ ClientId のクライアントがほかにあります。</value>
+  </data>
+  <data name="OAuth_ClientSettingScopes" xml:space="preserve">
+    <value>Scopes が空です。クライアントに渡せるスコープ (data.read など) を書いてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingNoGrant" xml:space="preserve">
+    <value>ServiceAccount も RedirectUris もありません。サーバー間の連携なら ServiceAccount、人がログインして許可する Web アプリなら RedirectUris を書いてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingServiceAccount" xml:space="preserve">
+    <value>ServiceAccount の '{0}' が ServiceAccounts に無いか、その User が空です。</value>
+  </data>
+  <data name="OAuth_ClientSettingRedirectUri" xml:space="preserve">
+    <value>RedirectUris の {0} 番目は使えません。フラグメント (#) の無い https の絶対 URL (この PC に戻るなら http://localhost) を書いてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingNoCredential" xml:space="preserve">
+    <value>PublicKeys も Secrets もありません。クライアントの認証に使うものを 1 つ以上書いてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingSecret" xml:space="preserve">
+    <value>Secrets の {0} 番目が短すぎます。{1} 文字以上にしてください。</value>
+  </data>
+  <data name="OAuth_ClientSettingPrivateKey" xml:space="preserve">
+    <value>PublicKeys の {0} 番目は秘密鍵です。公開鍵だけを書いてください (秘密鍵はクライアントだけが持ちます)。</value>
+  </data>
+  <data name="OAuth_ClientSettingPublicKey" xml:space="preserve">
+    <value>PublicKeys の {0} 番目を公開鍵として読めません。PEM の公開鍵か証明書 (RSA は 2048 ビット以上、ECDSA は P-256 / P-384 / P-521) を書いてください。</value>
   </data>
 </root>

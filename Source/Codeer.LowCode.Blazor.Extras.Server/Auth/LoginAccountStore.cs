@@ -149,6 +149,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         }
 
         /// <summary>
+        /// ほかの方法で本人と確かめた相手 (サービスアカウントで動くクライアント) のログイン。ログイン ID のアカウントを返す。
+        /// 無い・停止中は null。印の列があって行の印が空なら採番して書く。
+        /// </summary>
+        internal async Task<LoginAccount?> SignInByLoginNameAsync(string loginName)
+        {
+            var row = await FindRowAsync(_loginNameColumn, loginName);
+            return row == null || !IsActive(row) ? null : await ToLoginAccountAsync(row);
+        }
+
+        /// <summary>
         /// 外部 IdP が確認した本人 (Entra = UPN、Google / Cognito = メール) をアカウントに解決する。契約の ExternalLoginName の列 (空なら LoginName の列) で探す。
         /// 無い・停止中は null。印の列があって行の印が空なら採番して書く。
         /// </summary>

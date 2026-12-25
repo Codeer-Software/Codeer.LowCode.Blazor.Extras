@@ -1,3 +1,5 @@
+using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
+using OpenIddict.Abstractions;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.Mcp;
@@ -12,7 +14,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
     {
         IReadOnlyList<ModuleDataMcpTool> Tools(params string[] scopes)
         {
-            var http = CreateHttp("/mcp", claims: [new Claim("scope", string.Join(' ', scopes)), new Claim("oauth_client_display", "テストの AI")]);
+            var http = CreateHttp("/mcp", claims: [.. scopes.Select(e => new Claim(OpenIddictConstants.Claims.Private.Scope, e)), new Claim(OAuthServer.ClientDisplayClaim, "テストの AI")]);
             return new ModuleDataMcpTools(_ => Task.FromResult(new ModuleDataAccessScope(OpenIO())), () => Design, new ModuleDataAccessOptions(), isUniqueViolation: Options.IsUniqueViolation).CreateTools(http);
         }
 

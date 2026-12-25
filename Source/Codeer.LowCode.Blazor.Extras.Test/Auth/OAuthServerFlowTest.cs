@@ -1,142 +1,16 @@
-using Codeer.LowCode.Blazor.DbAccess;
-using Codeer.LowCode.Blazor.DesignLogic;
-using Codeer.LowCode.Blazor.Extras.Designs;
-using Codeer.LowCode.Blazor.Extras.Server.Auth;
-using Codeer.LowCode.Blazor.Extras.Test.Harness;
-using Codeer.LowCode.Blazor.Repository.Design;
-using Codeer.LowCode.Blazor.SystemSettings;
 using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using System.Net;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Codeer.LowCode.Blazor.Extras.Test.Auth
 {
     /// <summary>
     /// OAuthServer (アプリに組み込む認可サーバー) を TestServer で通す: 守る口の 401 → メタデータ → クライアントの登録 → 認可 (ログイン・同意) → トークン → 守る口。
     /// </summary>
-    public class OAuthServerFlowTest
+    public class OAuthServerFlowTest : OAuthServerTestBase
     {
-        const string Callback = "https://client.test/callback";
-
-        WebApplication _app = null!;
-        HttpClient _http = null!;
-        //Cookie は自分で持ち回る (TestServer の HttpClient は Cookie を覚えない)
-        string? _cookie;
-        //セッションの印を照合するユーザーの表 (null = 契約なし = 照合しない)
-        LoginAccountStore? _accounts;
-
-        [SetUp]
-        public async Task SetUp()
-        {
-            _cookie = null;
-            _accounts = null;
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseTestServer();
-            builder.Logging.ClearProviders();
-            builder.Services.AddDistributedMemoryCache();
-            builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-                .AddCookie(o => o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; })
-                .AddOAuthServer(new OAuthServerSettings { RedirectUris = [Callback] }, _ => _accounts);
-            builder.Services.AddRouting();
-            _app = builder.Build();
-            _app.UseRouting();
-            _app.UseAuthentication();
-            _app.UseAuthorization();
-            _app.MapGet("/test-login", async (HttpContext ctx, string user) =>
-                await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, LoginPrincipal.Create(user, "名前 " + user, sessionStamp: "stamp-" + user)));
-            _app.MapOAuthServer();
-            _app.MapGet("/mcp", (HttpContext ctx) => $"{LoginPrincipal.GetUserId(ctx.User)}|{LoginPrincipal.GetDisplayName(ctx.User)}|{LoginPrincipal.GetSessionStamp(ctx.User)}")
-                .RequireAuthorization(OAuthServer.AuthorizationPolicy);
-            //Cookie で守る口 (アクセストークンでは入れないこと)
-            _app.MapGet("/api/cookie-only", () => "ok").RequireAuthorization();
-            await _app.StartAsync();
-            _http = _app.GetTestServer().CreateClient();
-            _http.BaseAddress = new Uri("https://localhost/");
-        }
-
-        [TearDown]
-        public async Task TearDown()
-        {
-            _http.Dispose();
-            await _app.DisposeAsync();
-        }
-
-        async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content = null, string? bearer = null)
-        {
-            var request = new HttpRequestMessage(method, url) { Content = content };
-            if (_cookie != null) request.Headers.Add("Cookie", _cookie);
-            if (bearer != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            var response = await _http.SendAsync(request);
-            if (response.Headers.TryGetValues("Set-Cookie", out var cookies))
-                _cookie = string.Join("; ", cookies.Select(c => c.Split(';')[0]));
-            return response;
-        }
-
-        static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
-            => JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
-
-        async Task<string> RegisterAsync(string redirectUri = Callback, string name = "Test Client")
-        {
-            var response = await SendAsync(HttpMethod.Post, "connect/register",
-                new StringContent(JsonSerializer.Serialize(new { client_name = name, redirect_uris = new[] { redirectUri } }), Encoding.UTF8, "application/json"));
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created), await response.Content.ReadAsStringAsync());
-            return (await JsonAsync(response)).GetProperty("client_id").GetString()!;
-        }
-
-        static (string Verifier, string Challenge) Pkce()
-        {
-            var verifier = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            var challenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            return (verifier, challenge);
-        }
-
-        static string AuthorizeUrl(string clientId, string challenge, string redirectUri = Callback, string? resource = null)
-            => $"connect/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}"
-               + $"&code_challenge={challenge}&code_challenge_method=S256&state=xyz&scope=data.read"
-               + (resource == null ? string.Empty : $"&resource={Uri.EscapeDataString(resource)}");
-
-        //同意画面の隠し項目 (元の要求 + 同意のトークン)
-        static Dictionary<string, string> HiddenInputs(string html)
-            => Regex.Matches(html, "<input type=\"hidden\" name=\"([^\"]*)\" value=\"([^\"]*)\">")
-                .ToDictionary(m => WebUtility.HtmlDecode(m.Groups[1].Value), m => WebUtility.HtmlDecode(m.Groups[2].Value));
-
-        //ログイン済みで認可要求 → 同意画面 → 許可 → 戻り先に付いた認可コード
-        async Task<string> AuthorizeAsync(string clientId, string challenge, string redirectUri = Callback)
-        {
-            var page = await SendAsync(HttpMethod.Get, AuthorizeUrl(clientId, challenge, redirectUri));
-            Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK), await page.Content.ReadAsStringAsync());
-            var form = HiddenInputs(await page.Content.ReadAsStringAsync());
-            form["consent_decision"] = "allow";
-            var allowed = await SendAsync(HttpMethod.Post, "connect/authorize", new FormUrlEncodedContent(form));
-            Assert.That(allowed.StatusCode, Is.EqualTo(HttpStatusCode.Redirect), await allowed.Content.ReadAsStringAsync());
-            var location = allowed.Headers.Location!;
-            Assert.That(location.GetLeftPart(UriPartial.Path), Is.EqualTo(new Uri(redirectUri).GetLeftPart(UriPartial.Path)));
-            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(location.Query);
-            Assert.That(query["state"].ToString(), Is.EqualTo("xyz"));
-            return query["code"].ToString();
-        }
-
-        Task<HttpResponseMessage> TokenAsync(Dictionary<string, string> form)
-            => SendAsync(HttpMethod.Post, "connect/token", new FormUrlEncodedContent(form));
-
-        Task<HttpResponseMessage> CodeTokenAsync(string clientId, string code, string verifier, string redirectUri = Callback)
-            => TokenAsync(new()
-            {
-                ["grant_type"] = "authorization_code", ["code"] = code, ["redirect_uri"] = redirectUri, ["client_id"] = clientId, ["code_verifier"] = verifier,
-            });
-
         [Test]
         public async Task トークンの無い要求は401でメタデータの場所を返しメタデータから認可サーバーと登録の口が分かる()
         {
@@ -188,7 +62,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             _cookie = null;
             var called = await SendAsync(HttpMethod.Get, "mcp", bearer: accessToken);
             Assert.That(called.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(await called.Content.ReadAsStringAsync(), Is.EqualTo("u1|名前 u1|stamp-u1"));
+            Assert.That(await called.Content.ReadAsStringAsync(), Is.EqualTo("u1|名前 u1|stamp-u1|Test Client (client.test)"));
 
             //アクセストークンでは Cookie で守る口に入れない
             Assert.That((await SendAsync(HttpMethod.Get, "api/cookie-only", bearer: accessToken)).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
@@ -247,12 +121,14 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
                 new StringContent(JsonSerializer.Serialize(new { redirect_uris = new[] { "https://evil.test/callback" } }), Encoding.UTF8, "application/json"));
             Assert.That(evil.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That((await JsonAsync(evil)).GetProperty("error").GetString(), Is.EqualTo("invalid_redirect_uri"));
-            //認めた戻り先と一緒でも 1 つでも認めていないものがあれば登録できない
+            //認めた戻り先と一緒なら、認めた分だけを登録する
             var mixed = await SendAsync(HttpMethod.Post, "connect/register",
                 new StringContent(JsonSerializer.Serialize(new { redirect_uris = new[] { Callback, "https://evil.test/callback" } }), Encoding.UTF8, "application/json"));
-            Assert.That(mixed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(mixed.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            var registered = await JsonAsync(mixed);
+            Assert.That(registered.GetProperty("redirect_uris").EnumerateArray().Select(e => e.GetString()), Is.EqualTo(new[] { Callback }));
 
-            var clientId = await RegisterAsync();
+            var clientId = registered.GetProperty("client_id").GetString()!;
             await SendAsync(HttpMethod.Get, "test-login?user=u1");
             var (_, challenge) = Pkce();
             foreach (var (id, redirect) in new[] { (clientId, "https://evil.test/callback"), ("forged-client-id", Callback), (clientId + "x", Callback) })
@@ -331,24 +207,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         [Test]
         public async Task 発行した後にセッションの印が変わるとアクセストークンもリフレッシュトークンも使えない()
         {
-            const string ds = "Main";
-            DbAccessor.ClearTableDefinitionCache();
-            var dbFile = Path.Combine(Path.GetTempPath(), $"oauthserver_test_{Guid.NewGuid():N}.db");
-            await using var db = new DbAccessor([new DataSource { Name = ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={dbFile}" }]);
-            try
+            await WithUserTableAsync(async db =>
             {
-                await db.ExecuteAsync(ds, "CREATE TABLE app_users (id INTEGER PRIMARY KEY, user_name TEXT, session_stamp TEXT)", new());
-                await db.ExecuteAsync(ds, "INSERT INTO app_users VALUES (1, 'taro', 'stamp-1')", new());
-                var design = new DesignData();
-                design.AppSettings.CurrentUserModuleDesignName = "AppUser";
-                var user = new ModuleDesign { Name = "AppUser", DataSourceName = ds, DbTable = "app_users" };
-                user.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
-                user.Fields.Add(new TextFieldDesign { Name = "UserName", DbColumn = "user_name" });
-                user.Fields.Add(new LoginAccountContractFieldDesign { Name = "LoginAccount", LoginName = "UserName", DbColumnSessionStamp = "session_stamp" });
-                design.AddModule(user);
-                _accounts = LoginAccountStore.Create(design, db);
-                Assert.That(_accounts!.HasSessionStamp, Is.True);
-
                 var clientId = await RegisterAsync();
                 //ログインの印は "stamp-1" (テスト用のログインの口が "stamp-" + ユーザー Id を積む)
                 await SendAsync(HttpMethod.Get, "test-login?user=1");
@@ -366,19 +226,13 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
                 var code2 = await AuthorizeAsync(clientId, challenge2);
 
                 //パスワード変更・管理者による失効 = 印が変わる
-                await db.ExecuteAsync(ds, "UPDATE app_users SET session_stamp = 'stamp-changed' WHERE id = 1", new());
+                await db.ExecuteAsync("Main", "UPDATE app_users SET session_stamp = 'stamp-changed' WHERE id = 1", new());
 
                 Assert.That((await SendAsync(HttpMethod.Get, "mcp", bearer: accessToken)).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
                 var refreshed = await TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["client_id"] = clientId });
                 Assert.That((await JsonAsync(refreshed)).GetProperty("error").GetString(), Is.EqualTo("invalid_grant"));
                 Assert.That((await JsonAsync(await CodeTokenAsync(clientId, code2, verifier2))).GetProperty("error").GetString(), Is.EqualTo("invalid_grant"));
-            }
-            finally
-            {
-                _accounts = null;
-                await db.DisposeAsync();
-                SqliteTestDb.Delete(dbFile);
-            }
+            });
         }
 
         [Test]

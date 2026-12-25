@@ -4,31 +4,20 @@ using System.Text.Json;
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
     /// <summary>
-    /// 登録されたクライアント。サーバーは登録を保存しない: クライアント ID が、登録内容 (名前と戻り先) をこのアプリの鍵で保護したものになっている。
-    /// 改ざんした ID・ほかのアプリが発行した ID は読めない。秘密は持たない (PKCE が必須の公開クライアント)。
+    /// クライアント。前もって登録したもの (設定の <see cref="OAuthServerSettings.Clients"/>。<see cref="Registered"/> がある) か、
+    /// 自分で登録したもの (秘密を持たない公開クライアント。PKCE が必須)。
     /// </summary>
-    internal sealed record OAuthClient(string Name, string[] RedirectUris)
+    internal sealed record OAuthClient(string ClientId, string Name, string[] RedirectUris, OAuthRegisteredClient? Registered = null)
     {
-        const string Purpose = "Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth.Client";
+        /// <summary>同意画面に出す名前。</summary>
+        public string ConsentName => !string.IsNullOrWhiteSpace(Name) ? Name : Registered != null ? ClientId : RedirectHost;
 
-        //クライアント ID の長さの上限 (登録できる内容の上限から十分に大きい値。URL に載るので際限なくは受けない)
-        const int MaxClientIdLength = 4096;
+        /// <summary>
+        /// 監査に残す表示。自分で登録したクライアントの名前は誰でも名乗れるので、設定で認めた戻り先のホストを添える (前もって登録したクライアントの ID と紛れない)。
+        /// </summary>
+        public string Display => Registered != null ? ClientId : string.IsNullOrWhiteSpace(Name) ? RedirectHost : $"{Name} ({RedirectHost})";
 
-        public string ToClientId(IDataProtectionProvider provider)
-            => provider.CreateProtector(Purpose).Protect(JsonSerializer.Serialize(this));
-
-        public static OAuthClient? FromClientId(IDataProtectionProvider provider, string? clientId)
-        {
-            if (string.IsNullOrEmpty(clientId) || clientId.Length > MaxClientIdLength) return null;
-            try
-            {
-                return JsonSerializer.Deserialize<OAuthClient>(provider.CreateProtector(Purpose).Unprotect(clientId));
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
+        string RedirectHost => Uri.TryCreate(RedirectUris.FirstOrDefault(), UriKind.Absolute, out var uri) ? uri.Host : string.Empty;
 
         /// <summary>認可要求の戻り先が登録したものか。PC の中に戻る URL はポートを見ない (クライアントが空いているポートを毎回選ぶ)。</summary>
         public bool HasRedirectUri(string? redirectUri)
@@ -51,6 +40,37 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if (!Uri.TryCreate(uri, UriKind.Absolute, out parsed!)) return false;
             if (parsed.Scheme != Uri.UriSchemeHttp || !string.IsNullOrEmpty(parsed.UserInfo) || !string.IsNullOrEmpty(parsed.Fragment)) return false;
             return parsed.Host is "localhost" or "127.0.0.1" or "[::1]";
+        }
+    }
+
+    /// <summary>
+    /// 自分で登録したクライアントのクライアント ID。サーバーは登録を保存しない: クライアント ID が、登録内容 (名前と戻り先) をこのアプリの鍵で保護したものになっている。
+    /// 改ざんした ID・ほかのアプリが発行した ID は読めない。
+    /// </summary>
+    internal static class OAuthDynamicClientId
+    {
+        const string Purpose = "Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth.Client";
+
+        //クライアント ID の長さの上限 (登録できる内容の上限から十分に大きい値。URL に載るので際限なくは受けない)
+        const int MaxLength = 4096;
+
+        sealed record Registration(string Name, string[] RedirectUris);
+
+        public static string Create(IDataProtectionProvider provider, string name, string[] redirectUris)
+            => provider.CreateProtector(Purpose).Protect(JsonSerializer.Serialize(new Registration(name, redirectUris)));
+
+        public static OAuthClient? Read(IDataProtectionProvider provider, string? clientId)
+        {
+            if (string.IsNullOrEmpty(clientId) || clientId.Length > MaxLength) return null;
+            try
+            {
+                var registration = JsonSerializer.Deserialize<Registration>(provider.CreateProtector(Purpose).Unprotect(clientId));
+                return registration == null ? null : new OAuthClient(clientId, registration.Name, registration.RedirectUris);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
     }
 }

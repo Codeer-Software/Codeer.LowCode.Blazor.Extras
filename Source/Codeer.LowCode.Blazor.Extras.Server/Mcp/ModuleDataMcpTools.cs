@@ -5,6 +5,7 @@ using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch;
 using Codeer.LowCode.Blazor.Extras.Server.Auth;
+using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Codeer.LowCode.Blazor.Extras.Server.RestApi;
@@ -86,7 +87,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
         {
             var context = CreateContext(LoginPrincipal.GetUserId(http.User), http.RequestAborted);
             var tools = _toolSets.SelectMany(e => e.CreateTools(context)).OfType<AIFunction>().Select(e => Create(e, isReadOnly: true, isDestructive: false)).ToList();
-            if (ApiClient.HasScope(http.User, ApiClient.DataWrite)) tools.AddRange(_writeTools.Create(http).Select(e => Create(e.Function, isReadOnly: false, e.IsDestructive)));
+            if (OAuthServer.HasScope(http.User, OAuthScopes.DataWrite)) tools.AddRange(_writeTools.Create(http).Select(e => Create(e.Function, isReadOnly: false, e.IsDestructive)));
             return tools;
 
             ModuleDataMcpTool Create(AIFunction function, bool isReadOnly, bool isDestructive)
@@ -103,7 +104,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
             AuditContext.Current = audit;
             audit.Event.Category = tool.IsReadOnly ? AuditCategory.DataRead : AuditCategory.DataWrite;
             audit.Event.Action = "Mcp." + tool.Name;
-            if (ApiClient.GetName(http.User) is { Length: > 0 } client) audit.AddNote("Client", client);
+            if (OAuthServer.GetClient(http.User) is { Length: > 0 } client) audit.AddNote("Client", client);
             //書く道具の対象は、保存の側が書いたレコードごとに入れる
             if (tool.IsReadOnly && Text(arguments, "moduleName") is { Length: > 0 } module) audit.AddTarget(module, Text(arguments, "id"), "Read");
 

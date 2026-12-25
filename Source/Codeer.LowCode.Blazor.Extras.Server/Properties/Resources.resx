@@ -121,7 +121,7 @@
     <value>After you allow it, you will be sent to: {0}</value>
   </data>
   <data name="OAuth_ConsentScope" xml:space="preserve">
-    <value>What it will be able to do: {0}</value>
+    <value>What it will be able to do:</value>
   </data>
   <data name="OAuth_ConsentAllow" xml:space="preserve">
     <value>Allow</value>
@@ -329,5 +329,47 @@
   </data>
   <data name="RestApi_VersionRequired" xml:space="preserve">
     <value>A version is required. Send the version you read, or * to use the current one.</value>
+  </data>
+  <data name="OAuth_ScopeDataRead" xml:space="preserve">
+    <value>Read data</value>
+  </data>
+  <data name="OAuth_ScopeDataWrite" xml:space="preserve">
+    <value>Add, change, and delete data</value>
+  </data>
+  <data name="OAuth_ResourceSettingError" xml:space="preserve">
+    <value>The resources passed to AddOAuthServer are not valid. Pass one or more OAuthResource, each with a distinct Path starting with '/' (other than the root) and one or more Scopes.</value>
+  </data>
+  <data name="OAuth_ClientSettingError" xml:space="preserve">
+    <value>Clients of the OAuth server settings is not valid. Item {0} (ClientId '{1}'): {2}</value>
+  </data>
+  <data name="OAuth_ClientSettingClientId" xml:space="preserve">
+    <value>ClientId is empty or contains a character that cannot be used. Use printable ASCII characters other than spaces and ':'.</value>
+  </data>
+  <data name="OAuth_ClientSettingDuplicated" xml:space="preserve">
+    <value>Another client has the same ClientId.</value>
+  </data>
+  <data name="OAuth_ClientSettingScopes" xml:space="preserve">
+    <value>Scopes is empty. Write the scopes the client can be granted (such as data.read).</value>
+  </data>
+  <data name="OAuth_ClientSettingNoGrant" xml:space="preserve">
+    <value>Neither ServiceAccount nor RedirectUris is set. Set ServiceAccount for server-to-server access, or RedirectUris for a web app that users sign in to.</value>
+  </data>
+  <data name="OAuth_ClientSettingServiceAccount" xml:space="preserve">
+    <value>ServiceAccount '{0}' is not in ServiceAccounts, or its User is empty.</value>
+  </data>
+  <data name="OAuth_ClientSettingRedirectUri" xml:space="preserve">
+    <value>Item {0} of RedirectUris cannot be used. Write an absolute https URL (or http://localhost for this PC) without a fragment.</value>
+  </data>
+  <data name="OAuth_ClientSettingNoCredential" xml:space="preserve">
+    <value>Neither PublicKeys nor Secrets is set. Set at least one of them to authenticate the client.</value>
+  </data>
+  <data name="OAuth_ClientSettingSecret" xml:space="preserve">
+    <value>Item {0} of Secrets is too short. Use at least {1} characters.</value>
+  </data>
+  <data name="OAuth_ClientSettingPrivateKey" xml:space="preserve">
+    <value>Item {0} of PublicKeys is a private key. Write only the public key; the private key stays with the client.</value>
+  </data>
+  <data name="OAuth_ClientSettingPublicKey" xml:space="preserve">
+    <value>Item {0} of PublicKeys cannot be read as a public key. Write a PEM public key or certificate (RSA of 2048 bits or more, or ECDSA P-256 / P-384 / P-521).</value>
   </data>
 </root>

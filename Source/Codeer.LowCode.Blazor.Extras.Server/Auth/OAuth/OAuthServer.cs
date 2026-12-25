@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.Extras.Server.Jobs;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -6,43 +7,48 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
-using System.Net;
+using System.Collections.Immutable;
 using System.Security.Claims;
-using System.Text;
 using System.Text.Json;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
     /// <summary>
-    /// アプリに組み込む OAuth 2.1 の認可サーバー (認可コード + PKCE)。Cookie を持てない外部のクライアント (MCP のクライアントなど) が、
-    /// ログインした人の権限でアプリの口を呼ぶためのアクセストークンを発行する。プロトコルの処理は OpenIddict。
+    /// アプリに組み込む OAuth 2.1 の認可サーバー。Cookie を持てない外部のプログラム (MCP のクライアント・ほかのシステムとの連携) が、
+    /// アプリのユーザーの権限で口を呼ぶためのアクセストークンを発行する。プロトコルの処理は OpenIddict。
     /// <code>
+    /// builder.Services.AddDistributedMemoryCache();   // 複数インスタンスなら共有のキャッシュ
     /// builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     ///     .AddCookie(...)
-    ///     .AddOAuthServer(settings, http => LoginAccountStore.Create(designData, db));
+    ///     .AddOAuthServer(settings,
+    ///         [new OAuthResource("/mcp", [OAuthScopes.DataRead]), new OAuthResource("/api/v1", [OAuthScopes.DataRead, OAuthScopes.DataWrite])],
+    ///         http => LoginAccountStore.Create(designData, db), serviceAccounts);
     /// ...
     /// app.MapOAuthServer();
-    /// app.MapXxx("/mcp").RequireAuthorization(OAuthServer.AuthorizationPolicy);   // アクセストークンで守る口
+    /// app.MapXxx("/mcp").RequireAuthorization(OAuthServer.ReadPolicy);   // アクセストークンで守る口
     /// </code>
     /// <para>
-    /// 口: 認可 <c>connect/authorize</c> / トークン <c>connect/token</c> / クライアントの登録 <c>connect/register</c> /
-    /// メタデータ <c>.well-known/oauth-authorization-server</c> と <c>.well-known/oauth-protected-resource</c>。
+    /// 口: 認可 <c>connect/authorize</c> / トークン <c>connect/token</c> / 失効 <c>connect/revoke</c> / クライアントの登録 <c>connect/register</c> /
+    /// メタデータ <c>.well-known/oauth-authorization-server</c> と、守る口ごとの <c>.well-known/oauth-protected-resource{Path}</c>。
+    /// </para>
+    /// <para>
+    /// クライアントは 2 種類: 自分で登録する公開クライアント (認可コード + PKCE) と、設定に書いて前もって登録するクライアント
+    /// (<see cref="OAuthServerSettings.Clients"/>。鍵か秘密で認証し、サービスアカウントで動く client_credentials か認可コード + PKCE)。
     /// </para>
     /// <para>
     /// ログインは今のログイン画面と Cookie をそのまま使う (未ログインの認可要求はログイン画面へ送り、戻ってから同意画面を出す)。
     /// トークンにはユーザー Id とセッションの印を入れ、口を呼ぶたび・トークンを更新するたびに今のユーザー行と照合する
-    /// (パスワード変更・停止・管理者による失効で、発行済みのトークンも使えなくなる。印の列が無い設計では照合しないので、Cookie と同じく失効させる手段が無い = 更新し続ける限り使える)。
+    /// (パスワード変更・停止・管理者による失効で、発行済みのトークンも使えなくなる。印の列が無い設計では照合しない)。
     /// </para>
     /// <para>
-    /// サーバーは何も保存しない (DB の表は要らない): クライアント ID は登録内容を保護したもの、トークンは内容を保護したもの。鍵は ASP.NET Core の Data Protection
-    /// (認証 Cookie と同じ鍵。鍵が失われるとトークンは全部無効になり、クライアントはつなぎ直す)。使用済みの認可コードは <c>IDistributedCache</c> に覚える。
+    /// トークンとクライアントの登録は保存しない (DB の表は要らない): どちらも内容を ASP.NET Core の Data Protection で保護したもの
+    /// (認証 Cookie と同じ鍵。鍵が失われるとトークンは全部無効になり、クライアントはつなぎ直す)。使用済みと失効の記録だけを <c>IDistributedCache</c> に置く。
     /// </para>
     /// </summary>
     public static class OAuthServer
@@ -50,32 +56,46 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         /// <summary>アクセストークン (Authorization: Bearer) の認証スキーム。</summary>
         public const string AuthenticationScheme = "OAuthBearer";
 
-        /// <summary>アクセストークンで認証された要求だけを通す認可ポリシー。守る口に RequireAuthorization で付ける。</summary>
-        public const string AuthorizationPolicy = "OAuthBearer";
+        /// <summary><see cref="OAuthScopes.DataRead"/> のあるアクセストークンの要求だけを通す認可ポリシー。守る口に RequireAuthorization で付ける。</summary>
+        public const string ReadPolicy = "OAuthRead";
+
+        /// <summary><see cref="OAuthScopes.DataWrite"/> のあるアクセストークンの要求だけを通す認可ポリシー (読むスコープは見ない)。</summary>
+        public const string WritePolicy = "OAuthWrite";
 
         internal const string AuthorizationPath = "connect/authorize";
         internal const string TokenPath = "connect/token";
+        internal const string RevocationPath = "connect/revoke";
         internal const string RegistrationPath = "connect/register";
         internal const string ServerMetadataPath = ".well-known/oauth-authorization-server";
         internal const string ResourceMetadataPath = ".well-known/oauth-protected-resource";
 
-        //認可コード 1 つごとの番号 (使用済みの判定に使う)
-        const string CodeIdClaim = "oauth_code_id";
-        const string ConsentPurpose = "Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth.Consent";
-        static readonly TimeSpan ConsentLifetime = TimeSpan.FromMinutes(10);
+        //系列 (1 回の認可から続くトークン全部) の番号。認可コード・リフレッシュトークン・アクセストークンに入れる。認可コードは系列に 1 つなので、その番号も兼ねる
+        const string FamilyClaim = "oauth_family";
+        //リフレッシュトークン 1 つごとの番号
+        const string RefreshIdClaim = "oauth_refresh_id";
+        //client_credentials で取ったトークンの、サービスアカウントの名前
+        internal const string ServiceAccountClaim = "oauth_service_account";
+        //クライアントの表示。トークンには入れず、要求を認証したときに付ける
+        internal const string ClientDisplayClaim = "oauth_client_display";
+
         static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
         const int MaxRegistrationBytes = 16 * 1024;
 
         /// <summary>
-        /// 認可サーバーとアクセストークンの認証スキーム・認可ポリシーを登録する。
-        /// accounts はセッションの印の照合に使うユーザーの表 (Cookie の OnValidatePrincipal に渡しているものと同じ。契約が無ければ null)。
-        /// signInScheme はログイン済みかを見る Cookie のスキーム。使用済みの認可コードの置き場に IDistributedCache が要る。
+        /// 認可サーバーとアクセストークンの認証スキーム・認可ポリシーを登録する。設定の誤りは例外。IDistributedCache の登録が要る。
         /// </summary>
-        public static AuthenticationBuilder AddOAuthServer(this AuthenticationBuilder builder, OAuthServerSettings settings, Func<HttpContext, LoginAccountStore?> accounts,
+        /// <param name="builder">認証の登録。</param>
+        /// <param name="settings">設定。</param>
+        /// <param name="resources">アクセストークンで守る口。</param>
+        /// <param name="accounts">ユーザーの表 (Cookie の OnValidatePrincipal に渡しているものと同じ。契約が無ければ null)。セッションの印の照合と、サービスアカウントのユーザーを探すのに使う。</param>
+        /// <param name="serviceAccounts">サービスアカウント (appsettings の ServiceAccounts)。設定の Clients が名前で指す。</param>
+        /// <param name="signInScheme">ログイン済みかを見る Cookie のスキーム。</param>
+        public static AuthenticationBuilder AddOAuthServer(this AuthenticationBuilder builder, OAuthServerSettings settings, IReadOnlyList<OAuthResource> resources,
+            Func<HttpContext, LoginAccountStore?> accounts, IReadOnlyList<ServiceAccount>? serviceAccounts = null,
             string signInScheme = CookieAuthenticationDefaults.AuthenticationScheme)
         {
             var services = builder.Services;
-            var state = new OAuthServerState(settings, accounts, signInScheme);
+            var state = new OAuthServerState(settings, resources, accounts, serviceAccounts ?? [], signInScheme);
             services.AddSingleton(state);
             services.AddDataProtection();
 
@@ -84,17 +104,26 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 {
                     options.SetAuthorizationEndpointUris(AuthorizationPath)
                         .SetTokenEndpointUris(TokenPath)
+                        .SetRevocationEndpointUris(RevocationPath)
                         .SetConfigurationEndpointUris(ServerMetadataPath, ".well-known/openid-configuration");
                     options.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow();
+                    if (state.Clients.Any(c => c.ServiceAccount.Length != 0)) options.AllowClientCredentialsFlow();
                     options.RequireProofKeyForCodeExchange();
                     //検証の値は S256 だけ (そのまま送る plain は受けない)
                     options.Configure(o => o.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
-                    options.RegisterScopes([.. settings.Scopes, Scopes.OfflineAccess]);
-                    //トークンを使う先 (resource) は守る口 1 つで、URL はリクエストのホストで決まる。下の検証で見る
+                    options.RegisterScopes([.. state.Resources.SelectMany(r => r.Scopes).Distinct(StringComparer.Ordinal), Scopes.OfflineAccess]);
+                    //スコープと宛先 (resource) は自前で見る: 出せるスコープは宛先とクライアントで決まり、宛先の URL はリクエストのホストで決まる。
+                    //OpenIddict の検査は、知らないスコープが 1 つでもあれば要求の全体を断る・形の悪い resource を invalid_target で返さない
                     options.DisableResourceValidation();
+                    options.RemoveEventHandler(OpenIddictServerHandlers.Authentication.ValidateScopes.Descriptor);
+                    options.RemoveEventHandler(OpenIddictServerHandlers.Authentication.ValidateResourceParameter.Descriptor);
+                    options.RemoveEventHandler(OpenIddictServerHandlers.Exchange.ValidateScopes.Descriptor);
+                    //更新の要求に、認可のときに頼んだスコープを (出なかったものも) そのまま付け直すクライアントがある。出るのは認可したものとの共通部分だけ
+                    options.RemoveEventHandler(OpenIddictServerHandlers.Exchange.ValidateGrantedScopes.Descriptor);
+                    options.RemoveEventHandler(OpenIddictServerHandlers.Exchange.ValidateResourceParameter.Descriptor);
                     options.SetAuthorizationCodeLifetime(CodeLifetime);
-                    options.SetAccessTokenLifetime(TimeSpan.FromMinutes(settings.AccessTokenMinutes));
-                    options.SetRefreshTokenLifetime(TimeSpan.FromDays(settings.RefreshTokenDays));
+                    options.SetAccessTokenLifetime(state.AccessTokenLifetime);
+                    options.SetRefreshTokenLifetime(state.RefreshTokenLifetime);
 
                     //クライアントとトークンを保存しない (クライアントの検証は下のハンドラ、トークンは内容を保護したもの)
                     options.EnableDegradedMode();
@@ -105,73 +134,129 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
                     options.AddEventHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>(b => b.UseInlineHandler(context =>
                     {
-                        var client = OAuthClient.FromClientId(Protection(context.Transaction), context.ClientId);
+                        var client = state.FindClient(Http(context.Transaction), context.ClientId);
                         if (client == null) context.Reject(Errors.InvalidClient, "The client is not registered.");
                         else if (!client.HasRedirectUri(context.RedirectUri)) context.Reject(Errors.InvalidRequest, "The redirect_uri is not registered for the client.");
                         //登録の後で設定から外した戻り先には送らない (クライアント ID は保存していないので、外した時点で止める所はここ)
-                        else if (!state.IsAllowedRedirectUri(context.RedirectUri!)) context.Reject(Errors.InvalidRequest, "The redirect_uri is not allowed by this server.");
-                        else if (!state.IsValidResource(Http(context.Transaction).Request, (string?)context.Request["resource"])) context.Reject(Errors.InvalidTarget, "The resource is not served by this server.");
+                        else if (!state.IsAllowedRedirectUri(client, context.RedirectUri!)) context.Reject(Errors.InvalidRequest, "The redirect_uri is not allowed by this server.");
                         return default;
                     }));
-                    options.AddEventHandler<OpenIddictServerEvents.ValidateTokenRequestContext>(b => b.UseInlineHandler(context =>
-                    {
-                        var client = OAuthClient.FromClientId(Protection(context.Transaction), context.ClientId);
-                        if (client == null) context.Reject(Errors.InvalidClient, "The client is not registered.");
-                        //戻り先を設定から全部外されたクライアントは、トークンの更新もできない
-                        else if (!client.RedirectUris.Any(state.IsAllowedRedirectUri)) context.Reject(Errors.InvalidClient, "The client is not allowed by this server.");
-                        else if (!state.IsValidResource(Http(context.Transaction).Request, (string?)context.Request["resource"])) context.Reject(Errors.InvalidTarget, "The resource is not served by this server.");
-                        return default;
-                    }));
+                    //クライアントの認証は、OpenIddict が証明の JWT を断る前に行う
+                    options.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(b => b
+                        .UseInlineHandler(context => OAuthClientAuthentication.HandleAsync(context, state))
+                        .SetOrder(OpenIddictServerHandlers.ValidateRequiredTokens.Descriptor.Order + 500));
                     options.AddEventHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>(b => b.UseInlineHandler(context => HandleAuthorizationAsync(context, state)));
                     options.AddEventHandler<OpenIddictServerEvents.HandleTokenRequestContext>(b => b.UseInlineHandler(context => HandleTokenAsync(context, state)));
+                    options.AddEventHandler<OpenIddictServerEvents.ProcessSignInContext>(b => b
+                        .UseInlineHandler(context => NarrowAccessToken(context, state))
+                        .SetOrder(OpenIddictServerHandlers.PrepareAccessTokenPrincipal.Descriptor.Order + 500));
+                    options.AddEventHandler<OpenIddictServerEvents.HandleRevocationRequestContext>(b => b.UseInlineHandler(context => HandleRevocationAsync(context, state)));
                     options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(b => b.UseInlineHandler(context =>
                     {
-                        context.Metadata["registration_endpoint"] = AppUrl(Http(context.Transaction).Request, RegistrationPath);
+                        AttachMetadata(context, state);
                         return default;
-                    }));
+                    }).SetOrder(int.MaxValue)); //OpenIddict が入れた後に直す
                 })
                 .AddValidation(options =>
                 {
                     options.UseLocalServer();
                     options.UseDataProtection();
-                    options.UseAspNetCore();
+                    //トークンはヘッダーだけで受ける (URL に載せるとログや履歴に残る)
+                    options.UseAspNetCore().DisableAccessTokenExtractionFromBodyForm().DisableAccessTokenExtractionFromQueryString();
                 });
 
             builder.AddScheme<AuthenticationSchemeOptions, OAuthBearerHandler>(AuthenticationScheme, null);
-            services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy.AddAuthenticationSchemes(AuthenticationScheme).RequireAuthenticatedUser());
+            services.AddAuthorizationBuilder()
+                .AddPolicy(ReadPolicy, policy => policy.AddAuthenticationSchemes(AuthenticationScheme).RequireAuthenticatedUser().AddRequirements(new OAuthScopeRequirement(OAuthScopes.DataRead)))
+                .AddPolicy(WritePolicy, policy => policy.AddAuthenticationSchemes(AuthenticationScheme).RequireAuthenticatedUser().AddRequirements(new OAuthScopeRequirement(OAuthScopes.DataWrite)));
             return builder;
         }
 
-        /// <summary>クライアントの登録の口と、守る口のメタデータ (どの認可サーバーのトークンを受けるか) を出す。</summary>
+        /// <summary>クライアントの登録の口と、守る口ごとのメタデータ (どの認可サーバーのトークンを受けるか) を出す。</summary>
         public static void MapOAuthServer(this IEndpointRouteBuilder endpoints)
         {
             var state = endpoints.ServiceProvider.GetRequiredService<OAuthServerState>();
-            endpoints.MapPost(RegistrationPath, context => RegisterAsync(context, state));
-            RequestDelegate metadata = context => context.Response.WriteAsJsonAsync(new Dictionary<string, object>
+            OAuthTokenStore.GetCache(endpoints.ServiceProvider);
+            if (state.CanRegisterClients) endpoints.MapPost(RegistrationPath, context => RegisterAsync(context, state));
+            foreach (var resource in state.Resources)
             {
-                ["resource"] = state.ResourceUrl(context.Request),
-                ["authorization_servers"] = new[] { AppUrl(context.Request, string.Empty) },
-                ["scopes_supported"] = state.Settings.Scopes,
-                ["bearer_methods_supported"] = new[] { "header" },
-            });
-            endpoints.MapGet(ResourceMetadataPath, metadata);
-            endpoints.MapGet(ResourceMetadataPath + "/" + state.Settings.ResourcePath.TrimStart('/'), metadata);
+                RequestDelegate metadata = context => context.Response.WriteAsJsonAsync(new Dictionary<string, object>
+                {
+                    ["resource"] = OAuthServerState.ResourceUrl(context.Request, resource),
+                    ["authorization_servers"] = new[] { AppUrl(context.Request, string.Empty) },
+                    ["scopes_supported"] = resource.Scopes,
+                    ["bearer_methods_supported"] = new[] { "header" },
+                });
+                endpoints.MapGet(ResourceMetadataPath + resource.Path, metadata);
+                if (state.Resources.Count == 1) endpoints.MapGet(ResourceMetadataPath, metadata);
+            }
+        }
+
+        /// <summary>
+        /// アクセストークンで認証された要求の、クライアントの表示 (監査に残す)。前もって登録したクライアントはクライアント ID、
+        /// 自分で登録したクライアントは名乗った名前と戻り先のホスト ("Claude (claude.ai)")。アクセストークンの要求でなければ null。
+        /// </summary>
+        public static string? GetClient(ClaimsPrincipal? user) => user?.FindFirst(ClientDisplayClaim)?.Value;
+
+        /// <summary>アクセストークンで認証された要求で、そのスコープが効くか。アクセストークンの要求でなければ false。</summary>
+        internal static bool HasScope(ClaimsPrincipal user, string scope) => GetClient(user) != null && user.HasScope(scope);
+
+        internal static string? GetFamily(ClaimsPrincipal principal)
+        {
+            var family = principal.GetClaim(FamilyClaim);
+            return string.IsNullOrEmpty(family) ? null : family;
         }
 
         //アプリのルートからの URL (リクエストのスキーム・ホスト・PathBase から)
         internal static string AppUrl(HttpRequest request, string path)
             => $"{request.Scheme}://{request.Host}{request.PathBase}/{path.TrimStart('/')}";
 
-        static HttpContext Http(OpenIddictServerTransaction transaction)
+        internal static HttpContext Http(OpenIddictServerTransaction transaction)
             => transaction.GetHttpRequest()?.HttpContext ?? throw new InvalidOperationException("The OAuth server needs an HTTP request.");
 
-        static IDataProtectionProvider Protection(OpenIddictServerTransaction transaction)
-            => Http(transaction).RequestServices.GetRequiredService<IDataProtectionProvider>();
+        static IDataProtectionProvider Protection(HttpContext http) => http.RequestServices.GetRequiredService<IDataProtectionProvider>();
+
+        static void AttachMetadata(OpenIddictServerEvents.HandleConfigurationRequestContext context, OAuthServerState state)
+        {
+            //ID トークンは出さないので openid は載せない
+            context.Scopes.Remove(Scopes.OpenId);
+            if (state.CanRegisterClients) context.Metadata["registration_endpoint"] = AppUrl(Http(context.Transaction).Request, RegistrationPath);
+
+            var methods = new List<string>();
+            if (state.CanRegisterClients) methods.Add(ClientAuthenticationMethods.None);
+            if (state.Clients.Any(c => c.HasSecrets)) methods.AddRange([ClientAuthenticationMethods.ClientSecretBasic, ClientAuthenticationMethods.ClientSecretPost]);
+            var useKeys = state.Clients.Any(c => c.Keys.Count != 0);
+            if (useKeys) methods.Add(ClientAuthenticationMethods.PrivateKeyJwt);
+            foreach (var supported in new[] { context.TokenEndpointAuthenticationMethods, context.RevocationEndpointAuthenticationMethods })
+            {
+                supported.Clear();
+                supported.UnionWith(methods);
+            }
+            if (!useKeys) return;
+            var algorithms = OAuthClientAuthentication.SigningAlgorithms.ToImmutableArray<string?>();
+            context.Metadata["token_endpoint_auth_signing_alg_values_supported"] = algorithms;
+            context.Metadata["revocation_endpoint_auth_signing_alg_values_supported"] = algorithms;
+        }
 
         static async ValueTask HandleAuthorizationAsync(OpenIddictServerEvents.HandleAuthorizationRequestContext context, OAuthServerState state)
         {
             var http = Http(context.Transaction);
             var request = context.Request;
+            var client = state.FindClient(http, request.ClientId)!;
+
+            var resources = state.FindRequestedResources(http.Request, request);
+            if (resources == null)
+            {
+                context.Reject(Errors.InvalidTarget, "The resource is not served by this server.");
+                return;
+            }
+            var scopes = OAuthServerState.IssuedScopes(resources, client, request);
+            if (scopes.Count == 0)
+            {
+                context.Reject(Errors.InvalidScope, "None of the requested scopes can be issued.");
+                return;
+            }
+            var resourceUrls = resources.Select(r => OAuthServerState.ResourceUrl(http.Request, r)).ToArray();
 
             //未ログインならログイン画面へ (ログインの後、同じ認可要求に戻る)
             var login = await http.AuthenticateAsync(state.SignInScheme);
@@ -184,16 +269,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 return;
             }
 
-            var client = OAuthClient.FromClientId(http.RequestServices.GetRequiredService<IDataProtectionProvider>(), request.ClientId)!;
-            var scopes = state.GrantedScopes(request.GetScopes());
-            var consent = http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(ConsentPurpose).ToTimeLimitedDataProtector();
-            //同意は、この人・このクライアント・この戻り先・この要求に対するもの
-            var consentBinding = string.Join("\n", userId, request.ClientId, request.RedirectUri, request.State, request.CodeChallenge, string.Join(" ", scopes));
-
             var decision = (string?)request["consent_decision"];
-            if (!HttpMethods.IsPost(http.Request.Method) || string.IsNullOrEmpty(decision) || !IsConsentFor(consent, (string?)request["consent_token"], consentBinding))
+            if (!HttpMethods.IsPost(http.Request.Method) || string.IsNullOrEmpty(decision)
+                || !OAuthConsentPage.IsValidToken(Protection(http), (string?)request["consent_token"], userId, request, resourceUrls, scopes))
             {
-                await WriteConsentPageAsync(http, request, client, LoginPrincipal.GetDisplayName(login.Principal), scopes, consent.Protect(consentBinding, ConsentLifetime));
+                await OAuthConsentPage.WriteAsync(http, request, client, LoginPrincipal.GetDisplayName(login.Principal), scopes,
+                    OAuthConsentPage.CreateToken(Protection(http), userId, request, resourceUrls, scopes));
                 context.HandleRequest();
                 return;
             }
@@ -203,27 +284,57 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 return;
             }
 
+            //リフレッシュトークンは常に出す (要求に offline_access が無いクライアントでも、1 時間ごとにログインし直させない)
+            context.SignIn(CreatePrincipal(userId, LoginPrincipal.GetDisplayName(login.Principal), LoginPrincipal.GetSessionStamp(login.Principal),
+                resourceUrls, scopes.Append(Scopes.OfflineAccess)));
+        }
+
+        //トークンに入れるユーザー。守る口では Cookie と同じ形で読める (LoginPrincipal.GetUserId)
+        static ClaimsPrincipal CreatePrincipal(string userId, string displayName, string? sessionStamp, IEnumerable<string> resourceUrls, IEnumerable<string> scopes, string? serviceAccount = null)
+        {
             var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, ClaimTypes.Name, ClaimTypes.Role);
             identity.AddClaim(new Claim(Claims.Subject, userId));
-            //守る口では Cookie と同じ形でユーザーを読めるようにする (LoginPrincipal.GetUserId)
             identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, userId));
-            identity.AddClaim(new Claim(ClaimTypes.Name, LoginPrincipal.GetDisplayName(login.Principal)));
-            var stamp = LoginPrincipal.GetSessionStamp(login.Principal);
-            if (!string.IsNullOrEmpty(stamp)) identity.AddClaim(new Claim(LoginPrincipal.SessionStampClaimType, stamp));
-            identity.AddClaim(new Claim(CodeIdClaim, Guid.NewGuid().ToString("N")));
+            identity.AddClaim(new Claim(ClaimTypes.Name, displayName));
+            if (!string.IsNullOrEmpty(sessionStamp)) identity.AddClaim(new Claim(LoginPrincipal.SessionStampClaimType, sessionStamp));
+            if (!string.IsNullOrEmpty(serviceAccount)) identity.AddClaim(new Claim(ServiceAccountClaim, serviceAccount));
+            identity.AddClaim(new Claim(FamilyClaim, Guid.NewGuid().ToString("N")));
             var principal = new ClaimsPrincipal(identity);
-            //リフレッシュトークンは常に出す (要求に offline_access が無いクライアントでも、1 時間ごとにログインし直させない)
-            principal.SetScopes(scopes.Append(Scopes.OfflineAccess).ToArray());
-            principal.SetResources(state.ResourceUrl(http.Request));
-            principal.SetDestinations(claim => claim.Type == CodeIdClaim ? [] : [Destinations.AccessToken]);
-            context.SignIn(principal);
+            principal.SetScopes(scopes);
+            principal.SetResources(resourceUrls);
+            principal.SetDestinations(_ => [Destinations.AccessToken]);
+            return principal;
         }
 
         static async ValueTask HandleTokenAsync(OpenIddictServerEvents.HandleTokenRequestContext context, OAuthServerState state)
         {
-            var principal = context.Principal;
-            if (principal == null) return;
+            if (context.Request.IsClientCredentialsGrantType())
+            {
+                await HandleClientCredentialsAsync(context, state);
+                return;
+            }
             var http = Http(context.Transaction);
+            var principal = context.Principal;
+            if (principal == null || GetFamily(principal) is not { } family)
+            {
+                context.Reject(Errors.InvalidGrant, "The token is not valid.");
+                return;
+            }
+
+            //宛先は、認可された口の中から絞れるだけ
+            var resources = state.FindRequestedResources(http.Request, context.Request);
+            if (resources == null || (context.Request.GetResources().Length != 0 && !principal.HasResource(OAuthServerState.ResourceUrl(http.Request, resources[0]))))
+            {
+                context.Reject(Errors.InvalidTarget, "The resource was not authorized.");
+                return;
+            }
+
+            var requestedScopes = context.Request.GetScopes();
+            if (requestedScopes.Length != 0 && !requestedScopes.Any(s => s != Scopes.OfflineAccess && principal.HasScope(s)))
+            {
+                context.Reject(Errors.InvalidScope, "None of the requested scopes were authorized.");
+                return;
+            }
 
             //発行した後にパスワード変更・停止・失効があれば、認可コードもリフレッシュトークンも使えない
             if (!await state.IsSessionValidAsync(http, principal))
@@ -231,95 +342,76 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 context.Reject(Errors.InvalidGrant, "The sign-in is no longer valid.");
                 return;
             }
-
-            //認可コードは 1 回だけ
-            if (context.Request.IsAuthorizationCodeGrantType())
+            if (await OAuthTokenStore.IsFamilyRevokedAsync(http, family))
             {
-                var cache = http.RequestServices.GetService<IDistributedCache>()
-                    ?? throw new InvalidOperationException("The OAuth server needs an IDistributedCache. Register AddDistributedMemoryCache() (single instance) or a shared cache such as Redis (multiple instances).");
-                var key = "oauth.code." + principal.FindFirst(CodeIdClaim)?.Value;
-                if (await cache.GetAsync(key) != null)
-                {
-                    context.Reject(Errors.InvalidGrant, "The authorization code has already been used.");
-                    return;
-                }
-                await cache.SetAsync(key, [1], new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = CodeLifetime + TimeSpan.FromMinutes(1) });
+                context.Reject(Errors.InvalidGrant, "The token has been revoked.");
+                return;
             }
+
+            //認可コードは 1 回だけ、リフレッシュトークンも 1 回 (直後のやり直しは通す)。使い済みのものが来たら、どちらかが盗んだものなので、その認可から続くトークンを全部無効にする
+            var unused = context.Request.IsAuthorizationCodeGrantType()
+                ? await OAuthTokenStore.TryUseOnceAsync(http, "code", family, CodeLifetime)
+                : principal.GetClaim(RefreshIdClaim) is { Length: > 0 } refreshId && await state.Tokens.TryUseRefreshTokenAsync(http, refreshId, state.GetUtcNow(http));
+            if (!unused)
+            {
+                await state.Tokens.RevokeFamilyAsync(http, family);
+                context.Reject(Errors.InvalidGrant, "The authorization code or refresh token has already been used.");
+                return;
+            }
+            principal.SetClaim(RefreshIdClaim, Guid.NewGuid().ToString("N"));
         }
 
-        static bool IsConsentFor(ITimeLimitedDataProtector protector, string? token, string binding)
+        //サーバー間連携 (client_credentials)。クライアントの認証は済んでいて、サービスアカウントのユーザーとして動く
+        static async ValueTask HandleClientCredentialsAsync(OpenIddictServerEvents.HandleTokenRequestContext context, OAuthServerState state)
         {
-            if (string.IsNullOrEmpty(token)) return false;
-            try
+            var http = Http(context.Transaction);
+            var client = state.FindClient(http, context.Request.ClientId)!;
+            var resources = state.FindRequestedResources(http.Request, context.Request);
+            if (resources == null)
             {
-                return protector.Unprotect(token) == binding;
+                context.Reject(Errors.InvalidTarget, "The resource is not served by this server.");
+                return;
             }
-            catch (Exception)
+            var scopes = OAuthServerState.IssuedScopes(resources, client, context.Request);
+            if (scopes.Count == 0)
             {
-                return false;
+                context.Reject(Errors.InvalidScope, "None of the requested scopes can be issued.");
+                return;
             }
+            var serviceAccount = client.Registered!.ServiceAccount;
+            var account = await state.FindServiceAccountAsync(http, serviceAccount);
+            if (account == null)
+            {
+                context.Reject(Errors.InvalidGrant, "The user of the service account is not available.");
+                return;
+            }
+            //リフレッシュトークンは出さない (offline_access を入れない)。クライアントはいつでも取り直せる
+            context.SignIn(CreatePrincipal(account.UserId, account.DisplayName, account.SessionStamp, resources.Select(r => OAuthServerState.ResourceUrl(http.Request, r)), scopes, serviceAccount));
+        }
+
+        //トークンの要求に宛先 (resource) があれば、アクセストークンの宛先とスコープをその口に絞る (リフレッシュトークンは認可された全部のまま)
+        static ValueTask NarrowAccessToken(OpenIddictServerEvents.ProcessSignInContext context, OAuthServerState state)
+        {
+            if (context.EndpointType != OpenIddictServerEndpointType.Token || context.AccessTokenPrincipal is not { } principal) return default;
+            if (context.Request.GetResources().Length == 0) return default;
+            var http = Http(context.Transaction);
+            var resource = state.FindRequestedResources(http.Request, context.Request)!.Single();
+            principal.SetAudiences(OAuthServerState.ResourceUrl(http.Request, resource));
+            principal.SetScopes(principal.GetScopes().Intersect(resource.Scopes, StringComparer.Ordinal));
+            return default;
+        }
+
+        //トークンの失効 (RFC 7009)。トークンの持ち主のクライアントかは OpenIddict が見ている (違えば・知らないトークンなら、ここに来ずに 200)
+        static async ValueTask HandleRevocationAsync(OpenIddictServerEvents.HandleRevocationRequestContext context, OAuthServerState state)
+        {
+            if (context.GenericTokenPrincipal is not { } principal || !principal.HasPresenter(context.Request.ClientId!)) return;
+            if (GetFamily(principal) is { } family) await state.Tokens.RevokeFamilyAsync(Http(context.Transaction), family);
         }
 
         static string ToQuery(OpenIddictRequest request)
             => string.Join("&", request.GetParameters()
                 .Where(p => p.Key is not ("consent_decision" or "consent_token"))
                 .Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString((string?)p.Value ?? string.Empty)}"));
-
-        static async Task WriteConsentPageAsync(HttpContext http, OpenIddictRequest request, OAuthClient client, string userName, IReadOnlyList<string> scopes, string consentToken)
-        {
-            static string E(string? text) => WebUtility.HtmlEncode(text ?? string.Empty);
-
-            var hidden = new StringBuilder();
-            foreach (var p in request.GetParameters().Where(p => p.Key is not ("consent_decision" or "consent_token")))
-                hidden.Append($"<input type=\"hidden\" name=\"{E(p.Key)}\" value=\"{E((string?)p.Value)}\">");
-            hidden.Append($"<input type=\"hidden\" name=\"consent_token\" value=\"{E(consentToken)}\">");
-
-            //クライアントの名前は登録した側が決めた文字 (誰でも名乗れる)。届け先は設定で認めた戻り先だけなので、戻り先を必ず見せる
-            var name = string.IsNullOrWhiteSpace(client.Name) ? new Uri(request.RedirectUri!).Host : client.Name;
-            var html = $$"""
-                <!DOCTYPE html>
-                <html>
-                <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>{{E(Resources.OAuth_ConsentTitle)}}</title>
-                <style>
-                body { font-family: system-ui, sans-serif; background: #f3f4f6; margin: 0; padding: 2rem 1rem; color: #111827; }
-                main { max-width: 30rem; margin: 0 auto; background: #fff; border-radius: .5rem; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-                h1 { font-size: 1.25rem; margin: 0 0 1rem; }
-                p { line-height: 1.6; margin: 0 0 .75rem; overflow-wrap: anywhere; }
-                .sub { color: #4b5563; font-size: .875rem; }
-                .buttons { display: flex; gap: .75rem; margin-top: 1.5rem; }
-                button { flex: 1; padding: .625rem 1rem; border-radius: .375rem; border: 1px solid #d1d5db; background: #fff; font-size: 1rem; cursor: pointer; }
-                button.allow { background: #2563eb; border-color: #2563eb; color: #fff; }
-                </style>
-                </head>
-                <body>
-                <main>
-                <h1>{{E(Resources.OAuth_ConsentTitle)}}</h1>
-                <p>{{E(string.Format(Resources.OAuth_ConsentMessage, name, userName))}}</p>
-                <p class="sub">{{E(string.Format(Resources.OAuth_ConsentScope, string.Join(", ", scopes)))}}</p>
-                <p class="sub">{{E(string.Format(Resources.OAuth_ConsentRedirect, request.RedirectUri))}}</p>
-                <form method="post" action="{{E($"{http.Request.PathBase}/{AuthorizationPath}")}}">
-                {{hidden}}
-                <div class="buttons">
-                <button type="submit" name="consent_decision" value="deny">{{E(Resources.OAuth_ConsentDeny)}}</button>
-                <button type="submit" name="consent_decision" value="allow" class="allow">{{E(Resources.OAuth_ConsentAllow)}}</button>
-                </div>
-                </form>
-                </main>
-                </body>
-                </html>
-                """;
-
-            http.Response.StatusCode = StatusCodes.Status200OK;
-            http.Response.ContentType = "text/html; charset=utf-8";
-            http.Response.Headers.CacheControl = "no-store";
-            //ほかのサイトの枠の中に出させない (押させる攻撃の対策)
-            http.Response.Headers.XFrameOptions = "DENY";
-            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
-            await http.Response.WriteAsync(html);
-        }
 
         //クライアントの登録 (RFC 7591)。受けるのは戻り先と名前だけ。秘密を持たないクライアントとして登録する
         static async Task RegisterAsync(HttpContext http, OAuthServerState state)
@@ -342,17 +434,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             var redirectUris = body.TryGetProperty("redirect_uris", out var uris) && uris.ValueKind == JsonValueKind.Array
                 ? uris.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() ?? string.Empty : string.Empty).ToArray()
                 : [];
-            if (redirectUris.Length == 0 || redirectUris.Any(uri => !state.IsAllowedRedirectUri(uri)))
+            //使える環境ごとの戻り先をまとめて登録するクライアントがある。認める戻り先だけを登録し、応答で知らせる
+            redirectUris = redirectUris.Where(uri => state.IsAllowedRedirectUri(uri)).ToArray();
+            if (redirectUris.Length == 0)
             {
-                await WriteRegistrationErrorAsync(http, "invalid_redirect_uri", "A redirect_uri is not allowed by this server.");
+                await WriteRegistrationErrorAsync(http, "invalid_redirect_uri", "None of the redirect_uris are allowed by this server.");
                 return;
             }
             var name = body.TryGetProperty("client_name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty;
-            if (name.Length > 100) name = name[..100];
+            name = new string(name.Where(c => !char.IsControl(c)).Take(100).ToArray());
 
-            var client = new OAuthClient(name, redirectUris);
-            var clientId = client.ToClientId(http.RequestServices.GetRequiredService<IDataProtectionProvider>());
-            if (OAuthClient.FromClientId(http.RequestServices.GetRequiredService<IDataProtectionProvider>(), clientId) == null)
+            var protection = http.RequestServices.GetRequiredService<IDataProtectionProvider>();
+            var clientId = OAuthDynamicClientId.Create(protection, name, redirectUris);
+            if (OAuthDynamicClientId.Read(protection, clientId) == null)
             {
                 //長すぎて使えないクライアント ID は返さない
                 await WriteRegistrationErrorAsync(http, "invalid_client_metadata", "The client metadata is too large.");
@@ -381,32 +475,116 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
     }
 
     /// <summary>登録時に決まる、認可サーバーの設定と依存。</summary>
-    internal sealed class OAuthServerState(OAuthServerSettings settings, Func<HttpContext, LoginAccountStore?> accounts, string signInScheme)
+    internal sealed class OAuthServerState
     {
-        public OAuthServerSettings Settings { get; } = settings;
-        public string SignInScheme { get; } = signInScheme;
+        readonly Func<HttpContext, LoginAccountStore?> _accounts;
+        readonly IReadOnlyList<ServiceAccount> _serviceAccounts;
+        readonly IReadOnlyDictionary<string, OAuthRegisteredClient> _clients;
+
+        public OAuthServerSettings Settings { get; }
+        public IReadOnlyList<OAuthResource> Resources { get; }
+        public IEnumerable<OAuthRegisteredClient> Clients => _clients.Values;
+        public string SignInScheme { get; }
+        public TimeSpan AccessTokenLifetime { get; }
+        public TimeSpan RefreshTokenLifetime { get; }
+        public OAuthTokenStore Tokens { get; }
+
+        public OAuthServerState(OAuthServerSettings settings, IReadOnlyList<OAuthResource> resources, Func<HttpContext, LoginAccountStore?> accounts, IReadOnlyList<ServiceAccount> serviceAccounts, string signInScheme)
+        {
+            Settings = settings;
+            Resources = CheckResources(resources);
+            _accounts = accounts;
+            _serviceAccounts = [.. serviceAccounts];
+            _clients = OAuthRegisteredClient.Create(settings.Clients, _serviceAccounts);
+            SignInScheme = signInScheme;
+            AccessTokenLifetime = TimeSpan.FromMinutes(settings.AccessTokenMinutes);
+            RefreshTokenLifetime = TimeSpan.FromDays(settings.RefreshTokenDays);
+            Tokens = new OAuthTokenStore(RefreshTokenLifetime, AccessTokenLifetime);
+        }
+
+        static IReadOnlyList<OAuthResource> CheckResources(IReadOnlyList<OAuthResource> resources)
+        {
+            var normalized = resources.Select(r => r with { Path = r.Path.TrimEnd('/') }).ToList();
+            if (normalized.Count == 0 || normalized.Any(r => !r.Path.StartsWith('/') || r.Scopes.Length == 0)
+                || normalized.Select(r => r.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != normalized.Count)
+                throw new InvalidOperationException(Properties.Resources.OAuth_ResourceSettingError);
+            return normalized;
+        }
+
+        public DateTimeOffset GetUtcNow(HttpContext http) => (http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+
+        /// <summary>自分で登録するクライアントを受けるか (戻り先を 1 つも認めない設定では登録できない)。</summary>
+        public bool CanRegisterClients => Settings.RedirectUris.Length != 0 || Settings.AllowLoopbackRedirect;
 
         /// <summary>守る口の URL (トークンの宛先)。</summary>
-        public string ResourceUrl(HttpRequest request) => OAuthServer.AppUrl(request, Settings.ResourcePath);
+        public static string ResourceUrl(HttpRequest request, OAuthResource resource) => OAuthServer.AppUrl(request, resource.Path);
 
-        /// <summary>認可要求の resource (トークンを使う先) がこのサーバーの守る口か。指定が無ければ守る口として扱う。</summary>
-        public bool IsValidResource(HttpRequest request, string? resource)
-            => string.IsNullOrEmpty(resource) || string.Equals(resource.TrimEnd('/'), ResourceUrl(request).TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+        /// <summary>要求のパスを守る口 (セグメント単位の前方一致で、最も長いもの)。無ければ null。</summary>
+        public OAuthResource? FindResource(PathString path)
+            => Resources.Where(r => path.StartsWithSegments(r.Path)).MaxBy(r => r.Path.Length);
 
+        /// <summary>要求の resource (トークンを使う先) が指す口。指定が無ければ全部の口。知らない口か、複数の指定なら null。</summary>
+        public IReadOnlyList<OAuthResource>? FindRequestedResources(HttpRequest request, OpenIddictRequest parameters)
+        {
+            var requested = parameters.GetResources();
+            if (requested.Length == 0) return Resources;
+            if (requested.Length != 1) return null;
+            var resource = Resources.FirstOrDefault(r => string.Equals(requested[0].TrimEnd('/'), ResourceUrl(request, r), StringComparison.OrdinalIgnoreCase));
+            return resource == null ? null : [resource];
+        }
+
+        /// <summary>その口で、そのクライアントに渡せるスコープ。</summary>
+        public static IEnumerable<string> AllowedScopes(IReadOnlyList<OAuthResource> resources, OAuthClient client)
+        {
+            var scopes = resources.SelectMany(r => r.Scopes).Distinct(StringComparer.Ordinal);
+            return client.Registered == null ? scopes : scopes.Intersect(client.Registered.Scopes, StringComparer.Ordinal);
+        }
+
+        /// <summary>発行するスコープ。要求に指定が無ければ渡せるもの全部、有ればそのうち渡せるもの (1 つも無ければ空)。</summary>
+        public static IReadOnlyList<string> IssuedScopes(IReadOnlyList<OAuthResource> resources, OAuthClient client, OpenIddictRequest request)
+        {
+            var allowed = AllowedScopes(resources, client);
+            var requested = request.GetScopes();
+            return requested.Length == 0 ? allowed.ToList() : allowed.Intersect(requested, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>クライアント ID のクライアント。前もって登録したもの (設定にあるもの) か、自分で登録したもの。無ければ null。</summary>
+        public OAuthClient? FindClient(HttpContext http, string? clientId)
+        {
+            if (string.IsNullOrEmpty(clientId)) return null;
+            return _clients.TryGetValue(clientId, out var registered) ? registered.Client
+                : OAuthDynamicClientId.Read(http.RequestServices.GetRequiredService<IDataProtectionProvider>(), clientId);
+        }
+
+        /// <summary>自分で登録するクライアントに認める戻り先か。</summary>
         public bool IsAllowedRedirectUri(string uri)
             => Settings.RedirectUris.Contains(uri, StringComparer.Ordinal) || (Settings.AllowLoopbackRedirect && OAuthClient.IsLoopback(uri, out _));
 
-        /// <summary>要求されたスコープのうち発行するもの。要求が無ければ全部。</summary>
-        public IReadOnlyList<string> GrantedScopes(IEnumerable<string> requested)
+        public bool IsAllowedRedirectUri(OAuthClient client, string uri) => client.Registered != null || IsAllowedRedirectUri(uri);
+
+        /// <summary>人がログインして許可する流れ (認可コード・トークンの更新) を使えるクライアントか。戻り先を設定から全部外されたものは使えない。</summary>
+        public bool IsSignInAllowed(OAuthClient client)
+            => client.Registered != null ? client.RedirectUris.Length != 0 : client.RedirectUris.Any(IsAllowedRedirectUri);
+
+        /// <summary>発行済みのトークンの取り方を、そのクライアントに今も認めているか。</summary>
+        public bool IsGrantAllowed(OAuthClient client, ClaimsPrincipal principal)
+            => principal.GetClaim(OAuthServer.ServiceAccountClaim) is { Length: > 0 } serviceAccount
+                ? string.Equals(serviceAccount, client.Registered?.ServiceAccount, StringComparison.OrdinalIgnoreCase)
+                : IsSignInAllowed(client);
+
+        /// <summary>サービスアカウントのユーザー (名前からの引き方はジョブと同じ)。見つからない・停止中なら null。</summary>
+        public async Task<LoginAccount?> FindServiceAccountAsync(HttpContext http, string name)
         {
-            var granted = Settings.Scopes.Intersect(requested, StringComparer.Ordinal).ToList();
-            return granted.Count == 0 ? Settings.Scopes : granted;
+            var loginName = ServiceAccount.FindLoginName(_serviceAccounts, name);
+            if (string.IsNullOrEmpty(loginName)) return null;
+            var store = _accounts(http);
+            return store == null ? new LoginAccount(loginName, loginName, loginName) : await store.SignInByLoginNameAsync(loginName);
         }
 
         /// <summary>トークンに入れたセッションの印が今のユーザー行と合うか。契約か印の列が無ければ照合しない (Cookie と同じ規則)。</summary>
         public async Task<bool> IsSessionValidAsync(HttpContext http, ClaimsPrincipal principal)
         {
-            var store = accounts(http);
+            var store = _accounts(http);
             if (store == null || !store.HasSessionStamp) return true;
             return await store.IsSessionValidAsync(LoginPrincipal.GetUserId(principal), LoginPrincipal.GetSessionStamp(principal));
         }
