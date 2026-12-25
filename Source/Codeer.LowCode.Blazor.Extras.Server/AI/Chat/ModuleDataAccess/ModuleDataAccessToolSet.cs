@@ -281,6 +281,35 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             if (design == null || module == null) return Error($"モジュール '{moduleName}' はありません。list_modules で名前を確かめてください。");
             if (string.IsNullOrWhiteSpace(id)) return Error("id を指定してください。");
 
+            context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_ReadingRecords : purpose.Trim());
+            context.Logger?.LogInformation("AIChat ModuleDataAccess get_record by {User} (conversation {Conversation}): module={Module} id={Id}", context.Request.UserName, context.Request.ConversationId, module.Name, id);
+
+            return await ReadAsync(module, "get_record", context, async scope => (await ReadRecordAsync(scope.ModuleDataIO, design, module, id))?.Json
+                ?? Error($"モジュール '{module.Name}' に Id '{id}' のレコードは無いか、今のユーザーには読めません。"));
+        }
+
+        /// <summary>
+        /// get_record がこのレコードの行の全部を返せる子の一覧か (行を丸ごと入れ替える一覧を、返らなかった行ごと書き換えさせないため)。
+        /// get_record と同じ結果を組み立てて見る。get_record が失敗するレコード (子の一覧がモジュールの最大件数を超えるなど) は false。
+        /// </summary>
+        public async Task<Func<string, bool>> FindWholeListsAsync(ModuleDataIO io, DesignData design, ModuleDesign module, string id)
+        {
+            Dictionary<string, object?>? children;
+            try
+            {
+                children = (await ReadRecordAsync(io, design, module, id))?.Children;
+            }
+            catch (LowCodeException e) when (e is not LowCodeAccessDeniedException)
+            {
+                children = null;
+            }
+            //行を返さない一覧 (件数上限つき) は truncated を持たない。children に無い一覧は、行が無いか読めない
+            return name => children != null && (children.GetValueOrDefault(name) is not Dictionary<string, object?> list || list.GetValueOrDefault("truncated") is false);
+        }
+
+        //get_record の結果。レコードが無い・読めないなら null
+        async Task<(string Json, Dictionary<string, object?> Children)?> ReadRecordAsync(ModuleDataIO io, DesignData design, ModuleDesign module, string id)
+        {
             var condition = new SearchCondition(module.Name)
             {
                 Condition = new FieldValueMatchCondition { SearchTargetVariable = ModuleDataConverter.ToVariable(SystemFieldNames.Id), Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create(id.Trim()) },
@@ -291,79 +320,73 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 .Concat(module.Fields.OfType<OptimisticLockingFieldDesign>().Select(f => f.Name))
                 .Concat(module.Fields.Where(f => f is ListFieldDesignBase or ModuleFieldDesign).Select(f => f.Name)).Distinct().ToList();
 
-            context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_ReadingRecords : purpose.Trim());
-            context.Logger?.LogInformation("AIChat ModuleDataAccess get_record by {User} (conversation {Conversation}): module={Module} id={Id}", context.Request.UserName, context.Request.ConversationId, module.Name, id);
+            var result = await io.GetListAsync(condition, 0);
+            var data = result.Items.FirstOrDefault();
+            if (data == null) return null;
 
-            return await ReadAsync(module, "get_record", context, async scope =>
+            var children = new Dictionary<string, object?>();
+            var childLists = new List<Dictionary<string, object?>>();
+            //件数上限 (ページング) のある一覧は本体が親と一緒に読まない (画面もページで読む)。無いものとして返すと AI が「明細は無い」と誤るので、読み方を添える
+            foreach (var paged in module.Fields.OfType<ListFieldDesignBase>().Where(f => f.SearchCondition.LimitCount != null))
             {
-                var result = await scope.ModuleDataIO.GetListAsync(condition, 0);
-                var data = result.Items.FirstOrDefault();
-                if (data == null) return Error($"モジュール '{module.Name}' に Id '{id}' のレコードは無いか、今のユーザーには読めません。");
-
-                var children = new Dictionary<string, object?>();
-                var childLists = new List<Dictionary<string, object?>>();
-                //件数上限 (ページング) のある一覧は本体が親と一緒に読まない (画面もページで読む)。無いものとして返すと AI が「明細は無い」と誤るので、読み方を添える
-                foreach (var paged in module.Fields.OfType<ListFieldDesignBase>().Where(f => f.SearchCondition.LimitCount != null))
+                children[paged.Name] = new Dictionary<string, object?>
                 {
-                    children[paged.Name] = new Dictionary<string, object?>
-                    {
-                        ["module"] = paged.SearchCondition.ModuleName,
-                        ["rowCount"] = null,
-                        ["note"] = $"件数が多い一覧なのでここには含めていません。find_records でモジュール '{paged.SearchCondition.ModuleName}' をこのレコードの Id で絞って読んでください。",
-                    };
-                }
-                foreach (var (name, field) in data.Fields)
+                    ["module"] = paged.SearchCondition.ModuleName,
+                    ["rowCount"] = null,
+                    ["note"] = $"件数が多い一覧なのでここには含めていません。find_records でモジュール '{paged.SearchCondition.ModuleName}' をこのレコードの Id で絞って読んでください。",
+                };
+            }
+            foreach (var (name, field) in data.Fields)
+            {
+                switch (field)
                 {
-                    switch (field)
+                    case ListFieldData list:
                     {
-                        case ListFieldData list:
+                        var childModule = design.Modules.Find((module.Fields.FirstOrDefault(f => f.Name == name) as ListFieldDesignBase)?.SearchCondition.ModuleName ?? string.Empty);
+                        var entry = new Dictionary<string, object?>
                         {
-                            var childModule = design.Modules.Find((module.Fields.FirstOrDefault(f => f.Name == name) as ListFieldDesignBase)?.SearchCondition.ModuleName ?? string.Empty);
-                            var entry = new Dictionary<string, object?>
-                            {
-                                ["module"] = childModule?.Name,
-                                ["rowCount"] = list.Children.Count,
-                                ["truncated"] = list.Children.Count > _options.MaxRows,
-                                ["rows"] = list.Children.Take(_options.MaxRows).Select(c => ToVersionedRow(design, childModule, c)).ToList(),
-                            };
-                            children[name] = entry;
-                            childLists.Add(entry);
-                            break;
-                        }
-                        case ModuleFieldData child when !string.IsNullOrEmpty(child.Id):
+                            ["module"] = childModule?.Name,
+                            ["rowCount"] = list.Children.Count,
+                            ["truncated"] = list.Children.Count > _options.MaxRows,
+                            ["rows"] = list.Children.Take(_options.MaxRows).Select(c => ToVersionedRow(design, childModule, c)).ToList(),
+                        };
+                        children[name] = entry;
+                        childLists.Add(entry);
+                        break;
+                    }
+                    case ModuleFieldData child when !string.IsNullOrEmpty(child.Id):
+                    {
+                        var childModule = design.Modules.Find((module.Fields.FirstOrDefault(f => f.Name == name) as ModuleFieldDesign)?.ModuleName ?? string.Empty);
+                        children[name] = new Dictionary<string, object?>
                         {
-                            var childModule = design.Modules.Find((module.Fields.FirstOrDefault(f => f.Name == name) as ModuleFieldDesign)?.ModuleName ?? string.Empty);
-                            children[name] = new Dictionary<string, object?>
-                            {
-                                ["module"] = childModule?.Name,
-                                ["id"] = child.Id,
-                                ["row"] = ToVersionedRow(design, childModule, child.Data),
-                            };
-                            break;
-                        }
+                            ["module"] = childModule?.Name,
+                            ["id"] = child.Id,
+                            ["row"] = ToVersionedRow(design, childModule, child.Data),
+                        };
+                        break;
                     }
                 }
-                var payload = new Dictionary<string, object?>
-                {
-                    ["module"] = module.Name,
-                    ["id"] = id.Trim(),
-                    ["row"] = ModuleDataConverter.ToRow(design, module, data),
-                    ["children"] = children,
-                };
-                if (RecordValues.Version(module, data) is { } version) payload["version"] = version;
-                //結果が大きすぎれば、いちばん行の多い子一覧から半分に減らす (他のツールと同じ歯止め)
-                while (true)
-                {
-                    var json = JsonSerializer.Serialize(payload);
-                    if (json.Length <= _options.MaxResultChars) return json;
-                    var largest = childLists.OrderByDescending(e => ((List<Dictionary<string, object?>>)e["rows"]!).Count).FirstOrDefault();
-                    if (largest == null) return json;
-                    var rows = (List<Dictionary<string, object?>>)largest["rows"]!;
-                    if (rows.Count == 0) return json;
-                    rows.RemoveRange(rows.Count / 2, rows.Count - rows.Count / 2);
-                    largest["truncated"] = true;
-                }
-            });
+            }
+            var payload = new Dictionary<string, object?>
+            {
+                ["module"] = module.Name,
+                ["id"] = id.Trim(),
+                ["row"] = ModuleDataConverter.ToRow(design, module, data),
+                ["children"] = children,
+            };
+            if (RecordValues.Version(module, data) is { } version) payload["version"] = version;
+            //結果が大きすぎれば、いちばん行の多い子一覧から半分に減らす (他のツールと同じ歯止め)
+            while (true)
+            {
+                var json = JsonSerializer.Serialize(payload);
+                if (json.Length <= _options.MaxResultChars) return (json, children);
+                var largest = childLists.OrderByDescending(e => ((List<Dictionary<string, object?>>)e["rows"]!).Count).FirstOrDefault();
+                if (largest == null) return (json, children);
+                var rows = (List<Dictionary<string, object?>>)largest["rows"]!;
+                if (rows.Count == 0) return (json, children);
+                rows.RemoveRange(rows.Count / 2, rows.Count - rows.Count / 2);
+                largest["truncated"] = true;
+            }
         }
 
         //子の行と、更新に使う版 (楽観ロックのあるモジュールだけ)

@@ -1,18 +1,20 @@
 using Codeer.LowCode.Blazor;
 using Codeer.LowCode.Blazor.Extras.Server.Auth;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.DependencyInjection;
+using System.Security.Claims;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
 {
     /// <summary>
     /// WebAPI (コントローラのアクション) を記録するミドルウェア。UseRouting の直後 (認可の前) に置く
     /// (<see cref="AuditLogExtensions.UseAuditLog"/>)。認可ミドルウェアの 401/403 やアンチフォージェリの 400 も見える位置。
-    /// 認証は自分で解決する (既定の認証スキームで AuthenticateAsync) ので、認証ミドルウェアより前に置いてもユーザーが入る。
+    /// 認証は自分で解決する (アクションの認可の指定にスキームがあればそのスキーム、無ければ既定のスキームで AuthenticateAsync。結果は認証・認可のミドルウェアと共有される) ので、認証ミドルウェアより前に置いてもユーザーが入る。
     /// - 分類はアクションの <see cref="AuditAttribute"/>、名前は "Controller.Action"
     /// - 二段で書く: 操作の前に試行の行 (Result = Attempt。<see cref="AuditLogger.HasAttempt"/> の分類だけ)、
     ///   操作の後に結果の行。2 行は RequestId で結ぶ。前段が書けなければ (Strict) 操作を実行しない = 記録の無い操作は起きない
@@ -80,9 +82,25 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
         //アクション以外の場所 (外部ログインのコールバック) から記録するときも、リクエストの情報を同じ形で入れる
         internal static void SetRequest(AuditEvent e, HttpContext context) => AuditOperation.SetRequest(e, context);
 
-        //認証ミドルウェアより前に置かれるので、既定の認証スキームで自分で解決する (認証が無いアプリでは空)
+        //認証ミドルウェアより前に置かれるので、自分で解決する (認証が無いアプリでは空)。
+        //認可の指定にスキームがある口 (アクセストークンの口など) は、認可ミドルウェアと同じくそのスキームだけを見る (一緒に付いてきた Cookie のユーザーにしない)
         static async Task<string> ResolveUserIdAsync(HttpContext context)
         {
+            var endpoint = context.GetEndpoint();
+            if (endpoint != null && context.RequestServices.GetService<IAuthorizationPolicyProvider>() is { } policies)
+            {
+                var policy = await AuthorizationPolicy.CombineAsync(policies, endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(), endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>());
+                if (policy is { AuthenticationSchemes.Count: > 0 })
+                {
+                    var identities = new List<ClaimsIdentity>();
+                    foreach (var scheme in policy.AuthenticationSchemes)
+                    {
+                        //複数あれば、認可ミドルウェアと同じく後のスキームが先に見られる
+                        if (await context.AuthenticateAsync(scheme) is { Succeeded: true } result) identities.InsertRange(0, result.Principal.Identities);
+                    }
+                    return LoginPrincipal.GetUserId(new ClaimsPrincipal(identities));
+                }
+            }
             if (context.User.Identity?.IsAuthenticated != true)
             {
                 var schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();

@@ -57,7 +57,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
             Func<Exception, bool>? isUniqueViolation = null)
         {
             _logger = loggerFactory?.CreateLogger<ModuleDataMcpTools>();
-            _writeTools = new RecordWriteTools(openScope, design, isUniqueViolation, _logger);
+            var readTools = new ModuleDataAccessToolSet(openScope, design, options, semanticSearch == null ? null : semanticSearch.GetProvider);
+            _writeTools = new RecordWriteTools(openScope, design, readTools, options.MaxRows, isUniqueViolation, _logger);
             _toolSets =
             [
                 designForFront == null
@@ -67,7 +68,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
                         await using var scope = await openScope(context.Request.UserName);
                         return designForFront(await scope.ModuleDataIO.AuthorizationChecker.GetCurrentUserAsync());
                     }, documents: null, showDbNames: false),
-                new ModuleDataAccessToolSet(openScope, design, options, semanticSearch == null ? null : semanticSearch.GetProvider),
+                readTools,
             ];
         }
 

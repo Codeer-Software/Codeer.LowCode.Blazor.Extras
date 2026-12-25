@@ -12,6 +12,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと)。超えた一覧は応答の incomplete に名前が載る。</summary>
         public int MaxChildRecords { get; set; } = 1000;
 
+        /// <summary>
+        /// 1 回の応答で読む子の行の合計の上限 (行 × 子 × 孫の掛け算の歯止め)。一覧・埋め込みは、行が無くても 1 件と数える。超えたら 400。
+        /// </summary>
+        public int MaxTotalChildRecords { get; set; } = 10000;
+
         /// <summary>集計で返すグループ数の上限。</summary>
         public int MaxGroups { get; set; } = 1000;
 
@@ -19,7 +24,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public int MaxBatchOperations { get; set; } = 100;
 
         /// <summary>要求の本文 (JSON) の大きさの上限 (バイト)。添付のアップロードの上限は項目の設計が決める。</summary>
-        public long MaxRequestBodyBytes { get; set; } = 10 * 1024 * 1024;
+        public long MaxRequestBodyBytes { get; set; } = 16 * 1024 * 1024;
 
         /// <summary>集計の年・四半期の区切り (年度の開始月) の既定。</summary>
         public int FiscalYearStartMonth { get; set; } = 1;

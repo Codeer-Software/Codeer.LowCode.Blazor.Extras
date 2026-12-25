@@ -372,4 +372,34 @@
   <data name="OAuth_ClientSettingPublicKey" xml:space="preserve">
     <value>PublicKeys の {0} 番目を公開鍵として読めません。PEM の公開鍵か証明書 (RSA は 2048 ビット以上、ECDSA は P-256 / P-384 / P-521) を書いてください。</value>
   </data>
+  <data name="RestApi_FieldsTooDeep" xml:space="preserve">
+    <value>fields で一覧と埋め込みを辿れるのは {0} 段までです。</value>
+  </data>
+  <data name="RestApi_TooManyFields" xml:space="preserve">
+    <value>fields に書けるのは {0} 個まで、1 つの名前の区切りは {1} 段までです。</value>
+  </data>
+  <data name="RestApi_TooManyChildRecords" xml:space="preserve">
+    <value>一緒に返す子の行が {0} 件を超えます。fields を絞るか、limit を下げてください。</value>
+  </data>
+  <data name="RestApi_ReplaceTooMany" xml:space="preserve">
+    <value>この一覧は行の全部を入れ替えて保存しますが、今の行が {0} 件を超えているので、ここでは書けません。</value>
+  </data>
+  <data name="RestApi_RecreateWithChildren" xml:space="preserve">
+    <value>この行は削除と追加で保存する設定なので、下に一覧の行がある (または一緒に書く) 行は、ここでは変えられません。</value>
+  </data>
+  <data name="RestApi_IdMismatch" xml:space="preserve">
+    <value>id が、キーで見つかったレコードと違います。</value>
+  </data>
+  <data name="Mcp_ReplaceTruncated" xml:space="preserve">
+    <value>この一覧は行の全部を入れ替えて保存しますが、get_record では行の全部が返らないので、ここで書くと返らなかった行が消えます。何も保存していません。アプリの画面で直してください。</value>
+  </data>
+  <data name="RestApi_FileUseContent" xml:space="preserve">
+    <value>この項目はファイルの中身を DB の列に入れます。アップロードせずに、レコードの本文に { "fileName": "a.pdf", "content": "&lt;base64&gt;" } と書いてください。</value>
+  </data>
+  <data name="RestApi_FileUseToken" xml:space="preserve">
+    <value>この項目はファイルを保存先に置きます。先にファイルをアップロードして、返った { "fileToken": "..." } を書いてください。</value>
+  </data>
+  <data name="RestApi_InvalidBase64" xml:space="preserve">
+    <value>content は base64 の文字列で書いてください。</value>
+  </data>
 </root>

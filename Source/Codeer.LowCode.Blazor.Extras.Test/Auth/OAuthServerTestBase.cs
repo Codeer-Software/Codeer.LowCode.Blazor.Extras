@@ -32,6 +32,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
     public abstract class OAuthServerTestBase
     {
         protected const string Callback = "https://client.test/callback";
+        protected const string EarlyHeader = "X-Early-User";
 
         protected WebApplication _app = null!;
         HttpClient _http = null!;
@@ -103,6 +104,16 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             builder.Services.AddRouting();
             _app = builder.Build();
             _app.UseRouting();
+            //監査ログのミドルウェアと同じく、認証のミドルウェアより前にトークンのユーザーを解決する
+            _app.Use(async (ctx, next) =>
+            {
+                if (ctx.Request.Headers.ContainsKey(EarlyHeader))
+                {
+                    var early = await ctx.AuthenticateAsync(OAuthServer.AuthenticationScheme);
+                    ctx.Response.Headers[EarlyHeader] = early.Succeeded ? LoginPrincipal.GetUserId(early.Principal) : "none";
+                }
+                await next();
+            });
             _app.UseAuthentication();
             _app.UseAuthorization();
             _app.MapGet("/test-login", async (HttpContext ctx, string user) =>
@@ -162,9 +173,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             }
         }
 
-        protected async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content = null, string? bearer = null, string? basic = null)
+        protected async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content = null, string? bearer = null, string? basic = null, bool early = false)
         {
             var request = new HttpRequestMessage(method, url) { Content = content };
+            if (early) request.Headers.Add(EarlyHeader, "1");
             if (_cookie != null) request.Headers.Add("Cookie", _cookie);
             if (bearer != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
             if (basic != null) request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(basic)));

@@ -1,3 +1,5 @@
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using System.Text.Json;
 
@@ -247,5 +249,71 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Options.ShowServerErrorDetail = true;
             Assert.That((await ListAsync("Customer")).ToString(), Does.Contain("Customers"));
         }
+
+        #region 入れ子と件数の上限
+
+        [Test]
+        public async Task fieldsで一覧を辿れるのは5段まで_いくら重ねても落ちない()
+        {
+            var self = new ListFieldDesign { Name = "Others", SearchCondition = new SearchCondition("Customer") };
+            Design.Modules.Find("Customer")!.Fields.Add(self);
+            string Path(int depth) => string.Concat(Enumerable.Repeat("Others.", depth)) + "Name";
+            Assert.That((await GetAsync("Customer", "1", Path(5))).Status, Is.EqualTo(200));
+            Assert.That((await GetAsync("Customer", "1", Path(6))).Errors, Is.EqualTo(new[] { "fields:invalid_query" }));
+            foreach (var depth in new[] { 100, 50000 })
+            {
+                Assert.That((await GetAsync("Customer", "1", Path(depth))).Errors, Is.EqualTo(new[] { "fields:invalid_query" }));
+                Assert.That((await QueryRecordsAsync("Customer", new { fields = new[] { Path(depth) } })).Errors, Is.EqualTo(new[] { "fields:invalid_query" }));
+            }
+            Assert.That((await QueryRecordsAsync("Customer", new { fields = Enumerable.Repeat("Name", 1001) })).Errors, Is.EqualTo(new[] { "fields:invalid_query" }));
+        }
+
+        [Test]
+        public async Task 要求の入れ子と長い名前で落ちない()
+        {
+            Design.Modules.Find("Customer")!.Fields.Add(new ListFieldDesign { Name = "Others", CanCreate = true, SearchCondition = new SearchCondition("Customer") });
+            const int depth = 20000;
+            string Nest(string open, string inner, string close) => string.Concat(Enumerable.Repeat(open, depth)) + inner + string.Concat(Enumerable.Repeat(close, depth));
+            var leaf = "{\"field\":\"Name\",\"value\":\"a\"}";
+            foreach (var filter in new[] { Nest("{\"all\":[", leaf, "]}"), Nest("{\"any\":[", leaf, "]}"), Nest("{\"not\":true,\"all\":[", leaf, "]}") })
+            {
+                Assert.That((await QueryRecordsAsync("Customer", "{\"filter\":" + filter + "}")).Status, Is.EqualTo(400));
+                Assert.That((await ListAsync("Customer", "filter=" + Uri.EscapeDataString(filter))).Status, Is.EqualTo(400));
+                Assert.That((await AggregateAsync("Customer", "{\"measures\":[{\"function\":\"count\"}],\"filter\":" + filter + "}")).Status, Is.EqualTo(400));
+            }
+            var children = "{\"fields\":{\"Name\":\"a\"," + Nest("\"Others\":[{\"fields\":{\"Name\":\"a\",", "\"Name2\":1", "}}]") + "}}";
+            Assert.That((await CreateAsync("Customer", children)).Status, Is.EqualTo(400));
+            Assert.That((await CreateAsync("Order", "{\"fields\":{\"Extra\":" + Nest("{\"color\":", "1", "}") + "}}")).Status, Is.EqualTo(400));
+            Assert.That((await CallAsync((x, h) => x.BatchAsync(h), CreateHttp(body: Json("{\"operations\":[{\"method\":\"create\",\"module\":\"Customer\"," + children[1..] + "]}")))).Status, Is.EqualTo(400));
+
+            var name = string.Concat(Enumerable.Repeat("Others.", depth)) + "Name";
+            Assert.That((await QueryRecordsAsync("Customer", new { filter = new { field = name, value = "a" } })).Status, Is.EqualTo(400));
+            Assert.That((await QueryRecordsAsync("Customer", new { sort = new[] { name } })).Status, Is.EqualTo(400));
+            Assert.That((await AggregateAsync("Customer", new { groupBy = new[] { new { field = name } }, measures = new[] { new { function = "count" } } })).Status, Is.EqualTo(400));
+            Assert.That((await UpdateAsync("Customer", "1", new { fields = new Dictionary<string, object> { [name] = "a" } })).Status, Is.EqualTo(400));
+        }
+
+        [Test]
+        public async Task 子の行の合計が上限を超えたら400()
+        {
+            Options.MaxTotalChildRecords = 3;
+            Assert.That((await ListAsync("Order", "fields=Items")).Status, Is.EqualTo(400), "1 の 2 行 + 2 の 1 行 + 3 (行なし = 1)");
+            var reply = await ListAsync("Order", "fields=Items");
+            Assert.That(reply.Errors, Is.EqualTo(new[] { "fields:too_many_records" }), reply.ToString());
+            Assert.That((await ListAsync("Order", "fields=Items&limit=2")).Status, Is.EqualTo(200));
+            Assert.That((await GetAsync("Order", "1", "Items.Parts")).Status, Is.EqualTo(400), "孫も数える");
+            Options.MaxTotalChildRecords = 4;
+            Assert.That((await GetAsync("Order", "1", "Items.Parts")).Status, Is.EqualTo(200));
+        }
+
+        [Test]
+        public async Task 保存されている深いJSONも読める()
+        {
+            var deep = string.Concat(Enumerable.Repeat("{\"color\":", 60)) + "1" + new string('}', 60);
+            await ExecuteAsync($"UPDATE Orders SET Extra = '{deep}' WHERE Id = 1");
+            Assert.That((await ListAsync("Order", "fields=Extra")).Status, Is.EqualTo(200));
+        }
+
+        #endregion
     }
 }

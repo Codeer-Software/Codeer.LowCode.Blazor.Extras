@@ -24,8 +24,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
     /// 本文・状態コード・ヘッダーは、エラー (application/problem+json) を含めて全部ここで決める。例外は投げない。
     /// <para>1 リクエストに 1 つ作る (moduleDataIO はそのリクエストのユーザーの権限を持つもの)。</para>
     /// <para>
-    /// 続きの位置 (cursor) と添付の札 (fileToken) の保護に <c>AddDataProtection</c>、DB の列に入れる添付の一時置き場に <c>IDistributedCache</c>
-    /// (<c>AddDistributedMemoryCache</c> など) を使う。
+    /// 続きの位置 (cursor) と添付の札 (fileToken) の保護に <c>AddDataProtection</c> を使う。
     /// </para>
     /// </summary>
     public sealed class RestApiService
@@ -49,7 +48,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             _design = design;
             _options = options;
             _logger = logger;
-            _reader = new RecordReader(moduleDataIO, design, options.MaxChildRecords);
+            _reader = new RecordReader(moduleDataIO, design, options.MaxChildRecords, options.MaxTotalChildRecords);
         }
 
         /// <summary>GET records/{module}: 一覧。クエリ文字列の filter・sort・fields・limit・cursor。</summary>
@@ -127,8 +126,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>PUT records/{module}/by/{field}/{value}: キーの項目の値で探して、あれば更新・無ければ追加。</summary>
         public Task<IActionResult> UpsertRecordAsync(HttpContext http, string module, string field, string value) => RunAsync(http, async () =>
         {
-            var (fields, version) = RecordRequests.ParseRecord(await ReadBodyAsync(http), module, null);
-            var result = await WriteAsync(http, new RecordOperation { Method = RecordMethod.Upsert, Module = module, KeyField = field, KeyText = Unescape(value), Version = Version(http, version), Fields = fields });
+            var body = await ReadBodyAsync(http);
+            //読んだレコードをそのまま送れるように id も受け取り、キーで見つかったレコードの id かを確かめる
+            var id = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out var sent) && sent.ValueKind == JsonValueKind.String ? sent.GetString()! : string.Empty;
+            var (fields, version) = RecordRequests.ParseRecord(body, module, id.Length == 0 ? null : id);
+            var result = await WriteAsync(http, new RecordOperation { Method = RecordMethod.Upsert, Module = module, Id = id, KeyField = field, KeyText = Unescape(value), Version = Version(http, version), Fields = fields });
             var path = (http.Request.PathBase + http.Request.Path).Value ?? string.Empty;
             return Saved(result, new PathString(path[..Math.Max(0, path.LastIndexOf("/by/", StringComparison.OrdinalIgnoreCase))]));
         });
@@ -157,25 +159,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var fileName = Path.GetFileName((http.Request.Query["fileName"].FirstOrDefault() ?? string.Empty).Trim());
             if (fileName.Length == 0) throw RecordException.Invalid("fileName", RecordErrorCodes.Required, Resources.RestApi_Required);
             var info = await _io.FileFieldDataIO.GetFileSaveInfoAsync(module, field);
+            if (!string.IsNullOrEmpty(design.DbColumnFileContent)) throw RecordException.Invalid(field, RecordErrorCodes.NotAllowed, Resources.RestApi_FileUseContent);
             if (!design.IsAllowedFileName(fileName)) throw RecordException.Invalid("fileName", RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_FileExtension, design.AllowedExtensions));
             LimitBody(http, info.MaxAllowedSize);
 
-            var files = new RecordFiles(http, _io);
-            string token;
-            long size;
-            if (!string.IsNullOrEmpty(design.DbColumnFileContent))
-            {
-                var content = await ReadAllAsync(http, info.MaxAllowedSize);
-                (token, size) = (await files.KeepContentAsync(module, field, fileName, content), content.Length);
-            }
-            else
-            {
-                var file = await _temporaryFiles.AddFileAsync(info, fileName, http.Request.Body);
-                size = (long)(file.FileSize ?? 0);
-                //要求の大きさの上限を付けられないサーバー (設定・テスト) でも、上限を超えたファイルの札は渡さない (実体は一時ファイルの掃除で消える)
-                if (size > info.MaxAllowedSize) throw TooLarge(info.MaxAllowedSize);
-                token = files.CreateToken(module, field, file.FileGuid!.Value, fileName, size);
-            }
+            var file = await _temporaryFiles.AddFileAsync(info, fileName, http.Request.Body);
+            var size = (long)(file.FileSize ?? 0);
+            //要求の大きさの上限を付けられないサーバー (設定・テスト) でも、上限を超えたファイルの札は渡さない (実体は一時ファイルの掃除で消える)
+            if (size > info.MaxAllowedSize) throw TooLarge(info.MaxAllowedSize);
+            var token = new RecordFiles(http, _io).CreateToken(module, field, file.FileGuid!.Value, fileName, size);
             return new RestApiResult(StatusCodes.Status200OK, new { fileToken = token, fileName, fileSize = size });
         });
 
@@ -276,7 +268,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             => _reader.FindModule(module).Fields.FirstOrDefault(e => e.Name == field) is FileFieldDesign file && RecordValues.HasColumn(file) ? file
                 : throw new RecordException(StatusCodes.Status404NotFound, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module, field));
 
-        RecordWriter Writer(HttpContext http) => new(_io, _design, new RecordFiles(http, _io), _options.IsUniqueViolation, _logger);
+        RecordWriter Writer(HttpContext http) => new(_io, _design, new RecordFiles(http, _io), _options.MaxChildRecords, _options.IsUniqueViolation, _logger);
 
         async Task<RecordWriteResult> WriteAsync(HttpContext http, RecordOperation operation) => (await Writer(http).ExecuteAsync([operation], isBatch: false))[0];
 

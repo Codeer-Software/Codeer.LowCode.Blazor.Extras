@@ -14,6 +14,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
     /// <summary>読む項目。Values = 値の項目 (リンク越しを含む)、Records = 子の一覧と埋め込み (その先で読む項目)。</summary>
     internal sealed class RecordSelection
     {
+        /// <summary>fields で一覧と埋め込みを辿れる段の上限 (自分の行を持つ一覧をいくらでも重ねさせない)。</summary>
+        public const int MaxRecordDepth = 5;
+
+        /// <summary>fields に書ける名前の数の上限。</summary>
+        public const int MaxFields = 1000;
+
+        //1 つの名前の区切りの上限 (リンクを辿る段を含む)
+        const int MaxSegments = 20;
+
         public List<string> Values { get; } = [];
         public Dictionary<string, RecordSelection> Records { get; } = [];
 
@@ -32,7 +41,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>
         /// fields の指定から作る。「項目名」「リンクの項目名.項目名」、子の一覧と埋め込みは「一覧の項目名」(値の項目の全部) か「一覧の項目名.項目名」。
         /// </summary>
-        public static RecordSelection Parse(DesignData design, ModuleDesign module, IEnumerable<string> fields, bool isOwnedRow = false)
+        public static RecordSelection Parse(DesignData design, ModuleDesign module, IReadOnlyCollection<string> fields)
+        {
+            if (fields.Count > MaxFields || fields.Any(IsTooLong))
+                throw RecordException.Invalid("fields", RecordErrorCodes.InvalidQuery, string.Format(Resources.RestApi_TooManyFields, MaxFields, MaxSegments));
+            return Parse(design, module, fields, isOwnedRow: false, depth: 0);
+        }
+
+        /// <summary>名前の区切りが多すぎるか。</summary>
+        public static bool IsTooLong(string name) => name.AsSpan().Count('.') >= MaxSegments;
+
+        static RecordSelection Parse(DesignData design, ModuleDesign module, IEnumerable<string> fields, bool isOwnedRow, int depth)
         {
             var selection = new RecordSelection();
             foreach (var group in fields.Select(e => e.Trim()).Distinct().GroupBy(e => e.Split('.')[0]))
@@ -40,10 +59,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 var field = module.Fields.FirstOrDefault(e => e.Name == group.Key);
                 if (field != null && RecordModule(design, field) is { } target)
                 {
+                    if (depth >= MaxRecordDepth) throw RecordException.Invalid("fields", RecordErrorCodes.InvalidQuery, string.Format(Resources.RestApi_FieldsTooDeep, MaxRecordDepth));
                     var inner = group.Where(e => e != group.Key).Select(e => e[(group.Key.Length + 1)..]).ToList();
                     selection.Records[group.Key] = group.Contains(group.Key) && inner.Count == 0
                         ? All(design, target.Module, withRecords: false, target.IsOwned)
-                        : Parse(design, target.Module, group.Contains(group.Key) ? inner.Concat(All(design, target.Module, false, target.IsOwned).Values) : inner, target.IsOwned);
+                        : Parse(design, target.Module, group.Contains(group.Key) ? inner.Concat(All(design, target.Module, false, target.IsOwned).Values) : inner, target.IsOwned, depth + 1);
                     continue;
                 }
                 foreach (var name in group)
@@ -71,8 +91,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
     /// <summary>
     /// 現在のユーザーの権限でレコードを読み、API の形にする。読むのは全部 <see cref="ModuleDataIO.GetListAsync(SearchCondition, int)"/> (権限・削除済みの除外・最大件数は本体が掛ける)。
     /// </summary>
-    internal sealed class RecordReader(ModuleDataIO io, DesignData design, int maxChildRecords)
+    internal sealed class RecordReader(ModuleDataIO io, DesignData design, int maxChildRecords, int maxTotalChildRecords = int.MaxValue)
     {
+        //この要求で読んだ子の行の数
+        long _childRecords;
+
         readonly Dictionary<string, bool> _linkedReadable = [];
 
         public ModuleDesign FindModule(string module) => design.Modules.Find(module) ?? throw RecordException.ModuleNotFound(module);
@@ -203,6 +226,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                         var reference = row.Fields.GetValueOrDefault(name) as ModuleFieldData;
                         if (reference == null && (await FindDeniedAsync(module, row, [name])).Contains(name)) continue;
                         if (string.IsNullOrEmpty(reference?.Id)) { fields[name] = null; continue; }
+                        CountChildRecords(1);
                         var record1 = await ReadAsync(FindModule(embedded.ModuleName), reference.Id, inner);
                         record1?.Remove("module");
                         if (record1 != null) fields[name] = record1;
@@ -223,6 +247,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     var condition = await CreateChildConditionAsync(module, row, child);
                     condition.LimitCount = Math.Min(maxChildRecords, child.Module.MaxReadCount ?? int.MaxValue);
                     var page = await ReadPageAsync(child.Module, condition, 0, inner);
+                    CountChildRecords(Math.Max(1, page.Items.Count));
                     var rows = new List<object?>();
                     foreach (var e in page.Items) rows.Add(await ToRecordAsync(child.Module, e, inner, withModule: false));
                     fields[name] = rows;
@@ -233,6 +258,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             }
             if (incomplete.Count > 0) record["incomplete"] = incomplete;
             return record;
+        }
+
+        void CountChildRecords(int count)
+        {
+            if ((_childRecords += count) > maxTotalChildRecords)
+                throw RecordException.Invalid("fields", RecordErrorCodes.TooManyRecords, string.Format(Resources.RestApi_TooManyChildRecords, maxTotalChildRecords));
         }
 
         /// <summary>子の一覧の行を読む条件 (親の値を入れたもの + 一覧の並び + Id)。</summary>

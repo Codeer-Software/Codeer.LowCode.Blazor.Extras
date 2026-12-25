@@ -8,10 +8,10 @@
 - **権限は画面と同じ**: 読み書きは全部、要求した人の `ModuleDataIO` を通る。モジュール・行・項目の権限、論理削除、最大件数、楽観ロック、保存時の処理 (ExecuteSql・添付・意味検索の索引・編集履歴・監査ログ) が画面の保存と同じに働く。
   API 用の権限の設定は無い。スクリプトの画面のイベント (`OnDataChanged` など) は動かない
 - **モジュールがそのまま資源になる**: モジュール名と項目名 (フィールド名) で指す。列の名前は出ない
-- **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ
+- **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ。読んだレコードの一部を直して丸ごと送り返せば、直した所だけが変わる
 - 公開する型は `RestApiService` と `RestApiOptions` だけ。ルートと認証はホストの Controller が持つ ([結線](#ホストの結線))
 
-以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [MCP サーバー](McpServer.md) の認可サーバーの節)。
+以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [認可サーバー](OAuthServer.md))。
 
 ## 口
 
@@ -69,12 +69,13 @@
 | 日時 (それ以外) | 読むと時差なし `"2026-04-01T09:00:00"`。時差つきで書くと、サーバーの現地時刻に直して保存する |
 | JSON | JSON のまま (オブジェクト)。書くと、書いたキーだけが変わる |
 | パスワード | 読めない。書くのは文字列 (保存時にハッシュになる) |
-| 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` か、消すなら `null` ([添付](#添付)) |
+| 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` (中身を DB の列に入れる項目は `{ "fileName", "content" }`) か、消すなら `null` ([添付](#添付)) |
 | 埋め込み (ModuleField) | `{ "id", "version", "fields" }` |
 | 子の一覧 (ListField・タグ) | `{ "id", "version", "fields" }` の配列 |
 
 書けない項目: 採番される Id・作成日時や更新者などサーバーが入れる項目・リンクの先の項目 (`Customer.Name`)・「更新禁止」の項目 (追加のときだけ書ける)。
-書くと `read_only` の誤りになる。
+追加で書くと `read_only` の誤りになる。更新では、今の値と同じなら変更なしとして通し、違えば `read_only` の誤りになる (読む権限の無い項目は、値によらず書けない)。
+楽観ロックの無いモジュールでは、読んだ後にほかの人が更新していると `UpdatedAt` などが今の値と違うので `read_only` になる。読み直すか、直す項目だけを送る。
 
 ## 読む
 
@@ -93,6 +94,11 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order
 | `Customer.Name` | リンクの先の項目 (その先も `Customer.Region.Name`)。画面に置いていなくてもよい |
 | `Items` | 子の一覧 (行の値の項目の全部) |
 | `Items.Product` / `Items.Parts` | 子の行の項目 / 孫の一覧 |
+
+一覧と埋め込みを辿れるのは 5 段まで。書ける名前は 1000 個まで、1 つの名前の区切りは 20 段まで。
+
+1 回の応答で読む子の行には、合計の上限がある (既定 10000。一覧の応答では全部のレコードの分を合わせる。行の無い一覧と埋め込みも 1 件と数える)。
+超えると 400 (`errors` の `code` は `too_many_records`) になるので、`fields` を絞るか `limit` を下げる。
 
 応答の `ETag` ヘッダーは `version` と同じ値。無いレコードと、読む権限の無いレコードは、どちらも 404。
 
@@ -217,9 +223,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
   "https://example.com/api/v1/records/Order/12" -d '{ "fields": { "Amount": 1500, "Memo": null } }'
 ```
 
-- 変わるのは書いた項目だけ。今と同じ値だけなら何も保存しない (版も進まない)
+- 変わるのは書いた項目だけ。今と同じ値だけなら何も保存しない (版も進まない)。読んだレコードを丸ごと (`module`・`id`・`version` も含めて) 送ってよい
 - 楽観ロックのあるモジュールでは、読んだときの版が要る。`If-Match` ヘッダーか、本文の `"version"` に書く。無ければ 428。
-  読んだ後にほかの人が変えていたら 409 (`version_conflict`)。読み直してからやり直す
+  読んだ後にほかの人が変えていたら 409 (`version_conflict`。書いた値の誤りより先に返る)。読み直してからやり直す
 - 版に `*` を書くと、今の版で保存する (ほかの人の変更を見ずに、書いた項目を上書きする)
 - 論理削除のモジュールの削除にも版が要る。物理削除は版が無くてもよい (書けば比べる)
 
@@ -239,7 +245,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - 親への結び付きと、一覧の条件の固定値はサーバーが入れる。違う値は書けない
 - 親の版に `*` を書いた要求では、子の行の版は省ける
 - 子の行だけを変えても、親は更新されたことになる (親の版と更新日時が進む)
-- 「列に JSON で保存する」一覧と「完全洗い替え」の一覧は、書いた配列が行の全部になる (書かない行は消える)
+- 「列に JSON で保存する」一覧と「完全洗い替え」の一覧は、書いた配列が行の全部になる (書かない行は消える)。今と同じ内容なら何も変わらない
+- 「完全洗い替え」の一覧は、今の行が 1 回に返せる行数 (既定 1000) を超えていると書けない (`not_allowed`。読めなかった行を消さないため)。その一覧を書かなければ、ほかの項目は保存できる
+- 「完全洗い替え」の一覧の行と、「更新行を削除して追加」の一覧で変える行は、保存で作り直されて `id` が変わる。下に一覧の行がある行は作り直せない (`not_allowed`)。参照するだけの一覧は、親と一緒に削除する設定か、作り直しで変わる行の `id` に結び付いているときだけ
 
 埋め込み (ModuleField) は、まだ無ければ追加し、あれば更新する。外す・別のレコードに替えることはできない。
 
@@ -252,6 +260,7 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json
   "https://example.com/api/v1/records/Customer/by/Code/C-001" -d '{ "version": "*", "fields": { "Name": "青空商事" } }'
 ```
 
+- 読んだレコードを丸ごと送るときの `id` は、キーで見つかったレコードのものでなければ誤り
 - 無ければ追加 (201。キーの項目にも値が入る。`fields` にキーと違う値は書けない)、1 件なら更新 (200)、2 件以上なら 409 (`duplicate`)
 - 楽観ロックのあるモジュールは、更新になったときのために版が要る (`*` でよい)。`*` 以外の版を書いて、レコードが無ければ 409
 - 探すのは、その人が読めるレコードだけ。読めないレコードに同じ値があると追加になるので、キーの列には DB の一意制約を付けておく (重なれば 409 になる)。同時に 2 つの要求が追加するときも、守るのは一意制約
@@ -289,7 +298,14 @@ curl -OJ -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/O
 ```
 
 - 本文はファイルの中身そのもの (multipart ではない)。大きさの上限と拡張子は、添付の項目の設計のとおり
-- `fileToken` は、アップロードした本人が、同じモジュールの同じ項目に使える。保存に使うか、一時ファイルの掃除で消えると使えなくなる (DB の列に中身を入れる項目では、アップロードから 1 時間)
+- `fileToken` は、アップロードした本人が、同じモジュールの同じ項目に使える。保存に使うか、一時ファイルの掃除で消えると使えなくなる
+- ファイルの中身を DB の列に入れる項目は、アップロードせずに、レコードの本文に base64 で書く (子の行・batch・upsert でも同じ)。
+  拡張子と大きさ (項目の設定。既定 10 MB) に合わなければ `errors` に場所つきで返る。本文の全体は `MaxRequestBodyBytes` (既定 16 MB = 中身で 12 MB ほど) まで。base64 は中身より 3 割ほど大きくなるので、大きいファイルを受けるアプリはこの上限を上げる
+
+  ```json
+  { "fields": { "Photo": { "fileName": "a.png", "content": "iVBORw0KGgo..." } } }
+  ```
+- 入れ方を取り違えると 400 (`not_allowed`)。`message` に正しい入れ方が入る
 - ダウンロードは `Range` と `If-None-Match` に対応する
 
 ## エラー
@@ -320,7 +336,7 @@ curl -OJ -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/O
 | 500 | `server_error` | サーバーの失敗。原文は出さない (サーバーのログに `requestId` と一緒に残る) |
 | 元の状態 | `unreverted` | 保存は失敗したが、`unreverted` に並ぶレコードへの書き込みは残っている (トランザクションに入らない外部サービスのデータソース) |
 
-`errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query`。
+`errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query` / `too_many_records`。
 
 401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 (ホスト) が返す。
 
@@ -334,7 +350,6 @@ curl -OJ -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/O
 
 ```csharp
 builder.Services.AddDataProtection();              //続きの位置 (cursor) と添付の札 (fileToken) の保護
-builder.Services.AddDistributedMemoryCache();      //DB の列に入れる添付の一時置き場 (複数インスタンスでは共有のキャッシュ)
 builder.Services.AddSingleton(new RestApiOptions
 {
     IsUniqueViolation = e => e is PostgresException { SqlState: "23505" },   //DB の一意制約の違反 (例外の型は DB ごと)
@@ -400,10 +415,11 @@ public class RecordWritesController(RestApiService api) : ControllerBase
 | 項目 | 既定 | 内容 |
 |---|---|---|
 | `DefaultLimit` / `MaxLimit` | 100 / 500 | 一覧の件数の既定と上限 |
-| `MaxChildRecords` | 1000 | 1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと) |
+| `MaxChildRecords` | 1000 | 1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと)。「完全洗い替え」の一覧を書ける行数の上限でもある |
+| `MaxTotalChildRecords` | 10000 | 1 回の応答で読む子の行の合計の上限 |
 | `MaxGroups` | 1000 | 集計のグループ数の上限 |
 | `MaxBatchOperations` | 100 | batch の操作の数の上限 |
-| `MaxRequestBodyBytes` | 10 MB | JSON の本文の大きさの上限 |
+| `MaxRequestBodyBytes` | 16 MB | JSON の本文の大きさの上限 (本文に書く添付の base64 を含む) |
 | `FiscalYearStartMonth` | 1 | 集計の年度の開始月の既定 |
 | `IsUniqueViolation` | なし | 例外が一意制約の違反かを見分ける関数。渡さないと、重なりは 500 になる |
 | `ShowServerErrorDetail` | false | サーバーの失敗の原文を応答に出す (開発環境だけ) |

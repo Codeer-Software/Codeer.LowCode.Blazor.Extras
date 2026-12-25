@@ -35,6 +35,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public const string NotAllowed = "not_allowed";
         public const string UnknownRef = "unknown_ref";
         public const string InvalidFileToken = "invalid_file_token";
+        public const string TooManyRecords = "too_many_records";
         public const string InvalidQuery = "invalid_query";
     }
 

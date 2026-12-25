@@ -64,7 +64,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
             foreach (var sql in Schema) await ExecuteAsync(sql);
             Design = CreateDesign();
-            _services = new ServiceCollection().AddLogging().AddDataProtection().Services.AddDistributedMemoryCache().AddMvcCore().Services
+            _services = new ServiceCollection().AddLogging().AddDataProtection().Services.AddMvcCore().Services
                 .AddSingleton(new AuditLogger(new AuditLogSettings { Enabled = true }, [Audit])).BuildServiceProvider();
         }
 

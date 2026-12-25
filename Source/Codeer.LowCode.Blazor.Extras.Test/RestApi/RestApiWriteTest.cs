@@ -2,6 +2,7 @@ using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
+using System.Text;
 using System.Text.Json;
 
 namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
@@ -134,9 +135,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             await ExecuteAsync("UPDATE AppUsers SET Rank = 30 WHERE Id = '2'");
             await UpdateAsync("Order", "1", F(new { Address = new { fields = new { City = "津" } } }), "*");
             var before = await GetAsync("Order", "1");
-            var editable = before.Fields.EnumerateObject().Where(e => e.Name is not ("ReadOnlyItems")).ToDictionary(e => e.Name, e => e.Value);
-            editable.Remove("UpdatedAt");
-            var reply = await UpdateAsync("Order", "1", F(editable, before.Version));
+            var reply = await UpdateAsync("Order", "1", F(before.Fields, before.Version));
             Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
             Assert.That(reply.Version, Is.EqualTo(before.Version));
             Assert.That(LastAudit!.Event.Targets, Is.Empty);
@@ -343,6 +342,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var tags = (await GetAsync("Code", "B", "Tags")).Fields.GetProperty("Tags");
             Assert.That(tags.EnumerateArray().Select(e => e.GetProperty("fields").GetProperty("Name").GetString()), Is.EqualTo(new[] { "赤", "青" }));
             await ExecuteAsync("UPDATE Codes SET Tags = '[{\"name\":\"赤\",\"no\":1},{\"name\":\"青\",\"no\":2,\"other\":true}]' WHERE Code = 'B'");
+            await ExecuteAsync("UPDATE Codes SET Tags = '[{\"no\":9,\"other\": true}]' WHERE Code = 'A/1'");
+            Assert.That((await UpdateAsync("Code", "A/1", (await GetAsync("Code", "A/1")).Json)).Status, Is.EqualTo(200), "今の行に必須の値が無くても、送り返しは変更なし");
+            Assert.That(await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'A/1'"), Is.EqualTo("[{\"no\":9,\"other\": true}]"));
             tags = (await GetAsync("Code", "B", "Tags")).Fields.GetProperty("Tags");
             Assert.That((await UpdateAsync("Code", "B", F(new { Tags = new[] { tags[1] } }))).Status, Is.EqualTo(200));
             Assert.That((string?)await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'B'"), Does.Contain("other").And.Not.Contain("赤"), "読んだ行をそのまま書けば、結線の無いキーも残る");
@@ -488,14 +490,292 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await UpdateAsync("Order", "1", F(new { File = new { fileToken } }), "*")).Errors, Is.EqualTo(new[] { "File:invalid_file_token" }));
         }
 
-        [Test]
-        public async Task DBの列に入れる添付も同じ口で扱える()
+        static string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+
+        async Task<string> ContentAsync(string id)
         {
-            var fileToken = (await UploadAsync("Blob", "File", "b.bin", "列の中")).Json.GetProperty("fileToken").GetString();
-            var created = await CreateAsync("Blob", F(new { File = new { fileToken } }));
+            var download = await DownloadAsync("Blob", id, "File");
+            return download.Status == 200 ? Encoding.UTF8.GetString(download.Content) : download.Status.ToString();
+        }
+
+        [Test]
+        public async Task DBの列に入れる添付は本文に中身を書く()
+        {
+            var created = await CreateAsync("Blob", F(new { File = new { fileName = "b.bin", content = Base64("列の中") } }));
             Assert.That(created.Status, Is.EqualTo(201), created.ToString());
-            var download = await DownloadAsync("Blob", created.Id, "File");
-            Assert.That(System.Text.Encoding.UTF8.GetString(download.Content), Is.EqualTo("列の中"), download.ToString());
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("列の中"));
+
+            //読んだ形の送り返しは変更なし
+            var read = await GetAsync("Blob", created.Id);
+            Assert.That(read.Fields.GetProperty("File").GetProperty("fileName").GetString(), Is.EqualTo("b.bin"));
+            Assert.That((await UpdateAsync("Blob", created.Id, read.Json)).Status, Is.EqualTo(200));
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("列の中"));
+
+            Assert.That((await UpdateAsync("Blob", created.Id, F(new { File = new { fileName = "c.bin", content = Base64("差し替え") } }))).Status, Is.EqualTo(200));
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("差し替え"));
+            Assert.That((await UpsertAsync("Blob", "Id", created.Id, F(new { File = new { fileName = "c.bin", content = Base64("upsert") } }))).Status, Is.EqualTo(200));
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("upsert"));
+            var batch = await CallAsync((x, h) => x.BatchAsync(h), CreateHttp(body: JsonSerializer.SerializeToUtf8Bytes(new { operations = new object[]
+            {
+                new { method = "create", module = "Blob", fields = new { File = new { fileName = "1.bin", content = Base64("一つ目") } } },
+                new { method = "create", module = "Blob", fields = new { File = new { fileName = "2.bin", content = Base64("二つ目") } } },
+            } })));
+            Assert.That(batch.Status, Is.EqualTo(200), batch.ToString());
+            Assert.That(await ContentAsync(batch.Json.GetProperty("results")[1].GetProperty("id").GetString()!), Is.EqualTo("二つ目"));
+
+            Assert.That((await UpdateAsync("Blob", created.Id, F(new { File = (object?)null }))).Status, Is.EqualTo(200));
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("404"));
+        }
+
+        [Test]
+        public async Task DBの列に入れる添付は子の行にも書ける()
+        {
+            await ExecuteAsync("ALTER TABLE Blobs ADD COLUMN OwnerCode TEXT");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            Design.Modules.Find("Blob")!.Fields.Add(new TextFieldDesign { Name = "OwnerCode", DbColumn = "OwnerCode" });
+            Design.Modules.Find("Code")!.Fields.Add(new ListFieldDesign
+            {
+                Name = "Files", CanCreate = true, CanUpdate = true, CanDelete = true,
+                SearchCondition = new SearchCondition("Blob") { Condition = new FieldVariableMatchCondition { SearchTargetVariable = "OwnerCode.Value", Comparison = MatchComparison.Equal, Variable = "Id.Value" } },
+            });
+            var reply = await UpdateAsync("Code", "B", F(new { Files = new[] { new { fields = new { File = new { fileName = "a.bin", content = Base64("子") } } } } }));
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            Assert.That(await ContentAsync((await ScalarAsync("SELECT Id FROM Blobs WHERE OwnerCode = 'B'"))!.ToString()!), Is.EqualTo("子"));
+            Assert.That((await UpdateAsync("Code", "B", F(new { Files = new[] { new { fields = new { File = new { fileName = "a.bin", content = "???" } } } } }))).Errors, Is.EqualTo(new[] { "Files[0].File.content:invalid_type" }));
+        }
+
+        [Test]
+        public async Task 本文に書く添付の誤りと_入れ方の取り違えは理由を返す()
+        {
+            var file = (FileFieldDesign)Design.Modules.Find("Blob")!.Fields.First(e => e.Name == "File");
+            (file.AllowedExtensions, file.MaxAllowedSize) = (".bin", 10);
+            async Task<string[]> ErrorsAsync(object value) => [.. (await CreateAsync("Blob", F(new { File = value }))).Errors];
+            Assert.That(await ErrorsAsync(new { fileName = "a.bin", content = Base64(new string('x', 11)) }), Is.EqualTo(new[] { "File.content:too_large" }));
+            Assert.That(await ErrorsAsync(new { fileName = "a.exe", content = "" }), Is.EqualTo(new[] { "File.fileName:invalid_value" }));
+            Assert.That(await ErrorsAsync(new { content = "" }), Is.EqualTo(new[] { "File.fileName:required" }));
+            Assert.That(await ErrorsAsync(new { fileName = "a.bin", content = "base64 でない" }), Is.EqualTo(new[] { "File.content:invalid_type" }));
+            Assert.That(await ErrorsAsync(new { fileName = "a.bin", content = 1 }), Is.EqualTo(new[] { "File.content:invalid_type" }));
+            Assert.That(await ErrorsAsync(new { fileToken = "x" }), Is.EqualTo(new[] { "File:not_allowed" }));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Blobs"), Is.EqualTo(0));
+            Assert.That((await CreateAsync("Blob", F(new { File = new { fileName = "a.bin", content = Base64("0123456789") } }))).Status, Is.EqualTo(201), "ちょうど上限");
+
+            var upload = await UploadAsync("Blob", "File", "a.bin", "x");
+            Assert.That((upload.Status, upload.Errors.Single()), Is.EqualTo((400, "File:not_allowed")));
+            Assert.That(upload.ToString(), Does.Contain("base64"));
+            var stored = await UpdateAsync("Order", "1", F(new { File = new { fileName = "a.txt", content = Base64("x") } }), "*");
+            Assert.That(stored.Errors, Is.EqualTo(new[] { "File:not_allowed" }));
+
+            Options.MaxRequestBodyBytes = 100;
+            Assert.That((await CreateAsync("Blob", F(new { File = new { fileName = "a.bin", content = new string('A', 200) } }))).Status, Is.EqualTo(413));
+        }
+
+        #endregion
+
+        #region 読んだレコードの送り返し
+
+        //Order の全部 (システムの項目・リンク越し・子の一覧・孫・埋め込み・JSON・添付) に値を入れる
+        const string AllFields = "Title,Amount,Status,OrderedOn,StartsAt,LocalAt,Customer,Customer.Name,OwnerId,IsUrgent,Memo,Fixed,File,Extra,Color,Size,CreatedAt,UpdatedAt,Creator,"
+            + "Address,Items,Items.Order,Items.Order.Title,Items.CreatedAt,Items.Parts,Items.Parts.Name,ReadOnlyItems";
+
+        async Task PrepareAsync(ListReplaceMode mode)
+        {
+            await ExecuteAsync("UPDATE AppUsers SET Rank = 30 WHERE Id = '2'");
+            await ExecuteAsync("ALTER TABLE Orders ADD COLUMN CreatedAt DATETIME");
+            await ExecuteAsync("ALTER TABLE Orders ADD COLUMN Creator TEXT");
+            await ExecuteAsync("ALTER TABLE Items ADD COLUMN CreatedAt DATETIME");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            var order = Design.Modules.Find("Order")!;
+            order.Fields.Add(new DateTimeFieldDesign { Name = "CreatedAt", DbColumn = "CreatedAt", SaveAsUtc = true });
+            order.Fields.Add(new TextFieldDesign { Name = "Creator", DbColumn = "Creator" });
+            Design.Modules.Find("Item")!.Fields.Add(new DateTimeFieldDesign { Name = "CreatedAt", DbColumn = "CreatedAt" });
+            ((ListFieldDesign)order.Fields.First(e => e.Name == "Items")).ReplaceMode = mode;
+            var token = (await UploadAsync("Order", "File", "a.txt", "abc")).Json.GetProperty("fileToken").GetString();
+            var prepared = await UpdateAsync("Order", "1", F(new { File = new { fileToken = token }, Address = new { fields = new { City = "津" } } }), "*");
+            Assert.That(prepared.Status, Is.EqualTo(200), prepared.ToString());
+            await ExecuteAsync("UPDATE Orders SET CreatedAt = '2026-01-02 03:04:05.678', Creator = '9', Fixed = '固定'");
+            await ExecuteAsync("UPDATE Items SET CreatedAt = '2026-01-02 03:04:05'");
+        }
+
+        async Task<string> DumpAsync()
+        {
+            var text = new StringBuilder();
+            foreach (var table in new[] { "Orders", "Items", "Parts", "Addresses" })
+                foreach (var row in await QueryAsync($"SELECT * FROM {table} ORDER BY Id")) text.AppendLine(table + " " + string.Join("|", row.Select(e => $"{e.Key}={e.Value}")));
+            return text.ToString();
+        }
+
+        [TestCase(ListReplaceMode.None)]
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 読んだレコードの丸ごとの送り返しは何も変えず_1項目だけ直せばその項目だけ変わる(ListReplaceMode mode)
+        {
+            await PrepareAsync(mode);
+            var before = await DumpAsync();
+            var submits = 0;
+            Interceptor = new CountSubmits(() => submits++);
+            foreach (var fields in new[] { null, AllFields })
+            {
+                var read = await GetAsync("Order", "1", fields);
+                Assert.That(read.Status, Is.EqualTo(200), read.ToString());
+                var same = await UpdateAsync("Order", "1", read.Json);
+                Assert.That((same.Status, same.Json.TryGetProperty("version", out var v) ? v.GetString() : null), Is.EqualTo((200, read.Version)), same.ToString());
+                Assert.That(await DumpAsync(), Is.EqualTo(before));
+                Assert.That(submits, Is.Zero, "変更が無ければ保存を呼ばない");
+            }
+
+            var edited = System.Text.Json.Nodes.JsonNode.Parse((await GetAsync("Order", "1", AllFields)).Json.GetRawText())!;
+            edited["fields"]!["Amount"] = 555;
+            var reply = await UpdateAsync("Order", "1", edited.ToJsonString());
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            string Mask(string dump) => System.Text.RegularExpressions.Regex.Replace(dump, @"(UpdatedAt=[^|]*|Ver=\d+|Amount=[\d.]+)", "*");
+            var after = await DumpAsync();
+            Assert.That(Mask(after), Is.EqualTo(Mask(before)));
+            Assert.That(after, Does.Contain("Amount=555"));
+            Assert.That(after.Split('\n').Where(e => !e.StartsWith("Orders")), Is.EqualTo(before.Split('\n').Where(e => !e.StartsWith("Orders"))));
+        }
+
+        sealed class CountSubmits(Action onSubmit) : Codeer.LowCode.Blazor.DataIO.IModuleDataIOInterceptor
+        {
+            public Task<List<Codeer.LowCode.Blazor.DataIO.ModuleSubmitResult>> SubmitAsync(Codeer.LowCode.Blazor.DataIO.ModuleDataIO io, Codeer.LowCode.Blazor.DataIO.SubmitContext context,
+                List<Codeer.LowCode.Blazor.DataIO.ModuleSubmitData> transactionData, Func<Task<List<Codeer.LowCode.Blazor.DataIO.ModuleSubmitResult>>> next)
+            {
+                onSubmit();
+                return next();
+            }
+            public Task GetListAsync(Codeer.LowCode.Blazor.DataIO.ModuleDataIO io, SearchCondition condition, Codeer.LowCode.Blazor.Utils.Paging<Codeer.LowCode.Blazor.Repository.Data.ModuleData> result) => Task.CompletedTask;
+        }
+
+        [Test]
+        public async Task 書けない項目は今の値と違えば誤り_追加では同じ値でも誤り()
+        {
+            await PrepareAsync(ListReplaceMode.None);
+            var fields = (await GetAsync("Order", "1", AllFields)).Fields;
+            Assert.That((await UpdateAsync("Order", "1", F(new Dictionary<string, object?> { ["CreatedAt"] = "2020-01-01T00:00:00Z", ["Creator"] = null, ["Customer.Name"] = "x", ["Fixed"] = "x" }), "*")).Errors,
+                Is.EquivalentTo(new[] { "CreatedAt:read_only", "Creator:read_only", "Customer.Name:read_only", "Fixed:read_only" }));
+            Assert.That((await UpdateAsync("Order", "1", F(new { CreatedAt = "2026-01-02T12:04:05.678+09:00" }), "*")).Status, Is.EqualTo(200), "書き方が違っても同じ時刻");
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = new[] { new { id = "1", fields = new { CreatedAt = "2020-01-01T00:00:00" } } } }), "*")).Errors, Is.EqualTo(new[] { "Items[0].CreatedAt:read_only" }));
+            Assert.That((await CreateAsync("Order", F(new Dictionary<string, object?> { ["Title"] = "a", ["CreatedAt"] = fields.GetProperty("CreatedAt"), ["Customer.Name"] = "青空商事" }))).Errors,
+                Is.EquivalentTo(new[] { "CreatedAt:read_only", "Customer.Name:read_only" }));
+        }
+
+        [Test]
+        public async Task 読めない項目は今の値と同じかを応答で区別しない()
+        {
+            var customer = Design.Modules.Find("Customer")!;
+            customer.UserReadCondition.ModuleName = "AppUser";
+            customer.UserReadCondition.Condition = Codeer.LowCode.Blazor.Repository.Match.MultiMatchCondition.And(new FieldValueMatchCondition { SearchTargetVariable = "Rank.Value", Comparison = MatchComparison.GreaterThan, Value = MultiTypeValue.Create(20) });
+            foreach (var name in new[] { "青空商事", "違う" })
+                Assert.That((await UpdateAsync("Order", "1", F(new Dictionary<string, object?> { ["Customer.Name"] = name }), "*")).Errors, Is.EqualTo(new[] { "Customer.Name:read_only" }));
+
+            var order = Design.Modules.Find("Order")!;
+            order.Fields.OfType<PermissionFieldDesign>().Single().TargetFields.Add("Creator");
+            await ExecuteAsync("ALTER TABLE Orders ADD COLUMN Creator TEXT DEFAULT '9'");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            order.Fields.Add(new TextFieldDesign { Name = "Creator", DbColumn = "Creator" });
+            foreach (var value in new[] { "9", "x", null })
+                Assert.That((await UpdateAsync("Order", "1", F(new { Creator = value }), "*")).Errors, Is.EqualTo(new[] { "Creator:read_only" }));
+            //書く権限の無い (読む権限も無い) 項目への書き込みは、値によらず 403
+            foreach (var value in new[] { "内緒", "x" }) Assert.That((await UpdateAsync("Order", "1", F(new { Memo = value }), "*")).Status, Is.EqualTo(403));
+        }
+
+        [Test]
+        public async Task 読んだ後に変わっていれば_書けない項目の違いより先に409()
+        {
+            await PrepareAsync(ListReplaceMode.None);
+            var read = await GetAsync("Order", "1");
+            Assert.That((await UpdateAsync("Order", "1", F(new { Title = "先に変更" }), "*")).Status, Is.EqualTo(200));
+            var reply = await UpdateAsync("Order", "1", read.Json);
+            Assert.That((reply.Status, reply.Code), Is.EqualTo((409, "version_conflict")), reply.ToString());
+        }
+
+        [Test]
+        public async Task upsertの更新でも読んだレコードをそのまま送れる()
+        {
+            var read = await GetAsync("Code", "B");
+            Assert.That((await UpsertAsync("Code", "Email", "b@example.com", read.Json)).Status, Is.EqualTo(200));
+            var other = System.Text.Json.Nodes.JsonNode.Parse(read.Json.GetRawText())!;
+            other["id"] = "A/1";
+            Assert.That((await UpsertAsync("Code", "Email", "b@example.com", other.ToJsonString())).Errors, Is.EqualTo(new[] { "id:invalid_value" }));
+            Assert.That((await UpsertAsync("Code", "Email", "none@example.com", new { id = "B", fields = new { Name = "x" } })).Errors, Is.EqualTo(new[] { "id:invalid_value" }));
+        }
+
+        [Test]
+        public async Task 完全洗い替えの一覧は変わったときだけ入れ替える()
+        {
+            await PrepareAsync(ListReplaceMode.All);
+            await ExecuteAsync("DELETE FROM Parts");
+            var items = (await GetAsync("Order", "1", "Items")).Fields.GetProperty("Items");
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = new[] { items[1], items[0] } }), "*")).Status, Is.EqualTo(200));
+            Assert.That(await ScalarAsync("SELECT GROUP_CONCAT(Id) FROM Items"), Is.EqualTo("1,2,3,4"), "順が違うだけなら同じ");
+
+            var edited = System.Text.Json.Nodes.JsonNode.Parse(items.GetRawText())!;
+            edited[0]!["fields"]!["Qty"] = 7;
+            var reply = await UpdateAsync("Order", "1", F(new { Items = edited }), "*");
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            Assert.That((await QueryAsync("SELECT Product, Qty FROM Items WHERE OrderId = 1 AND Kind = 'A' ORDER BY Id")).Select(e => $"{e["Product"]}{e["Qty"]}"), Is.EqualTo(new[] { "天板7", "脚4" }));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = Array.Empty<object>() }), "*")).Status, Is.EqualTo(200));
+            Assert.That(await ScalarAsync("SELECT GROUP_CONCAT(Product) FROM Items"), Is.EqualTo("別の種類,背もたれ"));
+        }
+
+        [Test]
+        public async Task 読み切れない完全洗い替えの一覧は断り_ほかの項目は書ける()
+        {
+            await PrepareAsync(ListReplaceMode.All);
+            Options.MaxChildRecords = 1;
+            var read = await GetAsync("Order", "1");
+            Assert.That(read.Json.GetProperty("incomplete").EnumerateArray().Select(e => e.GetString()), Does.Contain("Items"));
+            Assert.That((await UpdateAsync("Order", "1", read.Json)).Errors, Is.EqualTo(new[] { "Items:not_allowed" }));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = Array.Empty<object>() }), "*")).Errors, Is.EqualTo(new[] { "Items:not_allowed" }));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Items"), Is.EqualTo(4));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Title = "a" }), "*")).Status, Is.EqualTo(200));
+        }
+
+        [Test]
+        public async Task 完全洗い替えも一覧が許す操作だけできる()
+        {
+            var list = (ListFieldDesign)Design.Modules.Find("Order")!.Fields.First(e => e.Name == "Items");
+            list.ReplaceMode = ListReplaceMode.All;
+            (list.CanUpdate, list.CanDelete) = (false, false);
+            await ExecuteAsync("DELETE FROM Parts");
+            var items = (await GetAsync("Order", "1", "Items")).Fields.GetProperty("Items");
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = items }), "*")).Status, Is.EqualTo(200));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = new object[] { items[0] } }), "*")).Errors, Is.EqualTo(new[] { "Items:not_allowed" }));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = new object[] { items[0], new { id = "2", fields = new { Qty = 5 } } } }), "*")).Errors, Is.EqualTo(new[] { "Items[1]:not_allowed" }));
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 作り直す行の下に行があれば断る(ListReplaceMode mode)
+        {
+            await PrepareAsync(mode);
+            var items = (await GetAsync("Order", "1", "Items")).Fields.GetProperty("Items");
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = new object[] { new { id = "1", fields = new { Qty = 5 } }, items[1] } }), "*")).Errors, Is.EqualTo(new[] { "Items[0]:not_allowed" }));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Parts"), Is.EqualTo(1));
+        }
+
+        [TestCase("DeleteTogether", ListReplaceMode.All, false)]
+        [TestCase("DeleteTogether", ListReplaceMode.UpdateAsDeleteInsert, false)]
+        [TestCase("Reference", ListReplaceMode.All, false)]
+        [TestCase("Reference", ListReplaceMode.UpdateAsDeleteInsert, false)]
+        [TestCase("ReferenceByOtherValue", ListReplaceMode.All, true)]
+        [TestCase("ReferenceByOtherValue", ListReplaceMode.UpdateAsDeleteInsert, true)]
+        public async Task 編集しない一覧も_行と一緒に消えるか結び付きが切れるなら作り直しを断る(string kind, ListReplaceMode mode, bool canWrite)
+        {
+            await PrepareAsync(mode);
+            var parts = (ListFieldDesign)Design.Modules.Find("Item")!.Fields.First(e => e.Name == "Parts");
+            parts.CanCreate = parts.CanUpdate = parts.CanDelete = false;
+            parts.DeleteTogether = kind == "DeleteTogether";
+            if (kind == "ReferenceByOtherValue")
+            {
+                parts.SearchCondition.Condition = new FieldVariableMatchCondition { SearchTargetVariable = "Name.Value", Comparison = MatchComparison.Equal, Variable = "Product.Value" };
+                await ExecuteAsync("UPDATE Parts SET Name = '天板'");
+            }
+            var items = (await GetAsync("Order", "1", "Items")).Fields.GetProperty("Items");
+            var reply = await UpdateAsync("Order", "1", F(new { Items = new object[] { new { id = "1", fields = new { Qty = 5 } }, items[1] } }), "*");
+            if (canWrite) Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            else Assert.That(reply.Errors, Is.EqualTo(new[] { "Items[0]:not_allowed" }), reply.ToString());
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Items WHERE Product = '天板' AND Qty = 5"), Is.EqualTo(canWrite ? 1 : 0));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Parts"), Is.EqualTo(1));
         }
 
         #endregion

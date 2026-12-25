@@ -13,12 +13,13 @@ using System.Text.Json;
 namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
 {
     /// <summary>レコードを書く道具 (create_record / update_record / delete_record)。値の形・検査・楽観ロックはレコード API と同じ <see cref="RecordWriter"/>。</summary>
-    internal sealed class RecordWriteTools(Func<string, Task<ModuleDataAccessScope>> openScope, Func<DesignData?> design, Func<Exception, bool>? isUniqueViolation, ILogger? logger)
+    internal sealed class RecordWriteTools(Func<string, Task<ModuleDataAccessScope>> openScope, Func<DesignData?> design, ModuleDataAccessToolSet readTools, int maxChildRecords, Func<Exception, bool>? isUniqueViolation, ILogger? logger)
     {
         const string FieldsDescription = "書く項目。{ 項目名: 値 }。項目名は describe_module のフィールド名。候補値・リンクは表示名ではなく値 (コード・Id) だけを書く。"
             + "日付は \"yyyy-MM-dd\"、日時は \"yyyy-MM-ddTHH:mm:ss\" (UTC で保存する項目は末尾に Z)、数値は数値、空にするなら null。"
-            + "子の一覧は変える行だけの配列: 足す行は { \"fields\": {...} }、変える行は { \"id\": \"...\", \"version\": \"...\", \"fields\": {...} }、消す行は { \"id\": \"...\", \"version\": \"...\", \"delete\": true }。書かない行はそのまま残る。"
-            + "埋め込んだレコードは { \"fields\": {...} }。";
+            + "子の一覧は変える行だけの配列: 足す行は { \"fields\": {...} }、変える行は { \"id\": \"...\", \"version\": \"...\", \"fields\": {...} }、消す行は { \"id\": \"...\", \"version\": \"...\", \"delete\": true }。書かない行はそのまま残る (「完全洗い替え」の一覧と、列に JSON で持つ一覧だけは、書いた配列が行の全部になり、書かない行は消える。get_record が行の全部を返さない (truncated が true か、行を含めていない) ときは、この 2 種の一覧への書き込みは断られ、何も保存されない。ユーザーにアプリの画面で直すよう伝える)。"
+            + "埋め込んだレコードは { \"fields\": {...} }。"
+            + "添付は、ファイルの中身を DB の列に入れる項目だけ { \"fileName\": \"a.pdf\", \"content\": \"<base64>\" } で書ける (外すなら null)。保存先に置く項目の添付は、この道具では入れられない。";
 
         public const string Instructions =
             "書く権限を許可された接続では、create_record / update_record / delete_record でレコードを追加・更新・削除できます (書けるのは、今のユーザーがアプリの画面で書けるものだけです)。\n"
@@ -60,7 +61,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
                 var current = design() ?? throw RecordException.ModuleNotFound(operation.Module);
                 await using var scope = await openScope(LoginPrincipal.GetUserId(http.User));
                 await scope.ModuleDataIO.AuthorizationChecker.CheckAppAccessAsync();
-                var writer = new RecordWriter(scope.ModuleDataIO, current, new RecordFiles(http, scope.ModuleDataIO), isUniqueViolation, logger);
+                var writer = new RecordWriter(scope.ModuleDataIO, current, new RecordFiles(http, scope.ModuleDataIO), maxChildRecords, isUniqueViolation, logger,
+                    (module, id) => readTools.FindWholeListsAsync(scope.ModuleDataIO, current, module, id));
                 var result = (await writer.ExecuteAsync([operation], isBatch: false))[0];
                 var body = new Dictionary<string, object?> { ["id"] = result.Id, ["status"] = result.Status };
                 if (result.Version != null) body["version"] = result.Version;

@@ -24,6 +24,20 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         }
 
         [Test]
+        public async Task 認証のミドルウェアより前に解決してもトークンのユーザーが入り口もそのまま動く()
+        {
+            var (_, token, _) = await GetTokensAsync(resource: "https://localhost/api/v1");
+            var response = await SendAsync(HttpMethod.Get, "api/v1/records", bearer: token, early: true);
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.GetValues(EarlyHeader), Is.EqualTo(new[] { "u1" }));
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.StartWith("u1|"));
+
+            var wrong = await SendAsync(HttpMethod.Get, "mcp", bearer: token, early: true);
+            Assert.That(wrong.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(wrong.Headers.GetValues(EarlyHeader), Is.EqualTo(new[] { "none" }));
+        }
+
+        [Test]
         public async Task 複数の宛先と知らない宛先は断る()
         {
             var clientId = await RegisterAsync();

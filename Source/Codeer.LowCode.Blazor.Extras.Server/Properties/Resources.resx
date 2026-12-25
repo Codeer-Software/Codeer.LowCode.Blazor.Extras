@@ -372,4 +372,34 @@
   <data name="OAuth_ClientSettingPublicKey" xml:space="preserve">
     <value>Item {0} of PublicKeys cannot be read as a public key. Write a PEM public key or certificate (RSA of 2048 bits or more, or ECDSA P-256 / P-384 / P-521).</value>
   </data>
+  <data name="RestApi_FieldsTooDeep" xml:space="preserve">
+    <value>Child lists can be nested at most {0} levels in fields.</value>
+  </data>
+  <data name="RestApi_TooManyFields" xml:space="preserve">
+    <value>fields can contain at most {0} names, each with at most {1} segments.</value>
+  </data>
+  <data name="RestApi_TooManyChildRecords" xml:space="preserve">
+    <value>The response would contain more than {0} child records. Narrow fields, or lower limit.</value>
+  </data>
+  <data name="RestApi_ReplaceTooMany" xml:space="preserve">
+    <value>This list is saved by replacing all of its rows, but it has more than {0} rows, so it cannot be written here.</value>
+  </data>
+  <data name="RestApi_RecreateWithChildren" xml:space="preserve">
+    <value>This row is saved by deleting and adding it again, so a row that has child rows (or writes child rows) cannot be changed here.</value>
+  </data>
+  <data name="RestApi_IdMismatch" xml:space="preserve">
+    <value>The id is not that of the record found by the key.</value>
+  </data>
+  <data name="Mcp_ReplaceTruncated" xml:space="preserve">
+    <value>This list is saved by replacing all of its rows, but get_record cannot return all of them, so writing it here would delete the rows that were not returned. Nothing was saved. Edit the list on the screen of the app.</value>
+  </data>
+  <data name="RestApi_FileUseContent" xml:space="preserve">
+    <value>This field stores the file in the database. Write it in the record: { "fileName": "a.pdf", "content": "&lt;base64&gt;" }</value>
+  </data>
+  <data name="RestApi_FileUseToken" xml:space="preserve">
+    <value>This field keeps the file in a storage. Upload the file first, and write { "fileToken": "..." }</value>
+  </data>
+  <data name="RestApi_InvalidBase64" xml:space="preserve">
+    <value>content must be a base64 string.</value>
+  </data>
 </root>

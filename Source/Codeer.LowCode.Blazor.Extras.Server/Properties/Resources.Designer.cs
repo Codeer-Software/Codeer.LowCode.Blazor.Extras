@@ -1139,5 +1139,95 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
                 return ResourceManager.GetString("OAuth_ClientSettingPublicKey", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Child lists can be nested at most {0} levels in fields. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FieldsTooDeep {
+            get {
+                return ResourceManager.GetString("RestApi_FieldsTooDeep", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   fields can contain at most {0} names, each with at most {1} segments. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooManyFields {
+            get {
+                return ResourceManager.GetString("RestApi_TooManyFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The response would contain more than {0} child records. Narrow fields, or lower limit. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooManyChildRecords {
+            get {
+                return ResourceManager.GetString("RestApi_TooManyChildRecords", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This list is saved by replacing all of its rows, but it has more than {0} rows, so it cannot be written here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ReplaceTooMany {
+            get {
+                return ResourceManager.GetString("RestApi_ReplaceTooMany", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This row is saved by deleting and adding it again, so a row that has child rows (or writes child rows) cannot be changed here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_RecreateWithChildren {
+            get {
+                return ResourceManager.GetString("RestApi_RecreateWithChildren", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The id is not that of the record found by the key. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_IdMismatch {
+            get {
+                return ResourceManager.GetString("RestApi_IdMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This list is saved by replacing all of its rows, but get_record cannot return all of them, so writing it here would delete the rows that were not returned. Nothing was saved. Edit the list on the screen of the app. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_ReplaceTruncated {
+            get {
+                return ResourceManager.GetString("Mcp_ReplaceTruncated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This field stores the file in the database. Write it in the record: { "fileName": "a.pdf", "content": "&lt;base64&gt;" } に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FileUseContent {
+            get {
+                return ResourceManager.GetString("RestApi_FileUseContent", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This field keeps the file in a storage. Upload the file first, and write { "fileToken": "..." } に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FileUseToken {
+            get {
+                return ResourceManager.GetString("RestApi_FileUseToken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   content must be a base64 string. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidBase64 {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidBase64", resourceCulture);
+            }
+        }
     }
 }

@@ -24,7 +24,7 @@
 | `create_record` / `update_record` / `delete_record` | レコードを追加・更新・削除する。アクセストークンに `data.write` のスコープがある接続にだけ出る |
 
 `fields` の書き方は [レコード API](RestApi.md#値の書き方) と同じ (子の一覧の行の追加・更新・削除も)。楽観ロックのあるモジュールの更新と、論理削除のモジュールの削除には、
-`get_record` で読んだ `version` が要る。読んだ後にほかの人が変えていれば保存しない。失敗は `{ "error", "code", "errors" }` で返り、何も保存されない。
+`get_record` で読んだ `version` が要る。読んだ後にほかの人が変えていれば保存しない。行を丸ごと入れ替える一覧 (「完全洗い替え」の一覧と、列に JSON で保存する一覧) は、`get_record` がそのレコードの行の全部を返せないとき (`ModuleDataAccessOptions` の `MaxRows` / `MaxResultChars` で切り詰められる・1 ページの件数の設定がある) は書けない (`not_allowed`。返らなかった行を消さないため。アプリの画面で直す)。その一覧を書かなければ、ほかの項目は保存できる。失敗は `{ "error", "code", "errors" }` で返り、何も保存されない。
 
 ```csharp
 var tools = new ModuleDataMcpTools(

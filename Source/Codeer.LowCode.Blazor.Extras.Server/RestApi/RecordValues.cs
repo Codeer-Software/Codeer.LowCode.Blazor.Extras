@@ -22,6 +22,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true,
+            //要求の JSON は読むところ (JsonDocument) が 64 段で断る。応答は、保存されている JSON の外側にレコードと一覧の段が付く
+            MaxDepth = 256,
             UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
@@ -85,7 +87,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public static object? ToJson(FieldDesignBase field, FieldDataBase? data)
         {
             if (data is FileFieldData file)
-                return file.FileGuid == null && string.IsNullOrEmpty(file.FileName) ? null : new Dictionary<string, object?> { ["fileName"] = file.FileName, ["fileSize"] = file.FileSize };
+                return file.FileGuid == null && file.Content == null && string.IsNullOrEmpty(file.FileName) ? null : new Dictionary<string, object?> { ["fileName"] = file.FileName, ["fileSize"] = file.FileSize };
             var value = RawValue(data);
             if (field is JsonFieldDesign) return ParseJson(value as string);
             return value switch

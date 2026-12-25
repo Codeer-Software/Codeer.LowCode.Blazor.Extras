@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.Extras.Server.RestApi;
 using Microsoft.Extensions.AI;
 using System.Text.Json;
 
@@ -33,8 +34,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
             => await _run(this, arguments, async () =>
             {
-                var result = await base.InvokeCoreAsync(arguments, cancellationToken);
-                return result is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() : result;
+                try
+                {
+                    var result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                    return result is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() : result;
+                }
+                //引数の過不足・形の誤り。例外のままだと MCP の SDK が理由を伏せて返し、AI が書き直せない
+                catch (Exception e) when (e is ArgumentException { ParamName: "arguments" } or JsonException)
+                {
+                    return JsonSerializer.Serialize(new { error = e.Message, code = RecordErrorCodes.InvalidRequest }, RecordValues.JsonOptions);
+                }
             });
     }
 }

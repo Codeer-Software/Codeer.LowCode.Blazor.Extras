@@ -23,6 +23,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         {
             if (!Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return AuthenticateResult.NoResult();
 
+            //OpenIddict の検証は、認証のミドルウェアが要求の始めに準備したものを使う。それより前に呼ばれたとき (監査ログ) はここで準備する
+            if (Context.Features.Get<OpenIddictValidationAspNetCoreFeature>() == null
+                && await Context.RequestServices.GetRequiredService<IAuthenticationHandlerProvider>().GetHandlerAsync(Context, OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme) is IAuthenticationRequestHandler validation)
+            {
+                await validation.HandleRequestAsync();
+            }
             var result = await Context.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
             if (!result.Succeeded || result.Principal == null) return AuthenticateResult.Fail("The access token is not valid.");
 
