@@ -48,54 +48,21 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
             var e = audit.Event;
             e.Category = endpoint!.Metadata.GetMetadata<AuditAttribute>()?.Category ?? AuditCategory.Other;
             e.Action = $"{action.ControllerName}.{action.ActionName}";
-            SetRequest(e, context);
-            //デザインの版はここで 1 つに決まり、このリクエストの間は変わらない (ホストがリクエストの版を固定する)
-            e.DesignVersion = _logger.GetDesignVersion(context);
-            var userId = await ResolveUserIdAsync(context);
+            //前段: 試行の記録。書けなければ (Strict) ここで例外 = 操作は実行されない
+            var operation = await AuditOperation.BeginAsync(_logger, audit, context, () => ResolveUserIdAsync(context));
 
-            //前段: 試行の記録。書けなければ (Strict) ここで例外 = 操作は実行されない。
-            //分類を処理の中で決める Controller (AuditContext.StartAsync) が同じ形で書けるよう、書き方を渡しておく
-            Task WriteAttemptAsync(AuditEvent current) => _logger.WriteAsync(new AuditEvent
+            //例外ハンドラ (UseExceptionHandler) がこのミドルウェアより内側にあると、例外はここまで上がらずエラー応答に変わる。
+            //その応答を書く時点では例外がフィーチャーに残っているので、そこから理由を取る (ホストの並び順に依存しない)
+            Task CompleteAsync(Exception? exception) => operation.CompleteAsync(exception ?? context.Features.Get<IExceptionHandlerFeature>()?.Error, result =>
             {
-                Category = current.Category, Action = current.Action, Result = AuditResult.Attempt,
-                UserId = string.IsNullOrEmpty(current.UserId) ? userId : current.UserId,
-                ClientIp = e.ClientIp, UserAgent = e.UserAgent, RequestId = e.RequestId, DesignVersion = e.DesignVersion,
+                var status = context.Response.StatusCode;
+                if (status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden) result.Result = AuditResult.Denied;
+                else if (status >= StatusCodes.Status400BadRequest)
+                {
+                    result.Result = AuditResult.Failure;
+                    if (string.IsNullOrEmpty(result.Detail)) result.Detail = $"HTTP {status}";
+                }
             });
-            audit.WriteAttemptAsync = WriteAttemptAsync;
-            audit.AttemptWritten = AuditLogger.HasAttempt(e.Category);
-            await WriteAttemptAsync(e);
-
-            var completed = false;
-            async Task CompleteAsync(Exception? exception)
-            {
-                if (completed) return;
-                completed = true;
-                //後段の時刻は操作が終わった時刻 (レコードはリクエストの最初に作られるので取り直す。前段より前の時刻にしない)
-                e.OccurredAtUtc = DateTime.UtcNow;
-                if (string.IsNullOrEmpty(e.UserId)) e.UserId = LoginPrincipal.GetUserId(context.User) is { Length: > 0 } id ? id : userId;
-                //例外ハンドラ (UseExceptionHandler) がこのミドルウェアより内側にあると、例外はここまで上がらずエラー応答に変わる。
-                //その応答を書く時点では例外がフィーチャーに残っているので、そこから理由を取る (ホストの並び順に依存しない)
-                exception ??= context.Features.Get<IExceptionHandlerFeature>()?.Error;
-                if (exception != null)
-                {
-                    //本体の権限拒否 (LowCodeAccessDeniedException) は 401/403 と同じ Denied。それ以外の例外は Failure
-                    e.Result = exception is LowCodeAccessDeniedException ? AuditResult.Denied : AuditResult.Failure;
-                    if (string.IsNullOrEmpty(e.Detail)) e.Detail = exception.Message;
-                }
-                else if (e.Result == AuditResult.Success)
-                {
-                    var status = context.Response.StatusCode;
-                    if (status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden) e.Result = AuditResult.Denied;
-                    else if (status >= StatusCodes.Status400BadRequest)
-                    {
-                        e.Result = AuditResult.Failure;
-                        if (string.IsNullOrEmpty(e.Detail)) e.Detail = $"HTTP {status}";
-                    }
-                }
-                //件数・補足 (AddCount / AddNote) を Detail の先頭に入れる
-                e.Detail = audit.ComposeDetail();
-                await _logger.WriteAsync(e);
-            }
 
             context.Response.OnStarting(() => CompleteAsync(null));
             try
@@ -110,13 +77,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
             }
         }
 
-        //リクエストの情報 (接続元・RequestId)。アクション以外の場所 (外部ログインのコールバック) から記録するときも同じものを入れる
-        internal static void SetRequest(AuditEvent e, HttpContext context)
-        {
-            e.ClientIp = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-            e.UserAgent = context.Request.Headers.UserAgent.ToString();
-            e.RequestId = context.TraceIdentifier;
-        }
+        //アクション以外の場所 (外部ログインのコールバック) から記録するときも、リクエストの情報を同じ形で入れる
+        internal static void SetRequest(AuditEvent e, HttpContext context) => AuditOperation.SetRequest(e, context);
 
         //認証ミドルウェアより前に置かれるので、既定の認証スキームで自分で解決する (認証が無いアプリでは空)
         static async Task<string> ResolveUserIdAsync(HttpContext context)

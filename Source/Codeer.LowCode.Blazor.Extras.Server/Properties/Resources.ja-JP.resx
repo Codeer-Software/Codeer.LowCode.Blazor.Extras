@@ -129,4 +129,205 @@
   <data name="OAuth_ConsentDeny" xml:space="preserve">
     <value>許可しない</value>
   </data>
+  <data name="Mcp_Title_aggregate_records" xml:space="preserve">
+    <value>集計</value>
+  </data>
+  <data name="Mcp_Title_create_record" xml:space="preserve">
+    <value>レコードを追加</value>
+  </data>
+  <data name="Mcp_Title_cross_tab" xml:space="preserve">
+    <value>クロス集計</value>
+  </data>
+  <data name="Mcp_Title_delete_record" xml:space="preserve">
+    <value>レコードを削除</value>
+  </data>
+  <data name="Mcp_Title_describe_module" xml:space="preserve">
+    <value>モジュールの項目</value>
+  </data>
+  <data name="Mcp_Title_find_records" xml:space="preserve">
+    <value>レコードを探す</value>
+  </data>
+  <data name="Mcp_Title_get_record" xml:space="preserve">
+    <value>レコードを読む</value>
+  </data>
+  <data name="Mcp_Title_list_modules" xml:space="preserve">
+    <value>モジュールの一覧</value>
+  </data>
+  <data name="Mcp_Title_search_records" xml:space="preserve">
+    <value>意味で探す</value>
+  </data>
+  <data name="Mcp_Title_update_record" xml:space="preserve">
+    <value>レコードを更新</value>
+  </data>
+  <data name="RestApi_BodyRequired" xml:space="preserve">
+    <value>本文に JSON が必要です。</value>
+  </data>
+  <data name="RestApi_DeleteAddedRecord" xml:space="preserve">
+    <value>同じ batch で追加するレコードは、削除できません。</value>
+  </data>
+  <data name="RestApi_Duplicate" xml:space="preserve">
+    <value>同じ値のレコードが既にあります。</value>
+  </data>
+  <data name="RestApi_DuplicateRef" xml:space="preserve">
+    <value>ref の名前「{0}」が重なっています。</value>
+  </data>
+  <data name="RestApi_EmbeddedRemove" xml:space="preserve">
+    <value>埋め込んだレコードは、外したり差し替えたりできません。更新するには fields を書いてください。</value>
+  </data>
+  <data name="RestApi_FieldNotReadable" xml:space="preserve">
+    <value>項目「{0}」を読む権限がありません。</value>
+  </data>
+  <data name="RestApi_FileExtension" xml:space="preserve">
+    <value>この種類のファイルは入れられません。使える拡張子: {0}</value>
+  </data>
+  <data name="RestApi_FixedValue" xml:space="preserve">
+    <value>「{0}」の値は一覧の条件で決まるので、違う値は書けません。</value>
+  </data>
+  <data name="RestApi_InvalidBinding" xml:space="preserve">
+    <value>「{0}」に親の値を入れられません。</value>
+  </data>
+  <data name="RestApi_InvalidCursor" xml:space="preserve">
+    <value>cursor が正しくないか、cursor を受け取った要求と条件・並びが違います。</value>
+  </data>
+  <data name="RestApi_InvalidFileToken" xml:space="preserve">
+    <value>fileToken が使えません。期限切れ・使用済みか、別の項目のものです。</value>
+  </data>
+  <data name="RestApi_InvalidIfMatch" xml:space="preserve">
+    <value>If-Match には版を 1 つか * を書いてください。本文の version と両方書くなら同じ値にしてください。</value>
+  </data>
+  <data name="RestApi_InvalidJson" xml:space="preserve">
+    <value>JSON が正しくありません: {0}</value>
+  </data>
+  <data name="RestApi_InvalidKey" xml:space="preserve">
+    <value>「{0}.{1}」はキーに使えません。</value>
+  </data>
+  <data name="RestApi_InvalidShape" xml:space="preserve">
+    <value>値の形が正しくないか、知らないプロパティがあります。</value>
+  </data>
+  <data name="RestApi_InvalidType" xml:space="preserve">
+    <value>値は {0} で書いてください。</value>
+  </data>
+  <data name="RestApi_InvalidValue" xml:space="preserve">
+    <value>値が正しくありません。</value>
+  </data>
+  <data name="RestApi_JsonNodeMismatch" xml:space="preserve">
+    <value>JSON の項目と、その中の値を持つ項目に、違う値が書かれています。</value>
+  </data>
+  <data name="RestApi_KeyMismatch" xml:space="preserve">
+    <value>キーの値と違います。</value>
+  </data>
+  <data name="RestApi_KeyNotUnique" xml:space="preserve">
+    <value>「{0}」に、「{1}」がこの値のレコードが 2 件以上あります。</value>
+  </data>
+  <data name="RestApi_LimitChanged" xml:space="preserve">
+    <value>sort を指定した一覧の続きでは limit を変えられません。{0} にしてください。</value>
+  </data>
+  <data name="RestApi_MethodNotAllowed" xml:space="preserve">
+    <value>「{0}」では、この操作はできません。</value>
+  </data>
+  <data name="RestApi_ModuleNotFound" xml:space="preserve">
+    <value>モジュール「{0}」はありません。</value>
+  </data>
+  <data name="RestApi_NoFile" xml:space="preserve">
+    <value>項目「{0}」にファイルはありません。</value>
+  </data>
+  <data name="RestApi_NotAllowed" xml:space="preserve">
+    <value>「{0}」には、この操作はできません。</value>
+  </data>
+  <data name="RestApi_NotInCandidates" xml:space="preserve">
+    <value>「{0}」は使えません。使える値: {1}</value>
+  </data>
+  <data name="RestApi_OutOfRange" xml:space="preserve">
+    <value>値が範囲 ({0} ～ {1}) の外です。</value>
+  </data>
+  <data name="RestApi_QueryAllAndAny" xml:space="preserve">
+    <value>1 つの条件に書けるのは、field・all・any のどれか 1 つです。</value>
+  </data>
+  <data name="RestApi_QueryCannotGroup" xml:space="preserve">
+    <value>「{0}」は集計の軸に使えません。</value>
+  </data>
+  <data name="RestApi_QueryDateUnit" xml:space="preserve">
+    <value>dateUnit は日付の項目に year・quarter・month・week・day・hour のどれかを、fiscalYearStartMonth は 1～12 を書いてください。</value>
+  </data>
+  <data name="RestApi_QueryEmptyCondition" xml:space="preserve">
+    <value>条件に field・all・any のどれかを書いてください。</value>
+  </data>
+  <data name="RestApi_QueryIndex" xml:space="preserve">
+    <value>番号が、書かれた軸・値の範囲の外です。</value>
+  </data>
+  <data name="RestApi_QueryListRequired" xml:space="preserve">
+    <value>値は、1 つ以上の要素を持つ配列で書いてください。</value>
+  </data>
+  <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
+    <value>「{0}」は「{1}」には使えません。</value>
+  </data>
+  <data name="RestApi_QueryNotSortable" xml:space="preserve">
+    <value>「{0}」は並べ替えに使えません。</value>
+  </data>
+  <data name="RestApi_QuerySemantic" xml:space="preserve">
+    <value>意味検索の項目「{0}」には、そのモジュール自身の項目を like と 1 つ以上のキーワードで使ってください。</value>
+  </data>
+  <data name="RestApi_QueryUnknownComparison" xml:space="preserve">
+    <value>比較「{0}」は、ここでは使えません。</value>
+  </data>
+  <data name="RestApi_ReadOnly" xml:space="preserve">
+    <value>「{0}」は書けません。</value>
+  </data>
+  <data name="RestApi_RecordNotFound" xml:space="preserve">
+    <value>「{0}」のレコード「{1}」が見つかりません。</value>
+  </data>
+  <data name="RestApi_Required" xml:space="preserve">
+    <value>値が必要です。</value>
+  </data>
+  <data name="RestApi_SameRecordTwice" xml:space="preserve">
+    <value>1 つの要求に、同じレコードへの操作が 2 つ以上あります。</value>
+  </data>
+  <data name="RestApi_ServerError" xml:space="preserve">
+    <value>サーバーで処理に失敗しました。</value>
+  </data>
+  <data name="RestApi_TooLarge" xml:space="preserve">
+    <value>要求が大きすぎます。上限は {0} バイトです。</value>
+  </data>
+  <data name="RestApi_TooLong" xml:space="preserve">
+    <value>長すぎます。上限は {0} 文字です。</value>
+  </data>
+  <data name="RestApi_TooManyOperations" xml:space="preserve">
+    <value>操作が多すぎます。上限は {0} です。</value>
+  </data>
+  <data name="RestApi_TypeArray" xml:space="preserve">
+    <value>配列</value>
+  </data>
+  <data name="RestApi_TypeBoolean" xml:space="preserve">
+    <value>true か false</value>
+  </data>
+  <data name="RestApi_TypeNumber" xml:space="preserve">
+    <value>数値</value>
+  </data>
+  <data name="RestApi_TypeObject" xml:space="preserve">
+    <value>オブジェクト</value>
+  </data>
+  <data name="RestApi_TypeString" xml:space="preserve">
+    <value>文字列</value>
+  </data>
+  <data name="RestApi_UnknownField" xml:space="preserve">
+    <value>「{0}」に項目「{1}」はありません。</value>
+  </data>
+  <data name="RestApi_UnknownProperty" xml:space="preserve">
+    <value>「{0}」は、ここには書けません。</value>
+  </data>
+  <data name="RestApi_UnknownRef" xml:space="preserve">
+    <value>この batch の前の操作に、ref「{0}」がありません。</value>
+  </data>
+  <data name="RestApi_UpdateProtected" xml:space="preserve">
+    <value>「{0}」は、追加した後は変えられません。</value>
+  </data>
+  <data name="RestApi_ValidationFailed" xml:space="preserve">
+    <value>正しくない値があります。errors を見てください。</value>
+  </data>
+  <data name="RestApi_VersionConflict" xml:space="preserve">
+    <value>「{0}」のレコード「{1}」は、読んだ後に変更されています。読み直してからやり直してください。</value>
+  </data>
+  <data name="RestApi_VersionRequired" xml:space="preserve">
+    <value>version が必要です。読んだときの version か、今の版でよければ * を書いてください。</value>
+  </data>
 </root>

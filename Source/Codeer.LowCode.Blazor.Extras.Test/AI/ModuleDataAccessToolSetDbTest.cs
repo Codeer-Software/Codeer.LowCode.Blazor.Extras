@@ -193,6 +193,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             return JsonDocument.Parse(json).RootElement.Clone();
         }
 
+        static Microsoft.AspNetCore.Http.HttpContext Http(string user)
+            => new Microsoft.AspNetCore.Http.DefaultHttpContext { User = new(new System.Security.Claims.ClaimsIdentity([new(System.Security.Claims.ClaimTypes.NameIdentifier, user)], "test")) };
+
         static object Filter(string field, string comparison, object? value) => new { Field = field, Comparison = comparison, Value = value };
 
         static string? ErrorOf(JsonElement e) => e.TryGetProperty("error", out var error) ? error.GetString() : null;
@@ -261,7 +264,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
         {
             var mcp = new Codeer.LowCode.Blazor.Extras.Server.Mcp.ModuleDataMcpTools(OpenScope, () => _designData, new ModuleDataAccessOptions());
 
-            var tools = mcp.CreateTools("2");
+            var tools = mcp.CreateTools(Http("2"));
             Assert.That(tools.Select(t => t.Name), Is.EquivalentTo(new[] { "list_modules", "describe_module", "find_records", "get_record", "aggregate_records", "cross_tab" }));
             Assert.That(mcp.GetInstructions(), Does.Contain("find_records"));
             //結果は文字列のまま返る (JSON の文字列として包まない)
@@ -272,7 +275,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             Assert.That(mine.GetProperty("totalCount").GetInt32(), Is.EqualTo(3));
 
             //閲覧権限の無いユーザーで作った道具は拒否される
-            var denied = await InvokeAsync(mcp.CreateTools("1"), "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p" });
+            var denied = await InvokeAsync(mcp.CreateTools(Http("1")), "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p" });
             Assert.That(denied.GetProperty("accessDenied").GetBoolean(), Is.True);
         }
 

@@ -1,0 +1,1025 @@
+using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataLogic;
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
+using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
+using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
+using Codeer.LowCode.Blazor.Extras.Server.Properties;
+using Codeer.LowCode.Blazor.Json;
+using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using System.Globalization;
+using System.Text.Json;
+
+namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
+{
+    /// <summary>
+    /// レコードの追加・更新・upsert・削除。操作の全部を画面の保存と同じ形の <see cref="ModuleSubmitData"/> に直し、
+    /// <see cref="ModuleDataIO.SubmitWithTransactionAsync"/> へ 1 回で渡す (全部成功か全部取り消し)。
+    /// 権限は本体が見る。ここで見るのは、書き方の誤りと、画面が入力のときに行う検査 (必須・長さ・範囲・候補・追加と更新と削除の可否)。
+    /// </summary>
+    internal sealed class RecordWriter(ModuleDataIO io, DesignData design, RecordFiles files, Func<Exception, bool>? isUniqueViolation, ILogger? logger)
+    {
+        readonly RecordReader _reader = new(io, design, 0);
+        readonly Dictionary<string, Plan> _refs = [];
+        readonly HashSet<string> _touched = [];
+        ModuleData? _user;
+
+        //操作 1 つの保存の内容
+        sealed class Plan
+        {
+            public required ModuleDesign Module { get; init; }
+            public required ModuleSubmitData Submit { get; init; }
+            public string Status { get; set; } = RecordWriteResult.Updated;
+            public List<RecordError> Errors { get; } = [];
+            //追加するレコードのデータ (同じ batch の後の操作が ref で書き足す)
+            public ModuleData? Added { get; set; }
+            public ModuleData? Editing { get; set; }
+            public bool AnyVersion { get; init; }
+            //保存で版を確かめる行
+            public List<(ModuleDesign Module, string Id, string Version)> Checked { get; } = [];
+            public bool NeedsEditingData { get; set; }
+            public bool HasChanges => Submit.Add.Count + Submit.Update.Count + Submit.Delete.Count > 0;
+        }
+
+        /// <summary>操作の全部を 1 つのトランザクションで行う。誤り・失敗は <see cref="RecordException"/>。</summary>
+        /// <param name="isBatch">誤りに操作の番号を付ける</param>
+        public async Task<List<RecordWriteResult>> ExecuteAsync(IReadOnlyList<RecordOperation> operations, bool isBatch)
+        {
+            _user = await io.AuthorizationChecker.GetCurrentUserAsync();
+            var plans = new List<Plan>();
+            var statuses = new List<string>();
+            for (var i = 0; i < operations.Count; i++)
+            {
+                try
+                {
+                    var (plan, status) = await PlanAsync(operations[i]);
+                    plans.Add(plan);
+                    statuses.Add(status);
+                    if (operations[i].Ref is { Length: > 0 } name && !_refs.TryAdd(name, plan))
+                        throw RecordException.Invalid("ref", RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_DuplicateRef, name));
+                }
+                catch (RecordException e)
+                {
+                    if (isBatch) e.Operation = i;
+                    foreach (var operation in operations) AuditContext.Current?.AddTarget(operation.Module, operation.Id, operation.Method.ToString());
+                    throw;
+                }
+            }
+
+            var submits = plans.Distinct().Where(e => e.HasChanges).ToList();
+            foreach (var plan in submits.Where(e => e.NeedsEditingData)) plan.Submit.CurrentEditingData = plan.Editing;
+            var ids = plans.Distinct().ToDictionary(e => e, e => e.Submit.Id);
+            if (submits.Count > 0)
+            {
+                var results = await io.SubmitWithTransactionAsync(submits.Select(e => e.Submit).ToList());
+                var failed = results.FirstOrDefault(e => !string.IsNullOrEmpty(e.ExceptionMessage));
+                if (failed != null) throw await CreateFailureAsync(failed, plans, isBatch);
+                for (var i = 0; i < submits.Count; i++) ids[submits[i]] = results[i].DestinationId;
+            }
+
+            var list = new List<RecordWriteResult>();
+            for (var i = 0; i < plans.Count; i++)
+            {
+                list.Add(new RecordWriteResult(ids[plans[i]], statuses[i] == RecordWriteResult.Deleted ? null : await FindSavedVersionAsync(plans[i].Module, ids[plans[i]]), statuses[i]));
+            }
+            return list;
+        }
+
+        async Task<(Plan Plan, string Status)> PlanAsync(RecordOperation operation)
+        {
+            //追加には読む権限は要らない (本体の規則)
+            var module = await _reader.OpenModuleAsync(operation.Module, forWrite: true);
+            if (operation.Method != RecordMethod.Create) await _reader.OpenModuleAsync(operation.Module);
+            if (operation.IdRef != null)
+            {
+                if (!_refs.TryGetValue(operation.IdRef, out var target) || target.Module != module || target.Status == RecordWriteResult.Deleted)
+                    throw RecordException.Invalid("id", RecordErrorCodes.UnknownRef, string.Format(Resources.RestApi_UnknownRef, operation.IdRef));
+                if (target.Added == null) return await PlanExistingAsync(module, operation, target.Submit.Id);
+                //まだ保存していないレコードへの更新は、その追加に書き足す
+                if (operation.Method != RecordMethod.Update)
+                    throw RecordException.Invalid("id", RecordErrorCodes.NotAllowed, Resources.RestApi_DeleteAddedRecord);
+                await ApplyAsync(target, module, target.Added, null, target.Editing!, operation.Fields, string.Empty);
+                SetEditing(target.Editing!, target.Added);
+                ThrowIfInvalid(target);
+                return (target, RecordWriteResult.Updated);
+            }
+
+            switch (operation.Method)
+            {
+                case RecordMethod.Create:
+                    return (await PlanAddAsync(module, operation), RecordWriteResult.Created);
+                case RecordMethod.Upsert:
+                    return await PlanUpsertAsync(module, operation);
+                default:
+                    return await PlanExistingAsync(module, operation, operation.Id);
+            }
+        }
+
+        async Task<(Plan, string)> PlanExistingAsync(ModuleDesign module, RecordOperation operation, string id)
+            => operation.Method == RecordMethod.Delete
+                ? (await PlanDeleteAsync(module, operation, id), RecordWriteResult.Deleted)
+                : (await PlanUpdateAsync(module, operation, id, await ReadCurrentAsync(module, id)), RecordWriteResult.Updated);
+
+        static void ThrowIfInvalid(Plan plan)
+        {
+            if (plan.Errors.Count > 0) throw RecordException.FromErrors(plan.Errors);
+        }
+
+        //同じレコードへの操作を 1 つの batch に 2 つ書くと、後の操作の版が必ず食い違う
+        void CheckOnce(ModuleDesign module, string key)
+        {
+            if (!_touched.Add(module.Name + "\n" + key)) throw RecordException.Invalid("id", RecordErrorCodes.NotAllowed, Resources.RestApi_SameRecordTwice);
+        }
+
+        async Task<Plan> PlanAddAsync(ModuleDesign module, RecordOperation operation, string? keyField = null, JsonElement? keyValue = null)
+        {
+            if (!module.CanCreate || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            var plan = new Plan { Module = module, Submit = new ModuleSubmitData { ModuleName = module.Name }, AnyVersion = operation.Version == RecordOperation.AnyVersion };
+            var data = await AddRowAsync(plan, module, operation.Fields, string.Empty, null, keyField, keyValue);
+            ThrowIfInvalid(plan);
+            plan.Status = RecordWriteResult.Created;
+            plan.Added = data;
+            plan.Submit.Id = ModuleDataValues.GetId(data);
+            return plan;
+        }
+
+        async Task<Plan> PlanUpdateAsync(ModuleDesign module, RecordOperation operation, string id, ModuleData current)
+        {
+            if (!module.CanUpdate || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            CheckOnce(module, id);
+            var plan = new Plan { Module = module, Submit = new ModuleSubmitData { ModuleName = module.Name, Id = id }, AnyVersion = operation.Version == RecordOperation.AnyVersion };
+            plan.Editing = await UpdateRowAsync(plan, module, current, operation.Fields, operation.Version, string.Empty, null);
+            ThrowIfInvalid(plan);
+            return plan;
+        }
+
+        async Task<(Plan, string)> PlanUpsertAsync(ModuleDesign module, RecordOperation operation)
+        {
+            var field = operation.KeyField.Contains('.') ? null : module.Fields.FirstOrDefault(e => e.Name == operation.KeyField);
+            var type = field == null ? null : RecordValues.ValueType(field);
+            if (field == null || type == null || !RecordValues.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || RecordValues.IsSystem(field.Name) && field is not IdFieldDesign)
+                throw RecordException.Invalid("key.field", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_InvalidKey, module.Name, operation.KeyField));
+
+            object? value;
+            try
+            {
+                value = operation.KeyText != null ? RecordValues.Parse(field, type, operation.KeyText) : RecordValues.RawValue(ConvertValue(field, operation.KeyValue));
+            }
+            catch (FormatException e)
+            {
+                throw RecordException.Invalid("key.value", RecordErrorCodes.InvalidType, e.Message);
+            }
+            if (value is null or "") throw RecordException.Invalid("key.value", RecordErrorCodes.Required, Resources.RestApi_Required);
+            CheckOnce(module, field.Name + "=" + Convert.ToString(value, CultureInfo.InvariantCulture));
+
+            var condition = field is IdFieldDesign && field.Name == SystemFieldNames.Id
+                ? RecordReader.IdCondition(module, (string)value)
+                : new FieldValueMatchCondition { SearchTargetVariable = field.Name + ".Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create(value) };
+            List<ModuleData> rows = condition == null ? [] : (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module), LimitCount = module.MaxReadCount == 1 ? 1 : 2 }, 0)).Items;
+            if (rows.Count > 1) throw new RecordException(StatusCodes.Status409Conflict, RecordErrorCodes.Duplicate, string.Format(Resources.RestApi_KeyNotUnique, module.Name, field.Name));
+            var key = JsonSerializer.SerializeToElement(RecordValues.ToJson(field, RecordValues.Create(field, value)), RecordValues.JsonOptions);
+            if (rows.Count == 1)
+            {
+                //キーと違う値を書くと、次の同じ要求が別のレコードを足してしまう
+                if (operation.Fields.TryGetProperty(field.Name, out var sent) && !SameJson(sent, key)) throw RecordException.Invalid(field.Name, RecordErrorCodes.InvalidValue, Resources.RestApi_KeyMismatch);
+                await FillEmptyAsync(module, rows[0]);
+                return (await PlanUpdateAsync(module, operation, ModuleDataValues.GetId(rows[0]), rows[0]), RecordWriteResult.Updated);
+            }
+            if (field.Name == SystemFieldNames.Id && field is not IdFieldDesign { IsManualInput: true, CompositeIdVariables.Count: 0 }) throw RecordException.RecordNotFound(module.Name, (string)value);
+            //版を指定した = あるはずのレコードが無い
+            if (!string.IsNullOrEmpty(operation.Version) && operation.Version != RecordOperation.AnyVersion) throw RecordException.Conflict(module.Name, Convert.ToString(value, CultureInfo.InvariantCulture)!);
+            return (await PlanAddAsync(module, operation, field.Name, key), RecordWriteResult.Created);
+        }
+
+        async Task<Plan> PlanDeleteAsync(ModuleDesign module, RecordOperation operation, string id)
+        {
+            if (!module.CanDelete || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            CheckOnce(module, id);
+            var current = await ReadCurrentAsync(module, id);
+            var plan = new Plan
+            {
+                Module = module, Submit = new ModuleSubmitData { ModuleName = module.Name, Id = id }, Status = RecordWriteResult.Deleted,
+                Editing = current, AnyVersion = operation.Version == RecordOperation.AnyVersion,
+            };
+            DeleteRow(plan, module, current, operation.Version, string.Empty);
+            ThrowIfInvalid(plan);
+            return plan;
+        }
+
+        //表に書けるモジュールか (表の無いモジュール・クエリのモジュールは読むだけ)
+        static bool CanWrite(ModuleDesign module) => !string.IsNullOrEmpty(module.DbTable) && !module.Fields.OfType<QueryFieldDesign>().Any();
+
+        //ExecuteSql はパラメータの値を、JSON の列は書かないノードの値を、編集中のレコードから取る
+        static bool UsesEditingData(ModuleDesign module) => module.Fields.Any(e => e is ExecuteSqlFieldDesign or JsonFieldDesign);
+
+        #region 行の追加・更新・削除
+
+        //行を 1 つ足す。fixedValues = 一覧の条件が決める値 (親への結び付きと固定値)
+        async Task<ModuleData> AddRowAsync(Plan plan, ModuleDesign module, JsonElement fields, string path, FixedValues? fixedValues, string? keyField = null, JsonElement? keyValue = null)
+        {
+            var data = new ModuleData { Name = module.Name };
+            var idField = RecordValues.IdField(module);
+            var isComposite = idField?.CompositeIdVariables.Count > 0;
+            if (idField != null && !isComposite && !idField.IsManualInput) data.Fields[SystemFieldNames.Id] = IdFieldData.NewId();
+            if (RecordValues.Lock(module) != null) data.Fields[SystemFieldNames.OptimisticLocking] = new OptimisticLockingFieldData();
+
+            var editing = new ModuleData { Name = module.Name };
+            foreach (var field in module.Fields.Where(e => !e.Name.Contains('.')))
+                if (field.CreateData() is { } empty) editing.Fields[field.Name] = empty;
+
+            //キーの項目は、書かれていなければ足す。違う値が書かれていれば誤り
+            if (keyField != null && fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(keyField, out var sent) && !SameJson(sent, keyValue!.Value))
+                plan.Errors.Add(new RecordError(Join(path, keyField), RecordErrorCodes.InvalidValue, Resources.RestApi_KeyMismatch));
+            if (keyField != null) ApplyValue(plan, module, module.Fields.First(e => e.Name == keyField), data, null, keyValue!.Value, Join(path, keyField));
+
+            if (isComposite)
+            {
+                //複合キーの Id は、構成する項目の値をつないだもの。子の行の結び付きに使うので、一覧より先に値だけ入れる
+                await ApplyAsync(plan, module, data, null, editing, fields, path, fixedValues, onlyValues: true);
+                data.Fields[SystemFieldNames.Id] = new IdFieldData(string.Join(idField!.CompositeIdSeparator, idField.CompositeIdVariables.Select(e =>
+                    data.TryGetVariableValue(e, out var value) ? Convert.ToString(value, CultureInfo.InvariantCulture) : string.Empty)));
+                await ApplyAsync(plan, module, data, null, editing, fields, path, fixedValues, onlyRecords: true);
+            }
+            else
+            {
+                await ApplyAsync(plan, module, data, null, editing, fields, path, fixedValues);
+            }
+
+            foreach (var field in module.Fields.Where(e => !e.Name.Contains('.') && !RecordValues.IsSystem(e.Name) && RecordValues.IsStored(module, e)))
+            {
+                if (IsRequired(field) && IsEmpty(data.Fields.GetValueOrDefault(field.Name)) && plan.Errors.All(e => e.Path != Join(path, field.Name))) AddRequired(plan, Join(path, field.Name));
+            }
+            if (idField is { IsManualInput: true } && !isComposite && IsEmpty(data.Fields.GetValueOrDefault(SystemFieldNames.Id)) && plan.Errors.All(e => e.Path != Join(path, SystemFieldNames.Id))) AddRequired(plan, Join(path, SystemFieldNames.Id));
+
+            plan.Submit.Add.Insert(path.Length == 0 ? 0 : plan.Submit.Add.Count, data);
+            plan.NeedsEditingData |= UsesEditingData(module);
+            if (path.Length == 0) plan.Editing = editing;
+            SetEditing(editing, data);
+            _editing[data] = editing;
+            return data;
+        }
+
+        //書く内容を編集中の内容に重ねる (埋め込みと子の一覧は、行を組み立てたところで入れてある)
+        static void SetEditing(ModuleData editing, ModuleData data)
+        {
+            foreach (var (name, value) in data.Fields)
+                if (value is not (ModuleFieldData or ListFieldData { IsReplaceAll: true })) editing.Fields[name] = value;
+        }
+
+        //行 → 編集中の内容 (親の編集中の内容に入れるため)
+        readonly Dictionary<ModuleData, ModuleData> _editing = new(ReferenceEqualityComparer.Instance);
+
+        //今の行を更新する。変わる項目が無ければ何も足さない。戻り値は編集中の内容
+        async Task<ModuleData> UpdateRowAsync(Plan plan, ModuleDesign module, ModuleData current, JsonElement fields, string? version, string path, FixedValues? fixedValues)
+        {
+            var update = new ModuleData { Name = module.Name };
+            var editing = current.JsonClone();
+            var errors = plan.Errors.Count;
+            var submitted = plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count;
+            await ApplyAsync(plan, module, update, current, editing, fields, path, fixedValues);
+            var isChanged = update.Fields.Count > 0 || submitted != plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count;
+            if (!isChanged || plan.Errors.Count != errors)
+            {
+                //古い版を指定した要求は、変わる項目が無くても古いと伝える
+                if (isChanged || !string.IsNullOrEmpty(version)) CheckVersion(plan, module, current, version, path);
+                return editing;
+            }
+
+            CheckVersion(plan, module, current, version, path);
+            SetEditing(editing, update);
+            var id = ModuleDataValues.GetId(current);
+            if (update.Fields.GetValueOrDefault(SystemFieldNames.Id) is IdFieldData { Value: { } newId }) update.Fields[SystemFieldNames.Id] = new IdFieldData($"@replace:{id}->{newId}");
+            else update.Fields[SystemFieldNames.Id] = new IdFieldData(id);
+            if (current.Fields.TryGetValue(SystemFieldNames.OptimisticLocking, out var locking)) update.Fields[SystemFieldNames.OptimisticLocking] = locking;
+            editing.Fields[SystemFieldNames.Id] = update.Fields[SystemFieldNames.Id];
+
+            plan.Submit.Update.Insert(path.Length == 0 ? 0 : plan.Submit.Update.Count, update);
+            plan.NeedsEditingData |= UsesEditingData(module);
+            return editing;
+        }
+
+        void DeleteRow(Plan plan, ModuleDesign module, ModuleData current, string? version, string path)
+        {
+            //物理削除は版が無くてもよい (指定されたら比べる)
+            if (module.UsesLogicalDelete() || !string.IsNullOrEmpty(version)) CheckVersion(plan, module, current, version, path);
+            plan.Submit.Delete.Add(new ModuleDeleteInfo
+            {
+                ModuleName = module.Name, Id = ModuleDataValues.GetId(current),
+                OptimisticLockingFieldData = current.Fields.GetValueOrDefault(SystemFieldNames.OptimisticLocking) as OptimisticLockingFieldData,
+            });
+            plan.NeedsEditingData |= UsesEditingData(module);
+        }
+
+        //渡された版が今の版か。違えば保存を試さずに断る。同じなら、保存の間に変わったかを本体が今の版で確かめる
+        static void CheckVersion(Plan plan, ModuleDesign module, ModuleData current, string? version, string path)
+        {
+            if (RecordValues.Lock(module) == null) return;
+            var id = ModuleDataValues.GetId(current);
+            var currentVersion = RecordValues.Version(module, current)!;
+            if (string.IsNullOrEmpty(version) && !plan.AnyVersion)
+            {
+                plan.Errors.Add(new RecordError(Join(path, "version"), RecordErrorCodes.VersionRequired, Resources.RestApi_VersionRequired));
+                return;
+            }
+            if (!string.IsNullOrEmpty(version) && version != RecordOperation.AnyVersion && version != currentVersion) throw RecordException.Conflict(module.Name, id);
+            plan.Checked.Add((module, id, currentVersion));
+        }
+
+        #endregion
+
+        #region 項目の値
+
+        //書かれた項目を data に入れる。current = 今の内容 (追加なら null)。今と同じ値は入れない (画面と同じく、変えた項目だけを書く)
+        async Task ApplyAsync(Plan plan, ModuleDesign module, ModuleData data, ModuleData? current, ModuleData editing, JsonElement fields, string path, FixedValues? fixedValues = null,
+            bool onlyValues = false, bool onlyRecords = false)
+        {
+            if (fields.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined))
+            {
+                if (!onlyRecords) plan.Errors.Add(new RecordError(path.Length == 0 ? "fields" : path, RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeObject)));
+                return;
+            }
+            var records = new List<(FieldDesignBase Field, JsonElement Value)>();
+            foreach (var property in fields.ValueKind == JsonValueKind.Undefined ? [] : fields.EnumerateObject().ToList())
+            {
+                var at = Join(path, property.Name);
+                var field = module.Fields.FirstOrDefault(e => e.Name == property.Name);
+                if (property.Name.Contains('.') ? ModuleDataConverter.FindPath(design, module, property.Name) == null : field == null)
+                {
+                    if (!onlyRecords) plan.Errors.Add(new RecordError(at, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module.Name, property.Name)));
+                    continue;
+                }
+                if (field is ModuleFieldDesign && RecordValues.HasColumn(field) || field != null && ChildRecords.Of(design, field) != null) records.Add((field, property.Value));
+                else if (!onlyRecords) await ApplyFieldAsync(plan, module, field, data, current, property.Value, at);
+            }
+            if (!onlyRecords) fixedValues?.ApplyTo(plan, module, data, current, fields, path);
+            if (onlyValues) return;
+
+            //子の行は、変更を重ねた親の値で結び付ける
+            var parent = current == null ? data : current.JsonClone();
+            if (current != null) foreach (var (name, value) in data.Fields) parent.Fields[name] = value;
+            foreach (var (field, value) in records)
+            {
+                var at = Join(path, field.Name);
+                if (field is ModuleFieldDesign embedded) await ApplyEmbeddedAsync(plan, embedded, data, current, editing, value, at);
+                else await ApplyListAsync(plan, module, ChildRecords.Of(design, field)!, data, current, parent, editing, value, at);
+            }
+        }
+
+        async Task ApplyFieldAsync(Plan plan, ModuleDesign module, FieldDesignBase? field, ModuleData data, ModuleData? current, JsonElement json, string path)
+        {
+            if (field == null || field.Name.Contains('.') || !RecordValues.IsStored(module, field) || (RecordValues.IsSystem(field.Name) && field is not IdFieldDesign { IsManualInput: true, CompositeIdVariables.Count: 0 }))
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_ReadOnly, path)));
+                return;
+            }
+            switch (field)
+            {
+                case JsonFieldDesign jsonField:
+                    ApplyJson(plan, module, jsonField, data, current, json, path);
+                    return;
+                case FileFieldDesign file:
+                    await ApplyFileAsync(plan, module, file, data, current, json, path);
+                    return;
+                default:
+                    ApplyValue(plan, module, field, data, current, json, path);
+                    return;
+            }
+        }
+
+        void ApplyValue(Plan plan, ModuleDesign module, FieldDesignBase field, ModuleData data, ModuleData? current, JsonElement json, string path)
+        {
+            FieldDataBase value;
+            try
+            {
+                value = ConvertValue(field, json);
+            }
+            catch (FormatException e)
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidType, e.Message));
+                return;
+            }
+            catch (RecordException e)
+            {
+                plan.Errors.AddRange(e.Errors.Select(x => x with { Path = path }));
+                return;
+            }
+            Set(plan, module, field, data, current, value, path);
+        }
+
+        //値を入れる。変わらない値は入れず、変わる値は検査する
+        void Set(Plan plan, ModuleDesign module, FieldDesignBase field, ModuleData data, ModuleData? current, FieldDataBase value, string path)
+        {
+            if (current != null && current.Fields.TryGetValue(field.Name, out var before) && Equals(RecordValues.RawValue(before), RecordValues.RawValue(value))) return;
+            //JSON の項目と、そのノードの項目の両方に、違う値が書かれた
+            if (data.Fields.TryGetValue(field.Name, out var other) && _jsonNodes.Contains(other) && !Equals(RecordValues.RawValue(other), RecordValues.RawValue(value)))
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidValue, Resources.RestApi_JsonNodeMismatch));
+                return;
+            }
+            if (current != null && IsUpdateProtected(module, field))
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_UpdateProtected, field.Name)));
+                return;
+            }
+            if (Validate(module, field, value) is { } error)
+            {
+                plan.Errors.Add(error with { Path = path });
+                return;
+            }
+            data.Fields[field.Name] = value;
+        }
+
+        //JSON の項目から入れたノードの値
+        readonly HashSet<FieldDataBase> _jsonNodes = new(ReferenceEqualityComparer.Instance);
+
+        FieldDataBase ConvertValue(FieldDesignBase field, JsonElement json)
+        {
+            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("ref", out var name) && RecordValues.ValueType(field) == typeof(string) && field is not JsonFieldDesign)
+            {
+                if (name.ValueKind != JsonValueKind.String || !_refs.TryGetValue(name.GetString()!, out var plan) || plan.Status == RecordWriteResult.Deleted)
+                    throw RecordException.Invalid(string.Empty, RecordErrorCodes.UnknownRef, string.Format(Resources.RestApi_UnknownRef, name.ToString()));
+                return RecordValues.Create(field, plan.Submit.Id);
+            }
+            var data = RecordValues.FromJson(field, json);
+            //仮の Id と Id の付け替えの書き方は、要求に書かせない
+            if (RecordValues.RawValue(data) is string text && (text.StartsWith("@temporary:", StringComparison.Ordinal) || text.StartsWith("@replace:", StringComparison.Ordinal)))
+                throw RecordException.Invalid(string.Empty, RecordErrorCodes.InvalidValue, Resources.RestApi_InvalidValue);
+            return data;
+        }
+
+        static bool IsUpdateProtected(ModuleDesign module, FieldDesignBase field)
+            => field is IUpdateProtected { IsUpdateProtected: true } || JsonNodes.Parent(module, field) is { IsUpdateProtected: true };
+
+        static bool IsRequired(FieldDesignBase field) => field is IRequired { IsRequired: true };
+
+        static bool IsEmpty(FieldDataBase? data) => data switch
+        {
+            null => true,
+            FileFieldData file => file.FileGuid == null,
+            ModuleFieldData embedded => string.IsNullOrEmpty(embedded.Id),
+            _ => RecordValues.RawValue(data) is null or "",
+        };
+
+        static void AddRequired(Plan plan, string path) => plan.Errors.Add(new RecordError(path, RecordErrorCodes.Required, Resources.RestApi_Required));
+
+        //画面の入力の検査と同じもの
+        RecordError? Validate(ModuleDesign module, FieldDesignBase field, FieldDataBase data)
+        {
+            var value = RecordValues.RawValue(data);
+            if (value is null or "") return IsRequired(field) || field is PasswordFieldDesign or IdFieldDesign { Name: SystemFieldNames.Id } ? new RecordError(string.Empty, RecordErrorCodes.Required, Resources.RestApi_Required) : null;
+
+            var maxLength = field.GetType().GetProperty("MaxLength")?.GetValue(field) as int?;
+            if (value is string text && maxLength > 0 && text.Length > maxLength) return new RecordError(string.Empty, RecordErrorCodes.TooLong, string.Format(Resources.RestApi_TooLong, maxLength));
+            if (field is NumberFieldDesign number && value is decimal n && (n < number.Min || n > number.Max))
+                return new RecordError(string.Empty, RecordErrorCodes.OutOfRange, string.Format(Resources.RestApi_OutOfRange, number.Min?.ToString(CultureInfo.InvariantCulture), number.Max?.ToString(CultureInfo.InvariantCulture)));
+
+            var candidates = field switch
+            {
+                SelectFieldDesign select when string.IsNullOrEmpty(select.SearchCondition.ModuleName) => DesignDescriber.Candidates(design, field),
+                RadioGroupFieldDesign => module.Fields.OfType<RadioButtonFieldDesign>().Where(e => e.GroupField == field.Name).Select(e => e.Value).ToList(),
+                _ => [],
+            };
+            //SelectField の候補は「値=表示」の形
+            if (candidates.Count > 0 && !candidates.Any(e => e == (string)value || e.StartsWith((string)value + "=", StringComparison.Ordinal)))
+                return new RecordError(string.Empty, RecordErrorCodes.NotInCandidates, string.Format(Resources.RestApi_NotInCandidates, value, string.Join(", ", candidates.Select(e => e.Split('=')[0]))));
+            return field is IdFieldDesign { Name: SystemFieldNames.Id } && ((string)value).Contains("->", StringComparison.Ordinal) ? new RecordError(string.Empty, RecordErrorCodes.InvalidValue, Resources.RestApi_InvalidValue) : null;
+        }
+
+        //JSON の項目: 書かれたキーを、そのノードの項目に入れる。書かれていないキーは変えない
+        void ApplyJson(Plan plan, ModuleDesign module, JsonFieldDesign jsonField, ModuleData data, ModuleData? current, JsonElement json, string path)
+        {
+            var nodes = jsonField.JsonFieldSettings.JsonNodes.ToDictionary(e => e.Key, e => JsonNodes.Find(module, jsonField, e.Key));
+            if (jsonField.UseNodeValueAsJson)
+            {
+                var node = nodes.Values.FirstOrDefault();
+                if (node != null) SetNode(node, json, path);
+                return;
+            }
+            var before = current == null ? null : RecordValues.ToJson(jsonField, current.Fields.GetValueOrDefault(jsonField.Name)) as JsonElement?;
+            if (json.ValueKind == JsonValueKind.Null)
+            {
+                foreach (var node in nodes.Values.Where(e => e != null)) SetNode(node!, json, path);
+                return;
+            }
+            if (json.ValueKind != JsonValueKind.Object)
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeObject)));
+                return;
+            }
+            foreach (var property in json.EnumerateObject())
+            {
+                var at = Join(path, property.Name);
+                if (nodes.GetValueOrDefault(property.Name) is { } node)
+                {
+                    SetNode(node, property.Value, at);
+                    continue;
+                }
+                //項目の無いキーは保存されない。読んだ値の送り返しは変更なし
+                if (before is { ValueKind: JsonValueKind.Object } && before.Value.TryGetProperty(property.Name, out var same) && SameJson(same, property.Value)) continue;
+                plan.Errors.Add(new RecordError(at, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, path, property.Name)));
+            }
+
+            void SetNode(FieldDesignBase node, JsonElement value, string at)
+            {
+                if (ChildRecords.Of(design, node) is { } list)
+                {
+                    ApplyOwnedRows(plan, list, data, current, value, at);
+                    return;
+                }
+                FieldDataBase nodeData;
+                if (current != null && SameJson(value, JsonSerializer.SerializeToElement(RecordValues.ToJson(node, current.Fields.GetValueOrDefault(node.Name)), RecordValues.JsonOptions))) return;
+                try
+                {
+                    nodeData = ConvertValue(node, value);
+                }
+                catch (FormatException e)
+                {
+                    plan.Errors.Add(new RecordError(at, RecordErrorCodes.InvalidType, e.Message));
+                    return;
+                }
+                catch (RecordException e)
+                {
+                    plan.Errors.AddRange(e.Errors.Select(x => x with { Path = at }));
+                    return;
+                }
+                //同じ要求のノードの項目が先に入っている
+                if (data.Fields.TryGetValue(node.Name, out var other))
+                {
+                    if (!Equals(RecordValues.RawValue(other), RecordValues.RawValue(nodeData))) plan.Errors.Add(new RecordError(at, RecordErrorCodes.InvalidValue, Resources.RestApi_JsonNodeMismatch));
+                    return;
+                }
+                _jsonNodes.Add(nodeData);
+                Set(plan, module, node, data, current, nodeData, at);
+            }
+        }
+
+        async Task ApplyFileAsync(Plan plan, ModuleDesign module, FileFieldDesign field, ModuleData data, ModuleData? current, JsonElement json, string path)
+        {
+            var before = current?.Fields.GetValueOrDefault(field.Name) as FileFieldData;
+            FileFieldData? file;
+            if (json.ValueKind == JsonValueKind.Null)
+            {
+                if (IsEmpty(before)) return;
+                file = new FileFieldData();
+            }
+            else if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("fileToken", out var token) && token.ValueKind == JsonValueKind.String)
+            {
+                file = await files.FindAsync(module.Name, field, token.GetString()!);
+                if (file == null || !field.IsAllowedFileName(file.FileName))
+                {
+                    plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidFileToken, Resources.RestApi_InvalidFileToken));
+                    return;
+                }
+            }
+            else
+            {
+                //読んだ値 ({ fileName, fileSize }) の送り返しは変更なし
+                if (!IsEmpty(before) && SameJson(json, JsonSerializer.SerializeToElement(RecordValues.ToJson(field, before), RecordValues.JsonOptions))) return;
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, "{ \"fileToken\": \"...\" }")));
+                return;
+            }
+            if (current != null && field.IsUpdateProtected) plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_UpdateProtected, field.Name)));
+            else data.Fields[field.Name] = file;
+        }
+
+        #endregion
+
+        #region 埋め込みと子の一覧
+
+        //埋め込み: 子の行があれば更新、無ければ追加して親から指す
+        async Task ApplyEmbeddedAsync(Plan plan, ModuleFieldDesign field, ModuleData data, ModuleData? current, ModuleData editing, JsonElement json, string path)
+        {
+            var module = _reader.FindModule(field.ModuleName);
+            var id = (data.Fields.GetValueOrDefault(field.Name) as ModuleFieldData ?? current?.Fields.GetValueOrDefault(field.Name) as ModuleFieldData)?.Id ?? string.Empty;
+            if (json.ValueKind == JsonValueKind.Null)
+            {
+                if (id.Length > 0) plan.Errors.Add(new RecordError(path, RecordErrorCodes.NotAllowed, Resources.RestApi_EmbeddedRemove));
+                return;
+            }
+            var row = ParseRow(plan, json, path);
+            if (row == null) return;
+            if (row.Delete || (row.Id != null && row.Id != id))
+            {
+                plan.Errors.Add(new RecordError(Join(path, row.Delete ? "delete" : "id"), RecordErrorCodes.NotAllowed, Resources.RestApi_EmbeddedRemove));
+                return;
+            }
+
+            if (id.Length > 0 && !IdFieldData.IsTemporaryId(id))
+            {
+                var child = await FindCurrentAsync(module, id);
+                if (child == null)
+                {
+                    plan.Errors.Add(new RecordError(path, RecordErrorCodes.RecordNotFound, string.Format(Resources.RestApi_RecordNotFound, module.Name, id)));
+                    return;
+                }
+                var updated = await UpdateRowAsync(plan, module, child, row.Fields, row.Version, path, null);
+                if (!module.CanUpdate && plan.Submit.Update.Any(e => e.Name == module.Name && ModuleDataValues.GetId(e) == id)) AddNotAllowed(plan, path);
+                editing.Fields[field.Name] = new ModuleFieldData { Id = id, Data = updated };
+                return;
+            }
+            if (id.Length > 0)
+            {
+                //同じ batch で足した埋め込みへの書き足し
+                var added = plan.Submit.Add.First(e => e.Name == module.Name && ModuleDataValues.GetId(e) == id);
+                await ApplyAsync(plan, module, added, null, _editing[added], row.Fields, path);
+                return;
+            }
+            if (!module.CanCreate) AddNotAllowed(plan, path);
+            if (current != null && field.IsUpdateProtected) plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_UpdateProtected, field.Name)));
+            var addedRow = await AddRowAsync(plan, module, row.Fields, path, null);
+            data.Fields[field.Name] = new ModuleFieldData { Id = ModuleDataValues.GetId(addedRow) };
+            editing.Fields[field.Name] = new ModuleFieldData { Id = ModuleDataValues.GetId(addedRow), Data = _editing[addedRow] };
+        }
+
+        static void AddNotAllowed(Plan plan, string path) => plan.Errors.Add(new RecordError(path, RecordErrorCodes.NotAllowed, string.Format(Resources.RestApi_NotAllowed, path)));
+
+        sealed record Row(string? Id, string? Version, bool Delete, JsonElement Fields);
+
+        //子の行 { id, version, delete, fields }
+        static Row? ParseRow(Plan plan, JsonElement json, string path)
+        {
+            if (json.ValueKind != JsonValueKind.Object)
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, "{ \"id\", \"version\", \"fields\" }")));
+                return null;
+            }
+            string? id = null, version = null;
+            var delete = false;
+            JsonElement fields = default;
+            var errors = plan.Errors.Count;
+            foreach (var property in json.EnumerateObject())
+            {
+                switch (property.Name)
+                {
+                    case "id" when property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null: id = property.Value.GetString() is { Length: > 0 } text ? text : null; break;
+                    case "version" when property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null: version = property.Value.GetString(); break;
+                    case "delete" when property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False: delete = property.Value.GetBoolean(); break;
+                    case "fields" when property.Value.ValueKind == JsonValueKind.Object: fields = property.Value; break;
+                    //読んだときに付く印
+                    case "incomplete": break;
+                    case "id" or "version" or "delete" or "fields":
+                        plan.Errors.Add(new RecordError(Join(path, property.Name), RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType,
+                            property.Name == "fields" ? Resources.RestApi_TypeObject : property.Name == "delete" ? Resources.RestApi_TypeBoolean : Resources.RestApi_TypeString)));
+                        break;
+                    default:
+                        plan.Errors.Add(new RecordError(Join(path, property.Name), RecordErrorCodes.UnknownProperty, string.Format(Resources.RestApi_UnknownProperty, property.Name)));
+                        break;
+                }
+            }
+            return plan.Errors.Count == errors ? new Row(id, version, delete, fields) : null;
+        }
+
+        static List<(Row Row, string Path)> ParseRows(Plan plan, JsonElement json, string path)
+        {
+            var rows = new List<(Row, string)>();
+            if (json.ValueKind != JsonValueKind.Array)
+            {
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeArray)));
+                return rows;
+            }
+            var index = 0;
+            foreach (var element in json.EnumerateArray())
+            {
+                var at = $"{path}[{index++}]";
+                if (ParseRow(plan, element, at) is { } row) rows.Add((row, at));
+            }
+            return rows;
+        }
+
+        async Task ApplyListAsync(Plan plan, ModuleDesign module, ChildRecords list, ModuleData data, ModuleData? current, ModuleData parent, ModuleData editing, JsonElement json, string path)
+        {
+            if (list.IsDataOwner)
+            {
+                ApplyOwnedRows(plan, list, data, current, json, path);
+                return;
+            }
+
+            var rows = ParseRows(plan, json, path);
+            var bound = list.Bind(module, parent, design.Modules.Find(_user?.Name ?? string.Empty), _user);
+            var fixedValues = new FixedValues(bound);
+            var editingRows = (editing.Fields.GetValueOrDefault(list.Field.Name) as ListFieldData)?.Children ?? [];
+            Dictionary<string, ModuleData> existing = current == null ? [] : await ReadRowsAsync(module, current, list, rows.Where(e => e.Row.Id != null).Select(e => e.Row.Id!).Distinct().ToList());
+            var isReplaceAll = list.ReplaceMode == ListReplaceMode.All;
+            if (isReplaceAll) data.Fields[list.Field.Name] = new ListFieldData { IsReplaceAll = true };
+
+            var written = new HashSet<string>();
+            foreach (var (row, at) in rows)
+            {
+                if (row.Id == null)
+                {
+                    if (row.Delete) plan.Errors.Add(new RecordError(Join(at, "id"), RecordErrorCodes.Required, Resources.RestApi_Required));
+                    else await AddListRowAsync(row.Fields, at, null);
+                    continue;
+                }
+                //この親の行だけ (ほかの親の行・読めない行は、無いものとして扱う)
+                if (!existing.TryGetValue(row.Id, out var before))
+                {
+                    plan.Errors.Add(new RecordError(Join(at, "id"), RecordErrorCodes.RecordNotFound, string.Format(Resources.RestApi_RecordNotFound, list.Module.Name, row.Id)));
+                    continue;
+                }
+                if (!written.Add(row.Id))
+                {
+                    plan.Errors.Add(new RecordError(Join(at, "id"), RecordErrorCodes.NotAllowed, Resources.RestApi_SameRecordTwice));
+                    continue;
+                }
+                if (row.Delete)
+                {
+                    if (isReplaceAll) continue; //書かれていない行と同じく消える
+                    if (!list.CanDelete || !list.Module.CanDelete) AddNotAllowed(plan, at);
+                    DeleteRow(plan, list.Module, before, row.Version, at);
+                    editingRows.Add(before);
+                    continue;
+                }
+                if (isReplaceAll)
+                {
+                    await AddListRowAsync(row.Fields, at, before);
+                    continue;
+                }
+
+                var errors = plan.Errors.Count;
+                var updates = plan.Submit.Update.Count;
+                var (addsBefore, updatesBefore, deletesBefore) = (plan.Submit.Add.ToList(), plan.Submit.Update.ToList(), plan.Submit.Delete.ToList());
+                var updated = await UpdateRowAsync(plan, list.Module, before, row.Fields, row.Version, at, fixedValues);
+                if (plan.Submit.Update.Count == updates || plan.Errors.Count != errors) continue;
+                if (!list.CanUpdate || !list.Module.CanUpdate) AddNotAllowed(plan, at);
+                if (list.ReplaceMode != ListReplaceMode.UpdateAsDeleteInsert)
+                {
+                    editingRows.Add(updated);
+                    continue;
+                }
+                //更新する行を削除 + 追加にする一覧
+                (plan.Submit.Add, plan.Submit.Update, plan.Submit.Delete) = (addsBefore, updatesBefore, deletesBefore);
+                DeleteRow(plan, list.Module, before, row.Version, at);
+                editingRows.Add(before);
+                await AddListRowAsync(row.Fields, at, before);
+            }
+            editing.Fields[list.Field.Name] = new ListFieldData { Children = editingRows };
+
+            //行を足す。before = 作り直す行の今の内容 (書かれていない項目を引き継ぐ)
+            async Task AddListRowAsync(JsonElement fields, string at, ModuleData? before)
+            {
+                if (before == null && (!list.CanCreate || !list.Module.CanCreate)) AddNotAllowed(plan, at);
+                var added = await AddRowAsync(plan, list.Module, before == null ? fields : Merge(list.Module, before, fields), at, fixedValues);
+                if (before != null)
+                {
+                    //添付・JSON の値は JSON の形を経ずにそのまま引き継ぐ
+                    foreach (var (name, value) in before.Fields)
+                        if (!RecordValues.IsSystem(name) && !added.Fields.ContainsKey(name) && !IsWritten(fields, name) && value is not ListFieldData) added.Fields[name] = value;
+                }
+                editingRows.Add(_editing[added]);
+            }
+        }
+
+        static bool IsWritten(JsonElement fields, string name) => fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(name, out _);
+
+        //今の行の値に、書かれた値を重ねた JSON
+        static JsonElement Merge(ModuleDesign module, ModuleData before, JsonElement fields)
+        {
+            var merged = new Dictionary<string, object?>();
+            foreach (var field in module.Fields.Where(e => !RecordValues.IsSystem(e.Name) && !e.Name.Contains('.') && e is not (JsonFieldDesign or FileFieldDesign) && RecordValues.IsReadable(module, e)))
+                merged[field.Name] = RecordValues.ToJson(field, before.Fields.GetValueOrDefault(field.Name));
+            if (fields.ValueKind == JsonValueKind.Object) foreach (var property in fields.EnumerateObject()) merged[property.Name] = property.Value;
+            return JsonSerializer.SerializeToElement(merged, RecordValues.JsonOptions);
+        }
+
+        //列に JSON で持つ一覧: 書かれた配列で丸ごと置き換える
+        void ApplyOwnedRows(Plan plan, ChildRecords list, ModuleData data, ModuleData? current, JsonElement json, string path)
+        {
+            var before = current?.Fields.GetValueOrDefault(list.Field.Name) as ListFieldData;
+            var rows = new ListFieldData();
+            foreach (var (row, at) in json.ValueKind == JsonValueKind.Null ? [] : ParseRows(plan, json, path))
+            {
+                if (row.Delete) continue;
+                var child = new ModuleData { Name = list.Module.Name };
+                if (row.Id != null) child.Fields[SystemFieldNames.Id] = new IdFieldData(row.Id);
+                foreach (var property in row.Fields.ValueKind == JsonValueKind.Undefined ? [] : row.Fields.EnumerateObject().ToList())
+                {
+                    var field = list.Module.Fields.FirstOrDefault(e => e.Name == property.Name);
+                    if (field == null || !RecordValues.IsReadable(list.Module, field, isOwnedRow: true) || field is FileFieldDesign)
+                    {
+                        plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, list.Module.Name, property.Name)));
+                        continue;
+                    }
+                    //行の JSON の項目は行の全部の元の値 (結線の無いキーも残る)。ノードの項目が書かれていれば、本体がその値で上書きする
+                    if (field is not JsonFieldDesign) ApplyValue(plan, list.Module, field, child, null, property.Value, Join(at, property.Name));
+                    else if (property.Value.ValueKind == JsonValueKind.Object)
+                    {
+                        child.Fields[field.Name] = new JsonFieldData { Value = property.Value.GetRawText() };
+                        foreach (var key in property.Value.EnumerateObject())
+                        {
+                            //項目のあるキーは、その項目が書かれていなければ、項目の値として検査して入れる
+                            if (JsonNodes.Find(list.Module, (JsonFieldDesign)field, key.Name) is { } node && RecordValues.ValueType(node) != null && node is not JsonFieldDesign && !IsWritten(row.Fields, node.Name))
+                                ApplyValue(plan, list.Module, node, child, null, key.Value, Join(Join(at, property.Name), key.Name));
+                        }
+                    }
+                    else if (property.Value.ValueKind != JsonValueKind.Null)
+                        plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeObject)));
+                }
+                foreach (var field in list.Module.Fields.Where(e => !e.Name.Contains('.') && IsRequired(e) && RecordValues.IsReadable(list.Module, e, isOwnedRow: true) && IsEmpty(child.Fields.GetValueOrDefault(e.Name))))
+                    if (plan.Errors.All(e => e.Path != Join(at, field.Name))) AddRequired(plan, Join(at, field.Name));
+                rows.Children.Add(child);
+            }
+            if (before != null && Text(before) == Text(rows)) return;
+            if (current != null && JsonNodes.Parent(design.Modules.Find(current.Name)!, list.Field) is { IsUpdateProtected: true })
+                plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_UpdateProtected, list.Field.Name)));
+            data.Fields[list.Field.Name] = rows;
+
+            string Text(ListFieldData value) => JsonSerializer.Serialize(value.Children.Select(e => list.Module.Fields.Where(f => RecordValues.IsReadable(list.Module, f, isOwnedRow: true))
+                .Select(f => RecordValues.ToJson(f, e.Fields.GetValueOrDefault(f.Name)))), RecordValues.JsonOptions);
+        }
+
+        /// <summary>一覧の条件が決める行の値 (親への結び付きと固定値)。画面が一覧に足した行と同じ値を入れる。</summary>
+        sealed class FixedValues(ModuleMatchCondition bound)
+        {
+            public void ApplyTo(Plan plan, ModuleDesign module, ModuleData data, ModuleData? current, JsonElement fields, string path)
+            {
+                foreach (var condition in bound.GetFieldValueConditions())
+                {
+                    if (condition.Comparison is not (MatchComparison.Equal or MatchComparison.GreaterThanOrEqual)) continue;
+                    var name = new VariableName(condition.SearchTargetVariable);
+                    var field = module.Fields.FirstOrDefault(e => e.Name == name.FieldName.FullName);
+                    if (field == null || field.Name.Contains('.') || name.MemberName != "Value" || !RecordValues.HasColumn(field) || RecordValues.ValueType(field) is not { } type) continue;
+                    object? value;
+                    try
+                    {
+                        value = ConvertTo(condition.Value.GetValue(), type);
+                    }
+                    //これから採番される Id は、文字の値の項目にしか入れられない (数値の項目で親に結び付けた一覧に、親と一緒には足せない)
+                    catch (Exception e) when (e is FormatException or OverflowException or InvalidCastException)
+                    {
+                        plan.Errors.Add(new RecordError(Join(path, field.Name), RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_InvalidBinding, field.Name)));
+                        continue;
+                    }
+                    var written = IsWritten(fields, field.Name);
+                    if (condition.Comparison == MatchComparison.GreaterThanOrEqual)
+                    {
+                        if (!written && current == null) data.Fields[field.Name] = RecordValues.Create(field, value);
+                        continue;
+                    }
+                    if (written && data.Fields.TryGetValue(field.Name, out var sent) && !Equals(RecordValues.RawValue(sent), value))
+                    {
+                        plan.Errors.Add(new RecordError(Join(path, field.Name), RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_FixedValue, field.Name)));
+                        continue;
+                    }
+                    if (current == null) data.Fields[field.Name] = RecordValues.Create(field, value);
+                }
+            }
+
+            static object? ConvertTo(object? value, Type type)
+            {
+                if (value == null || value.GetType() == type) return value;
+                var culture = CultureInfo.InvariantCulture;
+                var text = Convert.ToString(value, culture)!;
+                if (type == typeof(string)) return text;
+                if (type == typeof(DateOnly)) return value is DateTime date ? DateOnly.FromDateTime(date) : DateOnly.Parse(text, culture);
+                if (type == typeof(TimeOnly)) return value is DateTime time ? TimeOnly.FromDateTime(time) : TimeOnly.Parse(text, culture);
+                if (type == typeof(DateTime)) return value is DateOnly day ? day.ToDateTime(TimeOnly.MinValue) : DateTime.Parse(text, culture);
+                if (type == typeof(DateTimeOffset)) return value is DateTime local ? new DateTimeOffset(local) : DateTimeOffset.Parse(text, culture);
+                return Convert.ChangeType(value, type, culture);
+            }
+        }
+
+        #endregion
+
+        #region 今の内容を読む
+
+        //更新・削除の元にする、レコードの今の内容 (API が値を扱える項目の全部)
+        async Task<ModuleData> ReadCurrentAsync(ModuleDesign module, string id) => await FindCurrentAsync(module, id) ?? throw RecordException.RecordNotFound(module.Name, id);
+
+        async Task<ModuleData?> FindCurrentAsync(ModuleDesign module, string id)
+        {
+            var condition = RecordReader.IdCondition(module, id);
+            if (condition == null) return null;
+            ModuleData? row;
+            try
+            {
+                row = (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module), LimitCount = 1 }, 0)).Items.FirstOrDefault();
+            }
+            catch (Exception e) when (e is FormatException or OverflowException)
+            {
+                return null;
+            }
+            if (row != null) await FillEmptyAsync(module, row);
+            return row;
+        }
+
+        List<string> CurrentFields(ModuleDesign module)
+            => module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e)).Select(e => e.Name).Concat(_reader.ConditionFields(module)).Distinct().ToList();
+
+        bool IsCurrentField(FieldDesignBase field)
+            => field is not PasswordFieldDesign && (field is OptimisticLockingFieldDesign { DbColumn.Length: > 0 }
+                || field.Name == SystemFieldNames.Id && field is IdFieldDesign
+                || RecordValues.HasColumn(field) && (RecordValues.ValueType(field) != null || field is FileFieldDesign or ModuleFieldDesign)
+                || ChildRecords.Of(design, field) is { IsDataOwner: true });
+
+        //値が空の項目は行に載っていないので、空の値を足す (読む権限が無くて落とされた項目には足さない)
+        async Task FillEmptyAsync(ModuleDesign module, ModuleData row)
+        {
+            var missing = module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e) && !row.Fields.ContainsKey(e.Name)).ToList();
+            var denied = await _reader.FindDeniedAsync(module, row, missing.Select(e => e.Name).ToList());
+            foreach (var field in missing.Where(e => !denied.Contains(e.Name))) row.Fields[field.Name] = field.CreateData()!;
+        }
+
+        //一覧の行のうち、この親の行を Id で読む
+        async Task<Dictionary<string, ModuleData>> ReadRowsAsync(ModuleDesign module, ModuleData parent, ChildRecords list, List<string> ids)
+        {
+            var rows = new Dictionary<string, ModuleData>();
+            var limit = Math.Min(100, list.Module.MaxReadCount ?? 100);
+            foreach (var chunk in ids.Chunk(limit))
+            {
+                var idConditions = chunk.Select(e => RecordReader.IdCondition(list.Module, e)).Where(e => e != null).Select(e => e!).ToList();
+                if (idConditions.Count == 0) continue;
+                var condition = await _reader.CreateChildConditionAsync(module, parent, list);
+                var byId = idConditions.Count == 1 ? idConditions[0] : MultiMatchCondition.Or(idConditions.ToArray());
+                condition.Condition = condition.Condition == null ? byId : MultiMatchCondition.And(condition.Condition, byId);
+                condition.SelectFields = CurrentFields(list.Module);
+                condition.LimitCount = limit;
+                try
+                {
+                    foreach (var row in (await io.GetListAsync(condition, 0)).Items)
+                    {
+                        await FillEmptyAsync(list.Module, row);
+                        rows[ModuleDataValues.GetId(row)] = row;
+                    }
+                }
+                //数値の Id の列に数値でない文字を渡した
+                catch (Exception e) when (e is FormatException or OverflowException) { }
+            }
+            return rows;
+        }
+
+        //保存した後の版。書いた人が読めないレコード・楽観ロックの無いモジュールは null (保存は済んでいるので、読めなくても失敗にしない)
+        async Task<string?> FindSavedVersionAsync(ModuleDesign module, string id)
+        {
+            if (RecordValues.Lock(module) == null) return null;
+            try
+            {
+                return await FindVersionAsync(module, id);
+            }
+            catch (Exception e)
+            {
+                if (e is not LowCodeAccessDeniedException) logger?.LogWarning(e, "The version of the saved record could not be read: {Module} {Id}", module.Name, id);
+                return null;
+            }
+        }
+
+        async Task<string?> FindVersionAsync(ModuleDesign module, string id)
+        {
+            var condition = RecordReader.IdCondition(module, id);
+            if (condition == null) return null;
+            var page = await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = [SystemFieldNames.Id, SystemFieldNames.OptimisticLocking], LimitCount = 1 }, 0);
+            return page.Items.Count == 0 ? null : RecordValues.Version(module, page.Items[0]);
+        }
+
+        #endregion
+
+        //保存の失敗を、返すエラーに。版の食い違いは本体の例外では見分けられないので、読み直して比べる
+        async Task<RecordException> CreateFailureAsync(ModuleSubmitResult failed, List<Plan> plans, bool isBatch)
+        {
+            var exception = failed.Exception ?? new LowCodeException(failed.ExceptionMessage);
+            if (exception is LowCodeException and not LowCodeAccessDeniedException)
+            {
+                for (var i = 0; i < plans.Count; i++)
+                {
+                    foreach (var (module, id, version) in plans[i].Checked)
+                    {
+                        string? now;
+                        try { now = await FindVersionAsync(module, id); }
+                        catch (LowCodeException) { continue; }
+                        if (now == version) continue;
+                        var conflict = RecordException.Conflict(module.Name, id);
+                        return new RecordException(conflict.Status, conflict.Code, conflict.Message) { Operation = isBatch ? i : null, Unreverted = failed.UnrevertedRecords };
+                    }
+                }
+            }
+            return FromException(exception, isUniqueViolation, failed.UnrevertedRecords) ?? throw new RecordSubmitException(exception, failed.UnrevertedRecords);
+        }
+
+        /// <summary>利用者に伝えられる例外を <see cref="RecordException"/> に。伝えられない (サーバーの失敗) なら null。</summary>
+        public static RecordException? FromException(Exception exception, Func<Exception, bool>? isUniqueViolation, IReadOnlyList<ChangedRecord>? unreverted = null) => exception switch
+        {
+            RecordException e => e,
+            LowCodeAccessDeniedException => new(StatusCodes.Status403Forbidden, RecordErrorCodes.AccessDenied, exception.Message) { Unreverted = unreverted ?? [] },
+            _ when isUniqueViolation?.Invoke(exception) == true => new(StatusCodes.Status409Conflict, RecordErrorCodes.Duplicate, Resources.RestApi_Duplicate) { Unreverted = unreverted ?? [] },
+            LowCodeException => new(StatusCodes.Status400BadRequest, RecordErrorCodes.Rejected, exception.Message) { Unreverted = unreverted ?? [] },
+            //数値の列に数値でない文字を渡した等 (値を列の型に直せない)
+            FormatException or OverflowException => new(StatusCodes.Status400BadRequest, RecordErrorCodes.Rejected, Resources.RestApi_InvalidValue) { Unreverted = unreverted ?? [] },
+            _ => null,
+        };
+
+        static string Join(string path, string name) => path.Length == 0 ? name : path + "." + name;
+
+        static bool SameJson(JsonElement a, JsonElement b) => JsonElement.DeepEquals(a, b);
+    }
+
+    /// <summary>保存がサーバーの側の理由で失敗した (原文は利用者に出さない)。</summary>
+    internal sealed class RecordSubmitException(Exception inner, IReadOnlyList<ChangedRecord> unreverted) : Exception(inner.Message, inner)
+    {
+        public IReadOnlyList<ChangedRecord> Unreverted { get; } = unreverted;
+    }
+}

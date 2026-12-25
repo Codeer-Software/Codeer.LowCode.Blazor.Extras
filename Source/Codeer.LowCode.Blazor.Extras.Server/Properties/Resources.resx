@@ -129,4 +129,205 @@
   <data name="OAuth_ConsentDeny" xml:space="preserve">
     <value>Deny</value>
   </data>
+  <data name="Mcp_Title_aggregate_records" xml:space="preserve">
+    <value>Aggregate records</value>
+  </data>
+  <data name="Mcp_Title_create_record" xml:space="preserve">
+    <value>Add a record</value>
+  </data>
+  <data name="Mcp_Title_cross_tab" xml:space="preserve">
+    <value>Cross tabulation</value>
+  </data>
+  <data name="Mcp_Title_delete_record" xml:space="preserve">
+    <value>Delete a record</value>
+  </data>
+  <data name="Mcp_Title_describe_module" xml:space="preserve">
+    <value>Describe a module</value>
+  </data>
+  <data name="Mcp_Title_find_records" xml:space="preserve">
+    <value>Find records</value>
+  </data>
+  <data name="Mcp_Title_get_record" xml:space="preserve">
+    <value>Read a record</value>
+  </data>
+  <data name="Mcp_Title_list_modules" xml:space="preserve">
+    <value>List modules</value>
+  </data>
+  <data name="Mcp_Title_search_records" xml:space="preserve">
+    <value>Search records by meaning</value>
+  </data>
+  <data name="Mcp_Title_update_record" xml:space="preserve">
+    <value>Update a record</value>
+  </data>
+  <data name="RestApi_BodyRequired" xml:space="preserve">
+    <value>A JSON body is required.</value>
+  </data>
+  <data name="RestApi_DeleteAddedRecord" xml:space="preserve">
+    <value>A record added in the same batch cannot be deleted or upserted.</value>
+  </data>
+  <data name="RestApi_Duplicate" xml:space="preserve">
+    <value>A record with the same value already exists.</value>
+  </data>
+  <data name="RestApi_DuplicateRef" xml:space="preserve">
+    <value>The ref name '{0}' is already used.</value>
+  </data>
+  <data name="RestApi_EmbeddedRemove" xml:space="preserve">
+    <value>An embedded record cannot be removed or replaced. Write fields to update it.</value>
+  </data>
+  <data name="RestApi_FieldNotReadable" xml:space="preserve">
+    <value>The field '{0}' cannot be read.</value>
+  </data>
+  <data name="RestApi_FileExtension" xml:space="preserve">
+    <value>This file type is not allowed. Allowed extensions: {0}</value>
+  </data>
+  <data name="RestApi_FixedValue" xml:space="preserve">
+    <value>The value of '{0}' is decided by the list and cannot be changed.</value>
+  </data>
+  <data name="RestApi_InvalidBinding" xml:space="preserve">
+    <value>The parent cannot be set to '{0}'.</value>
+  </data>
+  <data name="RestApi_InvalidCursor" xml:space="preserve">
+    <value>The cursor is invalid, or the filter or sort differs from the request that returned it.</value>
+  </data>
+  <data name="RestApi_InvalidFileToken" xml:space="preserve">
+    <value>The fileToken is invalid, expired, already used, or was issued for another field.</value>
+  </data>
+  <data name="RestApi_InvalidIfMatch" xml:space="preserve">
+    <value>If-Match must be one version or *, and must match the version in the body.</value>
+  </data>
+  <data name="RestApi_InvalidJson" xml:space="preserve">
+    <value>The JSON is not valid: {0}</value>
+  </data>
+  <data name="RestApi_InvalidKey" xml:space="preserve">
+    <value>'{0}.{1}' cannot be used as a key.</value>
+  </data>
+  <data name="RestApi_InvalidShape" xml:space="preserve">
+    <value>The structure of the value is not correct, or it has an unknown property.</value>
+  </data>
+  <data name="RestApi_InvalidType" xml:space="preserve">
+    <value>The value must be {0}.</value>
+  </data>
+  <data name="RestApi_InvalidValue" xml:space="preserve">
+    <value>The value is not valid.</value>
+  </data>
+  <data name="RestApi_JsonNodeMismatch" xml:space="preserve">
+    <value>Different values were given for the same data in the JSON field and in its own field.</value>
+  </data>
+  <data name="RestApi_KeyMismatch" xml:space="preserve">
+    <value>The value differs from the key.</value>
+  </data>
+  <data name="RestApi_KeyNotUnique" xml:space="preserve">
+    <value>More than one record of '{0}' has this value in '{1}'.</value>
+  </data>
+  <data name="RestApi_LimitChanged" xml:space="preserve">
+    <value>limit cannot be changed while paging with sort. Use {0}.</value>
+  </data>
+  <data name="RestApi_MethodNotAllowed" xml:space="preserve">
+    <value>This operation is not allowed for '{0}'.</value>
+  </data>
+  <data name="RestApi_ModuleNotFound" xml:space="preserve">
+    <value>The module '{0}' does not exist.</value>
+  </data>
+  <data name="RestApi_NoFile" xml:space="preserve">
+    <value>The field '{0}' has no file.</value>
+  </data>
+  <data name="RestApi_NotAllowed" xml:space="preserve">
+    <value>This operation is not allowed for '{0}'.</value>
+  </data>
+  <data name="RestApi_NotInCandidates" xml:space="preserve">
+    <value>'{0}' is not one of the allowed values: {1}</value>
+  </data>
+  <data name="RestApi_OutOfRange" xml:space="preserve">
+    <value>The value is out of range ({0} - {1}).</value>
+  </data>
+  <data name="RestApi_QueryAllAndAny" xml:space="preserve">
+    <value>Use only one of field, all and any in one condition.</value>
+  </data>
+  <data name="RestApi_QueryCannotGroup" xml:space="preserve">
+    <value>'{0}' cannot be used for grouping.</value>
+  </data>
+  <data name="RestApi_QueryDateUnit" xml:space="preserve">
+    <value>dateUnit must be year, quarter, month, week, day or hour on a date field, and fiscalYearStartMonth must be 1 - 12.</value>
+  </data>
+  <data name="RestApi_QueryEmptyCondition" xml:space="preserve">
+    <value>A condition needs field, all or any.</value>
+  </data>
+  <data name="RestApi_QueryIndex" xml:space="preserve">
+    <value>The index does not point to an item in the request.</value>
+  </data>
+  <data name="RestApi_QueryListRequired" xml:space="preserve">
+    <value>The value must be an array with at least one element.</value>
+  </data>
+  <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
+    <value>'{0}' cannot be calculated for '{1}'.</value>
+  </data>
+  <data name="RestApi_QueryNotSortable" xml:space="preserve">
+    <value>'{0}' cannot be used for sorting.</value>
+  </data>
+  <data name="RestApi_QuerySemantic" xml:space="preserve">
+    <value>The semantic search field '{0}' of the module itself can only be used with like and one or more keywords.</value>
+  </data>
+  <data name="RestApi_QueryUnknownComparison" xml:space="preserve">
+    <value>'{0}' is not a valid comparison here.</value>
+  </data>
+  <data name="RestApi_ReadOnly" xml:space="preserve">
+    <value>'{0}' cannot be written.</value>
+  </data>
+  <data name="RestApi_RecordNotFound" xml:space="preserve">
+    <value>The record '{1}' of '{0}' was not found.</value>
+  </data>
+  <data name="RestApi_Required" xml:space="preserve">
+    <value>A value is required.</value>
+  </data>
+  <data name="RestApi_SameRecordTwice" xml:space="preserve">
+    <value>The same record is written more than once in one request.</value>
+  </data>
+  <data name="RestApi_ServerError" xml:space="preserve">
+    <value>The server failed to process the request.</value>
+  </data>
+  <data name="RestApi_TooLarge" xml:space="preserve">
+    <value>The request is too large. The limit is {0} bytes.</value>
+  </data>
+  <data name="RestApi_TooLong" xml:space="preserve">
+    <value>The value is too long. The limit is {0} characters.</value>
+  </data>
+  <data name="RestApi_TooManyOperations" xml:space="preserve">
+    <value>Too many operations. The limit is {0}.</value>
+  </data>
+  <data name="RestApi_TypeArray" xml:space="preserve">
+    <value>an array</value>
+  </data>
+  <data name="RestApi_TypeBoolean" xml:space="preserve">
+    <value>true or false</value>
+  </data>
+  <data name="RestApi_TypeNumber" xml:space="preserve">
+    <value>a number</value>
+  </data>
+  <data name="RestApi_TypeObject" xml:space="preserve">
+    <value>an object</value>
+  </data>
+  <data name="RestApi_TypeString" xml:space="preserve">
+    <value>a string</value>
+  </data>
+  <data name="RestApi_UnknownField" xml:space="preserve">
+    <value>'{0}' has no field '{1}'.</value>
+  </data>
+  <data name="RestApi_UnknownProperty" xml:space="preserve">
+    <value>'{0}' cannot be written here.</value>
+  </data>
+  <data name="RestApi_UnknownRef" xml:space="preserve">
+    <value>No earlier operation of this batch has the ref '{0}'.</value>
+  </data>
+  <data name="RestApi_UpdateProtected" xml:space="preserve">
+    <value>'{0}' cannot be changed after the record is added.</value>
+  </data>
+  <data name="RestApi_ValidationFailed" xml:space="preserve">
+    <value>Some values are not valid. See errors.</value>
+  </data>
+  <data name="RestApi_VersionConflict" xml:space="preserve">
+    <value>The record '{1}' of '{0}' has been changed. Read it again and retry.</value>
+  </data>
+  <data name="RestApi_VersionRequired" xml:space="preserve">
+    <value>A version is required. Send the version you read, or * to use the current one.</value>
+  </data>
 </root>

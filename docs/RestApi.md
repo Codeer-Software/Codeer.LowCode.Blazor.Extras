@@ -1,0 +1,409 @@
+# レコード API
+
+アプリのレコードを、ログインした人の権限で読み書きする REST の API (`Codeer.LowCode.Blazor.Extras.Server` の `RestApi` 名前空間)。
+ほかのシステムとの連携・バッチ・自作のツールから使う。
+
+## 考え方
+
+- **権限は画面と同じ**: 読み書きは全部、要求した人の `ModuleDataIO` を通る。モジュール・行・項目の権限、論理削除、最大件数、楽観ロック、保存時の処理 (ExecuteSql・添付・意味検索の索引・編集履歴・監査ログ) が画面の保存と同じに働く。
+  API 用の権限の設定は無い。スクリプトの画面のイベント (`OnDataChanged` など) は動かない
+- **モジュールがそのまま資源になる**: モジュール名と項目名 (フィールド名) で指す。列の名前は出ない
+- **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ
+- 公開する型は `RestApiService` と `RestApiOptions` だけ。ルートと認証はホストの Controller が持つ ([結線](#ホストの結線))
+
+以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [MCP サーバー](McpServer.md) の認可サーバーの節)。
+
+## 口
+
+| 口 | 内容 | 成功 |
+|---|---|---|
+| `GET records/{module}` | 一覧 | 200 |
+| `POST records/{module}/query` | 一覧 (指定を本文に書く) | 200 |
+| `POST records/{module}/aggregate` | 集計 | 200 |
+| `GET records/{module}/{id}` | 1 件と、その子の一覧 | 200 |
+| `POST records/{module}` | 追加 | 201 |
+| `PATCH records/{module}/{id}` | 更新 (書いた項目だけ) | 200 |
+| `PUT records/{module}/by/{field}/{value}` | キーの値で探して、あれば更新・無ければ追加 (upsert) | 200 / 201 |
+| `DELETE records/{module}/{id}` | 削除 | 204 |
+| `POST batch` | 複数の操作を 1 つのトランザクションで | 200 |
+| `POST records/{module}/files/{field}?fileName=` | 添付のアップロード | 200 |
+| `GET records/{module}/{id}/files/{field}` | 添付のダウンロード | 200 |
+
+パスに書く値 (id・キーの値) は URL エンコードする。`/` は `%2F`。複合キーのレコードの id は、構成する値を Id の項目の区切り文字でつないだもの。
+
+## レコードの形
+
+```json
+{
+  "module": "Order",
+  "id": "12",
+  "version": "bjM",
+  "fields": {
+    "Title": "机",
+    "Amount": 1200,
+    "OrderedOn": "2026-04-01",
+    "StartsAt": "2026-04-01T00:00:00Z",
+    "Customer": "3",
+    "Attachment": { "fileName": "見積.pdf", "fileSize": 20480 },
+    "Items": [
+      { "id": "40", "version": "bjE", "fields": { "Product": "天板", "Qty": 1 } }
+    ]
+  }
+}
+```
+
+- `version`: 楽観ロックの版。中身に意味は無い (そのまま送り返す)。楽観ロックの項目の無いモジュールでは出ない
+- 値が空の項目は `null`。読む権限の無い項目は、項目ごと出ない
+- `incomplete`: 行数の上限 (既定 1000) で全部を返せなかった子の一覧の名前。続きは、子のモジュールを一覧で読む
+
+### 値の書き方
+
+| 項目 | JSON |
+|---|---|
+| 文字・選択・ラジオグループ・リンク・Id | 文字列。候補のある項目は表示名ではなく値、リンクは相手の値 (通常は Id) |
+| 数値 | 数値 |
+| 真偽 | `true` / `false` |
+| 日付 | `"yyyy-MM-dd"` |
+| 時刻 | `"HH:mm:ss"`。「UTC で保存する」時刻の項目は UTC の時刻 |
+| 日時 (「UTC で保存する」) | 読むと `"2026-04-01T00:00:00Z"`。書くときは `Z`・時差つき・時差なし (UTC とみなす) のどれでもよい |
+| 日時 (それ以外) | 読むと時差なし `"2026-04-01T09:00:00"`。時差つきで書くと、サーバーの現地時刻に直して保存する |
+| JSON | JSON のまま (オブジェクト)。書くと、書いたキーだけが変わる |
+| パスワード | 読めない。書くのは文字列 (保存時にハッシュになる) |
+| 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` か、消すなら `null` ([添付](#添付)) |
+| 埋め込み (ModuleField) | `{ "id", "version", "fields" }` |
+| 子の一覧 (ListField・タグ) | `{ "id", "version", "fields" }` の配列 |
+
+書けない項目: 採番される Id・作成日時や更新者などサーバーが入れる項目・リンクの先の項目 (`Customer.Name`)・「更新禁止」の項目 (追加のときだけ書ける)。
+書くと `read_only` の誤りになる。
+
+## 読む
+
+### 1 件
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order/12"
+curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order/12?fields=Title,Customer.Name,Items.Product"
+```
+
+`fields` を省くと、値の項目の全部と、子の一覧・埋め込みの値の項目の全部を返す。`fields` に書けるもの:
+
+| 書き方 | 内容 |
+|---|---|
+| `Title` | 値の項目 |
+| `Customer.Name` | リンクの先の項目 (その先も `Customer.Region.Name`)。画面に置いていなくてもよい |
+| `Items` | 子の一覧 (行の値の項目の全部) |
+| `Items.Product` / `Items.Parts` | 子の行の項目 / 孫の一覧 |
+
+応答の `ETag` ヘッダーは `version` と同じ値。無いレコードと、読む権限の無いレコードは、どちらも 404。
+
+### 一覧
+
+```bash
+curl -G -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order" \
+  --data-urlencode 'filter={"field":"Amount","comparison":"greaterThanOrEqual","value":1000}' \
+  --data-urlencode 'sort=-OrderedOn,Title' \
+  --data-urlencode 'fields=Title,Amount,Customer.Name' \
+  --data-urlencode 'limit=200'
+```
+
+長い条件は本文に書く (`POST records/{module}/query`)。`sort` と `fields` は文字列でも配列でもよい。
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "https://example.com/api/v1/records/Order/query" -d '{
+    "filter": [
+      { "field": "Status", "comparison": "in", "value": ["10", "20"] },
+      { "any": [ { "field": "Customer.Name", "comparison": "like", "value": "商事" }, { "field": "IsUrgent", "value": true } ] }
+    ],
+    "sort": ["-OrderedOn"], "fields": ["Title", "Amount"], "limit": 200 }'
+```
+
+```json
+{ "records": [ { "module": "Order", "id": "12", "version": "bjM", "fields": { "Title": "机", "Amount": 1200 } } ], "nextCursor": "CfDJ8...", "totalCount": 431 }
+```
+
+- `limit`: 省略は 100、上限は 500 (ホストの設定)。モジュールに「一度に読める最大件数」があれば、小さい方
+- `sort`: 項目名。`-` を付けると降順。同じ値の行は Id の順
+- `fields` を省くと値の項目の全部。子の一覧は、`fields` に書いたときだけ返る (行ごとに読むので、件数が多いと遅い)
+- `totalCount`: 条件に合う件数。続きの要求では、最初に数えた件数が入る
+
+### 条件
+
+項目の比較 `{ "field", "comparison", "value" }` か、グループ `{ "all": [...] }` (すべて) / `{ "any": [...] }` (どれか)。
+グループは入れ子にでき、`"not": true` で否定する。`filter` に配列を書くと、すべて満たす。
+
+| comparison | 内容 |
+|---|---|
+| `equal` (省略時) / `notEqual` | 等しい / 等しくない。空の項目は `"value": null` |
+| `lessThan` / `lessThanOrEqual` / `greaterThan` / `greaterThanOrEqual` | 大小 |
+| `like` | 部分一致 |
+| `in` / `notIn` | 値の配列のどれか / どれでもない |
+| `containsAll` | 子の一覧の項目に、配列の値の全部が現れる |
+
+`field` には、リンクの先の項目 (`Customer.Name`) と、子の一覧の行の項目 (`Items.Product` = 当てはまる行がある) も書ける。
+読む権限の無い項目での条件・並びは 403。
+
+### 全件を取り出す
+
+`sort` を付けずに読み、`nextCursor` が `null` になるまで `cursor` に渡して続ける。
+
+```bash
+CURSOR=""
+while :; do
+  PAGE=$(curl -s -G -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order" --data-urlencode "limit=500" --data-urlencode "cursor=$CURSOR")
+  echo "$PAGE" | jq -c '.records[]'
+  CURSOR=$(echo "$PAGE" | jq -r '.nextCursor // empty')
+  [ -z "$CURSOR" ] && break
+done
+```
+
+- `sort` が無い一覧は Id の順に「最後に返した Id より後」を読むので、途中でレコードが足されたり消えたりしても、残りの行が抜けたり重なったりしない
+- `sort` を付けた一覧と Id の無いモジュールはページの番号で続くので、途中の追加・削除で行が抜けたり重なったりすることがある。`limit` は途中で変えられない
+- `cursor` は、受け取った人の、同じ `filter`・`sort` の要求だけで使える (違えば `invalid_cursor`)
+
+### 変わった分だけ取り出す
+
+更新日時の項目 (`UpdatedAt`) を持つモジュールは、前回からの変更だけを読める。
+
+1. 取り出しを始める前の時刻を控える
+2. `filter={"field":"UpdatedAt","comparison":"greaterThanOrEqual","value":"前回控えた時刻"}` を、`sort` なしで最後まで読む
+3. 受け取った側では、id で突き合わせて上書きする (境目のレコードは 2 回来ることがある)
+4. 全部終わったら、1 で控えた時刻を次回のために保存する
+
+控える時刻は、保存に時間のかかる処理があるアプリでは数分前にずらす (保存の途中のレコードは、更新日時が付いた後に見えるようになる)。
+削除されたレコードは一覧に出ないので、ときどき id だけ (`fields=` に項目を 1 つ) を全件読んで突き合わせる。
+
+### 集計
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "https://example.com/api/v1/records/Order/aggregate" -d '{
+    "filter": { "field": "Status", "value": "20" },
+    "groupBy": [ { "field": "Customer" }, { "field": "OrderedOn", "dateUnit": "month" } ],
+    "measures": [ { "function": "count" }, { "function": "sum", "field": "Amount" } ],
+    "having": [ { "measureIndex": 1, "comparison": "greaterThan", "value": 10000 } ],
+    "sort": [ { "target": "measure", "index": 1, "descending": true } ],
+    "limit": 50 }'
+```
+
+```json
+{ "groups": [ { "key": { "Customer": "3", "OrderedOn": "2026-04-01" }, "text": { "Customer": "青空商事" }, "values": { "count": 4, "sum_Amount": 48000 } } ], "totalCount": 120, "groupCount": 18, "limited": false }
+```
+
+- `function`: `count` / `countDistinct` / `sum` / `avg` / `min` / `max`。`dateUnit`: `year` / `quarter` / `month` / `week` / `day` / `hour` (キーは期間の始まり)。年度は `groupBy` の `fiscalYearStartMonth`
+- `utcOffsetMinutes`: 「UTC で保存する」日時を月や日にまとめるときの時差 (日本は 540)
+- `having` / `sort` の番号は `measures` / `groupBy` の何番目か (0 始まり)。グループ数の上限は 1000 (ホストの設定)。`limited` が `true` なら続きがある
+
+## 書く
+
+### 追加
+
+```bash
+curl -i -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "https://example.com/api/v1/records/Order" -d '{
+    "fields": { "Title": "机", "Amount": 1200, "Customer": "3",
+      "Items": [ { "fields": { "Product": "天板", "Qty": 1 } }, { "fields": { "Product": "脚", "Qty": 4 } } ] } }'
+```
+
+`201 Created`、`Location` ヘッダー、本文は `{ "id": "12", "version": "bjE" }` (書いた人が読めないレコードでは `version` は無い)。
+
+- 書かない項目は DB の列の既定値になる (画面の初期値・スクリプトの初期値は入らない)
+- Id を手で入力するモジュールは `fields` に `Id` を書く。複合キーは構成する項目を書く
+
+### 更新と楽観ロック
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H 'If-Match: "bjE"' \
+  "https://example.com/api/v1/records/Order/12" -d '{ "fields": { "Amount": 1500, "Memo": null } }'
+```
+
+- 変わるのは書いた項目だけ。今と同じ値だけなら何も保存しない (版も進まない)
+- 楽観ロックのあるモジュールでは、読んだときの版が要る。`If-Match` ヘッダーか、本文の `"version"` に書く。無ければ 428。
+  読んだ後にほかの人が変えていたら 409 (`version_conflict`)。読み直してからやり直す
+- 版に `*` を書くと、今の版で保存する (ほかの人の変更を見ずに、書いた項目を上書きする)
+- 論理削除のモジュールの削除にも版が要る。物理削除は版が無くてもよい (書けば比べる)
+
+### 子の一覧
+
+書いた行だけを変える。書いていない行は、そのまま残る。
+
+```json
+{ "version": "bjI", "fields": { "Items": [
+  { "fields": { "Product": "棚板", "Qty": 2 } },
+  { "id": "40", "version": "bjE", "fields": { "Qty": 3 } },
+  { "id": "41", "version": "bjE", "delete": true } ] } }
+```
+
+- `id` なし = 追加、`id` つき = 更新、`"delete": true` = 削除。行の中の一覧 (孫) も同じ書き方
+- できるのは、一覧の設定 (追加・更新・削除) が許す操作だけ。ほかの親の行・一覧の条件に合わない行の `id` は、無い行と同じ誤りになる
+- 親への結び付きと、一覧の条件の固定値はサーバーが入れる。違う値は書けない
+- 親の版に `*` を書いた要求では、子の行の版は省ける
+- 子の行だけを変えても、親は更新されたことになる (親の版と更新日時が進む)
+- 「列に JSON で保存する」一覧と「完全洗い替え」の一覧は、書いた配列が行の全部になる (書かない行は消える)
+
+埋め込み (ModuleField) は、まだ無ければ追加し、あれば更新する。外す・別のレコードに替えることはできない。
+
+### upsert
+
+相手のシステムのコードなど、値が 1 件に決まる項目で書く。
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "https://example.com/api/v1/records/Customer/by/Code/C-001" -d '{ "version": "*", "fields": { "Name": "青空商事" } }'
+```
+
+- 無ければ追加 (201。キーの項目にも値が入る。`fields` にキーと違う値は書けない)、1 件なら更新 (200)、2 件以上なら 409 (`duplicate`)
+- 楽観ロックのあるモジュールは、更新になったときのために版が要る (`*` でよい)。`*` 以外の版を書いて、レコードが無ければ 409
+- 探すのは、その人が読めるレコードだけ。読めないレコードに同じ値があると追加になるので、キーの列には DB の一意制約を付けておく (重なれば 409 になる)。同時に 2 つの要求が追加するときも、守るのは一意制約
+
+### batch
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "https://example.com/api/v1/batch" -d '{
+  "operations": [
+    { "method": "create", "module": "Customer", "ref": "c", "fields": { "Name": "新しい客" } },
+    { "method": "create", "module": "Order", "ref": "o", "fields": { "Title": "机", "Customer": { "ref": "c" } } },
+    { "method": "update", "module": "Order", "id": "8", "version": "bjE", "fields": { "Status": "20" } },
+    { "method": "upsert", "module": "Product", "key": { "field": "Code", "value": "P-1" }, "version": "*", "fields": { "Name": "天板" } },
+    { "method": "delete", "module": "Order", "id": "9", "version": "*" } ] }'
+```
+
+応答は操作の順に `{ "results": [ { "id": "31", "version": "bjE", "status": "created" }, ... ] }` (`status` は `created` / `updated` / `deleted`)。
+
+- 全部が成功するか、全部が取り消される。誤りの応答の `operation` は、何番目の操作か (0 始まり)
+- `ref` を付けると、後の操作の `id` と、文字の値の項目 (リンクなど) に `{ "ref": "名前" }` と書いて、そのレコードの id を指せる
+- 検査と今の内容の読み出しは、全部の操作について保存の前に行う。前の操作で足すレコードを、後の upsert が見つけることはない。同じレコードへの操作は 1 つだけ書く
+- 操作の数の上限は 100 (ホストの設定)
+
+## 添付
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" --data-binary @見積.pdf \
+  "https://example.com/api/v1/records/Order/files/Attachment?fileName=%E8%A6%8B%E7%A9%8D.pdf"
+# { "fileToken": "CfDJ8...", "fileName": "見積.pdf", "fileSize": 20480 }
+
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H 'If-Match: "bjE"' \
+  "https://example.com/api/v1/records/Order/12" -d '{ "fields": { "Attachment": { "fileToken": "CfDJ8..." } } }'
+
+curl -OJ -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order/12/files/Attachment"
+```
+
+- 本文はファイルの中身そのもの (multipart ではない)。大きさの上限と拡張子は、添付の項目の設計のとおり
+- `fileToken` は、アップロードした本人が、同じモジュールの同じ項目に使える。保存に使うか、一時ファイルの掃除で消えると使えなくなる (DB の列に中身を入れる項目では、アップロードから 1 時間)
+- ダウンロードは `Range` と `If-None-Match` に対応する
+
+## エラー
+
+本文は RFC 9457 の `application/problem+json`。プログラムでは `code` で見分ける (`detail` と `message` は人が読む文で、変わることがある)。
+
+```json
+{
+  "type": "about:blank", "title": "Bad Request", "status": 400,
+  "detail": "正しくない値があります。errors を見てください。", "code": "validation_failed", "requestId": "0HN7...",
+  "errors": [ { "path": "Items[0].Qty", "code": "out_of_range", "message": "値が範囲 (1 ～ ) の外です。" } ]
+}
+```
+
+| 状態 | code | 内容 |
+|---|---|---|
+| 400 | `validation_failed` | 指定か値の誤り。見つかった誤りの全部が `errors` に入る |
+| 400 | `invalid_request` | 本文が JSON でない・`If-Match` の書き方の誤り |
+| 400 | `invalid_cursor` | `cursor` が使えない |
+| 400 | `rejected` | 保存・読み出しをアプリが断った (理由は `detail`) |
+| 403 | `access_denied` | 権限が無い |
+| 404 | `module_not_found` / `record_not_found` / `unknown_field` | 無い、または読めない (`unknown_field` は添付の口の項目名) |
+| 405 | `method_not_allowed` | そのモジュールでは追加・更新・削除ができない設定 |
+| 409 | `version_conflict` | 読んだ後に変更された。読み直してやり直す |
+| 409 | `duplicate` | 一意の値が重なった・upsert のキーに 2 件以上当たった |
+| 413 | `too_large` | 本文・ファイル・操作の数が上限を超えた |
+| 428 | `version_required` | 版が要る |
+| 500 | `server_error` | サーバーの失敗。原文は出さない (サーバーのログに `requestId` と一緒に残る) |
+| 元の状態 | `unreverted` | 保存は失敗したが、`unreverted` に並ぶレコードへの書き込みは残っている (トランザクションに入らない外部サービスのデータソース) |
+
+`errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query`。
+
+401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 (ホスト) が返す。
+
+保存の前に見るのは、必須・文字数・数値の範囲・候補・追加後の変更禁止・子の一覧の設定。画面のスクリプトで書いた検査は動かないので、API からも守りたい規則は DB の制約か、保存時に動く処理 (ExecuteSql など) に置く。
+
+## 監査ログ
+
+[監査ログ](AuditLog.md) を使うアプリでは、画面の操作と同じ形で残る。対象のレコードと件数、失敗の `code` と理由、つないだクライアント (`Client=`) が入る。分類は Controller のアクションの `[Audit]` で付ける。
+
+## ホストの結線
+
+```csharp
+builder.Services.AddDataProtection();              //続きの位置 (cursor) と添付の札 (fileToken) の保護
+builder.Services.AddDistributedMemoryCache();      //DB の列に入れる添付の一時置き場 (複数インスタンスでは共有のキャッシュ)
+builder.Services.AddSingleton(new RestApiOptions
+{
+    IsUniqueViolation = e => e is PostgresException { SqlState: "23505" },   //DB の一意制約の違反 (例外の型は DB ごと)
+    ShowServerErrorDetail = builder.Environment.IsDevelopment(),
+});
+//リクエストのユーザーの権限を持つ ModuleDataIO で作る
+builder.Services.AddScoped(sp =>
+{
+    var data = sp.GetRequiredService<DataService>();
+    return new RestApiService(data.ModuleDataIO, data.TemporaryFileManager, designData, sp.GetRequiredService<RestApiOptions>(), sp.GetService<ILogger<RestApiService>>());
+});
+```
+
+```csharp
+[ApiController, Route("api/v1"), Authorize(Policy = OAuthServer.ReadPolicy)]
+public class RecordsController(RestApiService api) : ControllerBase
+{
+    [HttpGet("records/{module}"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> List(string module) => api.GetRecordsAsync(HttpContext, module);
+
+    [HttpPost("records/{module}/query"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Query(string module) => api.QueryRecordsAsync(HttpContext, module);
+
+    [HttpPost("records/{module}/aggregate"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Aggregate(string module) => api.AggregateAsync(HttpContext, module);
+
+    [HttpGet("records/{module}/{id}"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Get(string module, string id) => api.GetRecordAsync(HttpContext, module, id);
+
+    [HttpGet("records/{module}/{id}/files/{field}"), Audit(AuditCategory.Export)]
+    public Task<IActionResult> Download(string module, string id, string field) => api.DownloadFileAsync(HttpContext, module, id, field);
+}
+
+[ApiController, Route("api/v1"), Authorize(Policy = OAuthServer.WritePolicy)]
+public class RecordWritesController(RestApiService api) : ControllerBase
+{
+    [HttpPost("records/{module}"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Create(string module) => api.CreateRecordAsync(HttpContext, module);
+
+    [HttpPatch("records/{module}/{id}"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Update(string module, string id) => api.UpdateRecordAsync(HttpContext, module, id);
+
+    [HttpPut("records/{module}/by/{field}/{value}"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Upsert(string module, string field, string value) => api.UpsertRecordAsync(HttpContext, module, field, value);
+
+    [HttpDelete("records/{module}/{id}"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Delete(string module, string id) => api.DeleteRecordAsync(HttpContext, module, id);
+
+    [HttpPost("batch"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Batch() => api.BatchAsync(HttpContext);
+
+    [HttpPost("records/{module}/files/{field}"), Audit(AuditCategory.DataWrite)]
+    public Task<IActionResult> Upload(string module, string field) => api.UploadFileAsync(HttpContext, module, field);
+}
+```
+
+- アクションの引数に本文を受け取らない (`[FromBody]` を書かない)。本文はライブラリが読む
+- Cookie での認証を認めるなら、書くアクションに CSRF の対策が要る。アクセストークンだけで認証するなら要らない
+- 複数インスタンスでは Data Protection の鍵を共有する (共有しないと、別のインスタンスが出した `cursor` と `fileToken` が使えない)
+
+### RestApiOptions
+
+| 項目 | 既定 | 内容 |
+|---|---|---|
+| `DefaultLimit` / `MaxLimit` | 100 / 500 | 一覧の件数の既定と上限 |
+| `MaxChildRecords` | 1000 | 1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと) |
+| `MaxGroups` | 1000 | 集計のグループ数の上限 |
+| `MaxBatchOperations` | 100 | batch の操作の数の上限 |
+| `MaxRequestBodyBytes` | 10 MB | JSON の本文の大きさの上限 |
+| `FiscalYearStartMonth` | 1 | 集計の年度の開始月の既定 |
+| `IsUniqueViolation` | なし | 例外が一意制約の違反かを見分ける関数。渡さないと、重なりは 500 になる |
+| `ShowServerErrorDetail` | false | サーバーの失敗の原文を応答に出す (開発環境だけ) |

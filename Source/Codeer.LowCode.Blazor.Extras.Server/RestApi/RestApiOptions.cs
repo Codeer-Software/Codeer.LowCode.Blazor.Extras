@@ -1,0 +1,33 @@
+namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
+{
+    /// <summary>レコード API (<see cref="RestApiService"/>) の上限と、ホストが決めること。</summary>
+    public sealed class RestApiOptions
+    {
+        /// <summary>一覧で limit を省いたときの件数。</summary>
+        public int DefaultLimit { get; set; } = 100;
+
+        /// <summary>一覧の limit の上限。モジュールの「一度に読める最大件数」が小さければ、そちらに合わせる。</summary>
+        public int MaxLimit { get; set; } = 500;
+
+        /// <summary>1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと)。超えた一覧は応答の incomplete に名前が載る。</summary>
+        public int MaxChildRecords { get; set; } = 1000;
+
+        /// <summary>集計で返すグループ数の上限。</summary>
+        public int MaxGroups { get; set; } = 1000;
+
+        /// <summary>batch に書ける操作の数の上限。</summary>
+        public int MaxBatchOperations { get; set; } = 100;
+
+        /// <summary>要求の本文 (JSON) の大きさの上限 (バイト)。添付のアップロードの上限は項目の設計が決める。</summary>
+        public long MaxRequestBodyBytes { get; set; } = 10 * 1024 * 1024;
+
+        /// <summary>集計の年・四半期の区切り (年度の開始月) の既定。</summary>
+        public int FiscalYearStartMonth { get; set; } = 1;
+
+        /// <summary>例外が一意制約の違反かを見分ける関数 (DB の種類ごとの例外はホストが知っている)。409 を返すのに使う。null なら 500 になる。</summary>
+        public Func<Exception, bool>? IsUniqueViolation { get; set; }
+
+        /// <summary>サーバーの失敗 (500) の原文を応答に出す。開発環境でだけ true にする。</summary>
+        public bool ShowServerErrorDetail { get; set; }
+    }
+}

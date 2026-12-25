@@ -45,7 +45,8 @@
 | [EnterFocusMoveField](docs/EnterFocusMoveField.md) | Enterキーでモジュール内の次の入力要素にフォーカスを移動させるユーティリティフィールド |
 | [LoginAccountContractField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/LoginAccountContractFieldDesign.md) | ユーザーモジュールに置く契約フィールド。ログイン ID・外部 IdP の突き合わせ・有効フラグ・表示名・メール二要素の送信先・パスワード入力欄を役割で、パスワード照合用の列と認証アプリ (TOTP) の列を宣言する。サーバーのログイン処理はこの契約だけを見る ([認証の全体像](docs/Authentication.md)) |
 | [二要素認証](docs/TwoFactorLogin.md) | LoginAccountContractField の TOTP 列 (認証アプリ) か TwoFactorEmail (メールのワンタイムコード) を設定すると、パスワード成功後に 6 桁コードの入力を求める (Extras.Server の TotpLogin / EmailOtpLogin) |
-| [MCP サーバー](docs/McpServer.md) | Claude などの MCP のクライアントが、ログインした人の権限でアプリのデータを読む。道具の入口と、アクセストークンを発行する認可サーバー (OAuth 2.1) |
+| [MCP サーバー](docs/McpServer.md) | Claude などの MCP のクライアントが、ログインした人の権限でアプリのデータを読み書きする。道具の入口と、アクセストークンを発行する認可サーバー (OAuth 2.1) |
+| [レコード API](docs/RestApi.md) | アプリのレコードを、ログインした人の権限で読み書きする REST の API。一覧・集計・追加・更新・upsert・削除・一括・添付。ほかのシステムとの連携に使う |
 | [TotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/TotpResetButtonFieldDesign.md) | 表示中のユーザーの認証アプリ (TOTP) 登録を解除するボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
 | [MyTotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/MyTotpResetButtonFieldDesign.md) | ログイン中の自分の認証アプリ登録を解除するボタン (本人用)。設定画面などどのモジュールにも置ける |
 | [SessionRevokeButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/SessionRevokeButtonFieldDesign.md) | 表示中のユーザーを全端末からログアウトさせるボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |

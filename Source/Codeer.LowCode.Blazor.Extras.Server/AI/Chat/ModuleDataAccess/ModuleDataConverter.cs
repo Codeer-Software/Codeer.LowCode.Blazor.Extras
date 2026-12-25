@@ -10,6 +10,9 @@ using System.Text.Json;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 {
+    /// <summary>項目のパスの解決。ThroughRecords = 一覧か埋め込みを経由する (条件にだけ使える。読む列・並び・集計には使えない)。</summary>
+    internal sealed record FieldPath(string Name, FieldDesignBase Field, bool ThroughRecords);
+
     /// <summary>
     /// AI が書いた条件 (項目名・比較・値) を本体の検索条件 (<see cref="SearchCondition"/>) に、読んだ行 (<see cref="ModuleData"/>) を AI に返す JSON 向けの値に変換する。
     /// 項目はフィールド名で指す (リンク先は "Link.Field")。本体の変数名 ("Field.Value") への変換と、フィールドの型に合わせた値の変換をここで行う。
@@ -32,29 +35,44 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             return name.EndsWith(ValueSuffix, StringComparison.Ordinal) ? name[..^ValueSuffix.Length] : name;
         }
 
+        /// <summary>項目のパスが指すフィールドのデザイン。見つからなければ null (<see cref="FindPath"/>)。</summary>
+        public static FieldDesignBase? FindField(DesignData design, ModuleDesign module, string field) => FindPath(design, module, field)?.Field;
+
         /// <summary>
-        /// 項目のパス ("Field" / "Link.Field") が指すフィールドのデザイン。モジュールにその名前のリンク越しフィールド ("Link.Field" を名前に持つ列) があればそれ、
-        /// 無ければリンクを辿って相手モジュールのフィールド。見つからなければ null。
+        /// 項目のパス ("Field" / "Link.Field" / "Link.Link.Field" / "List.Field") を辿る。リンク・モジュールを参照する選択・埋め込み・一覧の先へ進む。
+        /// モジュールにその名前のリンク越しフィールド ("Link.Field" を名前に持つ列) があればそれ。見つからなければ null。
         /// </summary>
-        public static FieldDesignBase? FindField(DesignData design, ModuleDesign module, string field)
+        public static FieldPath? FindPath(DesignData design, ModuleDesign module, string field)
         {
             var name = ToFieldName(field);
             var exact = module.Fields.FirstOrDefault(f => f.Name == name);
-            if (exact != null) return exact;
-            var segments = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
-            ModuleDesign? current = module;
+            if (exact != null) return new FieldPath(name, exact, ThroughRecords: false);
+            var current = module;
             FieldDesignBase? found = null;
-            foreach (var segment in segments)
+            var throughRecords = false;
+            foreach (var segment in name.Split('.'))
             {
-                if (current == null) return null;
-                found = current.Fields.FirstOrDefault(f => f.Name == segment);
+                if (found != null)
+                {
+                    throughRecords |= found is not (LinkFieldDesign or SelectFieldDesign);
+                    current = design.Modules.Find(TargetModuleName(design, found));
+                }
+                found = current?.Fields.FirstOrDefault(f => f.Name == segment);
                 if (found == null) return null;
-                current = found is LinkFieldDesign link && !string.IsNullOrEmpty(link.SearchCondition.ModuleName)
-                    ? design.Modules.Find(link.SearchCondition.ModuleName)
-                    : null;
             }
-            return found;
+            return new FieldPath(name, found!, throughRecords);
         }
+
+        /// <summary>項目の先のモジュール (リンク先・埋め込み・一覧の行)。無ければ空。行を列に JSON で持つ一覧は辿れない。</summary>
+        public static string TargetModuleName(DesignData design, FieldDesignBase field) => field switch
+        {
+            LinkFieldDesign link => link.SearchCondition.ModuleName,
+            SelectFieldDesign select => select.SearchCondition.ModuleName,
+            ModuleFieldDesign embedded => embedded.ModuleName,
+            ListFieldDesignBase { DbColumn.Length: > 0 } => string.Empty,
+            IChildRecordsFieldDesign list => list.GetChildRecordsCondition(design.Modules)?.ModuleName ?? string.Empty,
+            _ => string.Empty,
+        };
 
         /// <summary>
         /// AI が渡した値 (JSON) を、フィールドの型に合わせた <see cref="MultiTypeValue"/> にする。配列は In / NotIn 用のリスト。
@@ -77,8 +95,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                     return MultiTypeValue.Create(ToBoolean(value));
                 case DateFieldDesign:
                     return MultiTypeValue.Create(DateOnly.Parse(Text(value), CultureInfo.InvariantCulture));
-                case DateTimeFieldDesign:
-                    return MultiTypeValue.Create(DateTime.Parse(Text(value), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal));
+                case DateTimeFieldDesign dateTime:
+                    return MultiTypeValue.Create(ParseDateTime(Text(value), dateTime.SaveAsUtc));
+                case DateTimeOffsetFieldDesign:
+                    return MultiTypeValue.Create(DateTimeOffset.Parse(Text(value), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal));
                 case TimeFieldDesign:
                     return MultiTypeValue.Create(TimeOnly.Parse(Text(value), CultureInfo.InvariantCulture));
                 case null:
@@ -91,6 +111,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 default:
                     return MultiTypeValue.Create(Text(value));
             }
+        }
+
+        /// <summary>
+        /// 日時の文字列を、その項目の列に入る値にする。UTC で保存する項目は UTC (時差が無ければ UTC の時刻として読む)、そうでない項目はサーバーの現地時刻 (時差が無ければそのまま)。
+        /// </summary>
+        public static DateTime ParseDateTime(string text, bool saveAsUtc)
+        {
+            var value = DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+            if (saveAsUtc) return value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
+            return value.Kind == DateTimeKind.Unspecified ? value : DateTime.SpecifyKind(value.ToLocalTime(), DateTimeKind.Unspecified);
         }
 
         static string Text(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
@@ -157,7 +187,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                         row[name] = WithText(link.Value, FirstText(link.DisplayText, LinkedText(design, module, name, data)));
                         continue;
                 }
-                row[name] = ToJsonValue(RawValue(field));
+                //UTC で保存する日時は Z を付ける (画面は利用者の時刻に直して見せるので、付けないと時刻がずれて見える)
+                row[name] = field is DateTimeFieldData { Value: { } time } && design != null && module != null && FindField(design, module, name) is DateTimeFieldDesign { SaveAsUtc: true }
+                    ? time.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : ToJsonValue(RawValue(field));
             }
             return row;
         }

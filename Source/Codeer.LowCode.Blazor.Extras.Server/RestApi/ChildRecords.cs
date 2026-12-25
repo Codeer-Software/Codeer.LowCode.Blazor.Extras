@@ -1,0 +1,64 @@
+using Codeer.LowCode.Blazor.DataIO;
+using Codeer.LowCode.Blazor.DataLogic;
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Json;
+using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
+
+namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
+{
+    /// <summary>子の一覧 (一覧フィールド・タグなど、子レコードを持つ項目) の読み書きに要る設定。</summary>
+    internal sealed record ChildRecords(FieldDesignBase Field, ModuleDesign Module, SearchCondition Condition, bool CanCreate, bool CanUpdate, bool CanDelete, bool IsDataOwner, ListReplaceMode ReplaceMode)
+    {
+        /// <summary>子の一覧でなければ (行のモジュールが無いものを含めて) null。</summary>
+        public static ChildRecords? Of(DesignData design, FieldDesignBase field)
+        {
+            if (field.Name.Contains('.') || field is not IChildRecordsFieldDesign records) return null;
+            //列に JSON で持つ一覧は、子のモジュールを読む条件を持たない (行のモジュール名だけを使う)
+            var condition = field is ListFieldDesignBase { DbColumn.Length: > 0 } owner ? owner.SearchCondition : records.GetChildRecordsCondition(design.Modules);
+            var module = design.Modules.Find(condition?.ModuleName ?? string.Empty);
+            if (condition == null || module == null) return null;
+            var list = field as IListFieldDesign;
+            return new ChildRecords(field, module, condition,
+                list?.CanCreate ?? true, list?.CanUpdate ?? true, list?.CanDelete ?? true,
+                field is ListFieldDesignBase { DbColumn.Length: > 0 }, (field as ListFieldDesignBase)?.ReplaceMode ?? ListReplaceMode.None);
+        }
+
+        /// <summary>条件に親のレコードと現在のユーザーの値を入れる (画面が一覧を読むときと同じ)。</summary>
+        public ModuleMatchCondition Bind(ModuleDesign parentDesign, ModuleData parent, ModuleDesign? userDesign, ModuleData? user)
+        {
+            var bound = new SearchCondition(Module.Name) { Condition = Condition.Condition }.JsonClone();
+            if (bound.Condition != null) bound.Condition = Convert(bound.Condition);
+            return bound;
+
+            MatchConditionBase Convert(MatchConditionBase source)
+            {
+                if (source is MultiMatchCondition multi)
+                {
+                    for (var i = 0; i < multi.Children.Count; i++) multi.Children[i] = Convert(multi.Children[i]);
+                    return multi;
+                }
+                if (source is not FieldVariableMatchCondition variable) return source;
+                const string userPrefix = SystemFieldNames.CurrentUser + ".";
+                var isUser = variable.Variable.StartsWith(userPrefix, StringComparison.Ordinal);
+                var value = isUser ? Value(userDesign, user, variable.Variable[userPrefix.Length..]) : Value(parentDesign, parent, variable.Variable);
+                return new FieldValueMatchCondition { SearchTargetVariable = variable.SearchTargetVariable, Comparison = variable.Comparison, Value = MultiTypeValue.Create(value) };
+            }
+
+            static object? Value(ModuleDesign? design, ModuleData? data, string variable)
+            {
+                if (data != null && data.TryGetVariableValue(variable, out var value)) return value;
+                var name = new VariableName(variable);
+                var empty = design?.Fields.FirstOrDefault(e => e.Name == name.FieldName.FullName)?.CreateData();
+                return empty?.GetType().GetProperty(name.MemberName)?.GetValue(empty);
+            }
+        }
+
+        /// <summary>条件の右辺に使う親の項目 (親の行と一緒に読んでおく)。</summary>
+        public IEnumerable<string> ParentFields()
+            => new SearchCondition(Module.Name) { Condition = Condition.Condition }.GetFieldVariableConditions().Select(e => new VariableName(e.Variable).FieldName.FullName)
+                .Where(e => !e.StartsWith(SystemFieldNames.CurrentUser + ".", StringComparison.Ordinal));
+    }
+}

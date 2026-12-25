@@ -1,0 +1,40 @@
+using Microsoft.Extensions.AI;
+using System.Text.Json;
+
+namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
+{
+    /// <summary>
+    /// <see cref="ModuleDataMcpTools"/> が作る道具 1 つと、クライアントに見せる印 (MCP の tool annotations)。
+    /// ホストは印を MCP の SDK の <c>McpServerToolCreateOptions</c> に写す。印は確認の出し方の手がかりで、守りではない (権限は呼び出しのたびに本体が見る)。
+    /// </summary>
+    public sealed class ModuleDataMcpTool : DelegatingAIFunction
+    {
+        readonly Func<ModuleDataMcpTool, AIFunctionArguments, Func<Task<object?>>, Task<object?>> _run;
+
+        internal ModuleDataMcpTool(AIFunction inner, string title, bool isReadOnly, bool isDestructive,
+            Func<ModuleDataMcpTool, AIFunctionArguments, Func<Task<object?>>, Task<object?>> run) : base(inner)
+        {
+            Title = title;
+            IsReadOnly = isReadOnly;
+            IsDestructive = isDestructive;
+            _run = run;
+        }
+
+        /// <summary>画面に出す名前。</summary>
+        public string Title { get; }
+
+        /// <summary>データを変えない道具。</summary>
+        public bool IsReadOnly { get; }
+
+        /// <summary>今あるデータを書き換える・消す道具。</summary>
+        public bool IsDestructive { get; }
+
+        /// <summary>結果 (文章・JSON の文字列) は、JSON の文字列として包み直さずにそのまま返す (包むと引用符とエスケープが付き、日本語が \uXXXX になる)。</summary>
+        protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+            => await _run(this, arguments, async () =>
+            {
+                var result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                return result is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() : result;
+            });
+    }
+}

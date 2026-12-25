@@ -371,10 +371,20 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **ファイル**: `Designs/MyTotpResetButtonFieldDesign.cs`, `Fields/MyTotpResetButtonField.cs`, `Fields/TotpResetClient.cs`, `Components/MyTotpResetButtonFieldComponent.razor`
 
 #### MCP サーバー (フィールドなし。Extras.Server `Mcp/` と `Auth/OAuth/`)
-- **状態**: 実装済み・未公開 (docs/McpServer.md)。読み取りだけ (保存・削除の道具は無い)。Cookie のホストだけ
-- **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(userId)` がそのユーザーの権限で動く道具を返す (結果は文字列のまま返す = `TextResultFunction`。JSON の文字列として包むと引用符とエスケープが付く)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function)` で道具にする)
+- **状態**: 実装済み・未公開 (docs/McpServer.md)。Cookie のホストだけ
+- **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(HttpContext)` が接続したユーザーの権限で動く道具 (`ModuleDataMcpTool` = `AIFunction` + Title / IsReadOnly / IsDestructive の印) を返す (結果は文字列のまま返す。JSON の文字列として包むと引用符とエスケープが付く)。書く道具 (`RecordWriteTools`) は data.write のスコープがある接続にだけ入れ、中身はレコード API の `RecordWriter`。Controller を通らないので監査は道具の呼び出しごとに自分で二段に書く (`AuditLog/AuditOperation` = ミドルウェアと共用)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function, options)` で道具にする)
 - **認可サーバー** `Auth/OAuth/OAuthServer`: OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)。クライアント ID = 登録の内容を Data Protection で保護した文字列 (`OAuthClient`)。OpenIddict の resource の検証は切って自前で見る (`DisableResourceValidation`。保存なしでは宛先の登録先が無い)。認可コードの 1 回きりは `IDistributedCache`、失効はセッションの印 (`OAuthBearerHandler` が要求のたびに `LoginAccountStore.IsSessionValidAsync`)。認証スキーム `OAuthBearer` は MCP の口のポリシーだけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
-- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (TestServer で通し)・`AI/ModuleDataAccessToolSetDbTest` の MCP の道具
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (TestServer で通し)・`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+
+#### レコード API (フィールドなし。Extras.Server `RestApi/`)
+- **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)
+- **公開する型**: `RestApiService` (口 1 つにメソッド 1 つ。`HttpContext` を受けて `IActionResult` を返し、例外は投げない) と `RestApiOptions` だけ。ルート・認証・`[Audit]` はホストの Controller
+- **権限は本体だけ**: 読むのは全部、公開の `ModuleDataIO.GetListAsync` / `AggregateAsync`、書くのは `SubmitWithTransactionAsync` 1 回。版の読み直し・子の行の所属の確認・upsert のキー検索も `GetListAsync`。`CreateSystemAccess` は使わない
+- **部品**: `RecordRequests` (要求の JSON)・`RecordReader` (読む。値が空の項目と権限で落ちた項目は、空の値を足した写しに `RestrictToReadableAsync` を当てて見分ける。そのために条件が見る項目も一緒に読む)・`RecordWriter` (REST と MCP の書き込みの全部。操作の一覧 → 誤りを全部集める → 画面の保存と同じ形の `ModuleSubmitData`)・`RecordValues` (値と JSON・版)・`ChildRecords` (子の一覧の設定と、条件への親の値の束縛)・`JsonNodes`・`RecordFiles` (添付の札)・`RecordCursor`
+- **条件・並び・集計の指定**は AI の道具と共用 (`AI/Chat/ModuleDataAccess/RecordQuery`・`RecordQueryBuilder`。誤りの文言だけ別。REST は strict = 黙って読み替えない)
+- **更新は今の行を全部読んでから組み立てる**: 変わらない値を落とす・版を比べる・ExecuteSql と JSON の項目のあるモジュールに編集中の内容 (`CurrentEditingData`) を渡すため
+- 楽観ロックの列が空の行 (版を増やす方式で追加した直後) にも、空であることを表す版を返す
+- **テスト**: `Extras.Test/RestApi/` (SQLite の実 DB)
 
 #### LoginAccountContractField のパスワード書き込み (2026-09-07)
 - 契約の `PasswordField` (同モジュールの PasswordField 参照) を指定すると、`PasswordHashHelper.ApplyPasswordHash` が契約のデータ (`LoginAccountContractFieldData` = PasswordHash / PasswordSalt。印の列があれば新しい SessionStamp も) を差し込み、本体が契約の書き込み専用列へ書く。ユーザーモジュールに PasswordHashField は不要 (併用はデザインチェック エラー・ヘルパーも契約を優先)
