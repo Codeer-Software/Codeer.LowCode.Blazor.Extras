@@ -143,7 +143,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 if (!string.IsNullOrEmpty(display) && display != field.Name) sb.Append(" [").Append(display).Append(']');
                 sb.Append(' ').Append(type);
                 if (showDbNames && !string.IsNullOrEmpty(column)) sb.Append(", 列 ").Append(column);
-                if (field is ValueFieldDesignBase { IsRequired: true }) sb.Append(", 必須");
+                if (facts == null ? field is ValueFieldDesignBase { IsRequired: true } : facts.GetValueOrDefault(field.Name) is { Required: true }) sb.Append(", 必須");
                 var candidates = facts != null && field is RadioGroupFieldDesign ? FieldRules.Candidates(design, module, field).Select(Text).ToList() : Candidates(design, field);
                 if (candidates.Count > 0) sb.Append(", 候補値: ").Append(string.Join(", ", candidates));
                 if (facts != null)
@@ -185,7 +185,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             {
                 IdInputs.Auto => "Id: 自動で決まる",
                 IdInputs.Manual => "Id: 追加するときに fields の Id に書く",
-                IdInputs.Composite => "Id: " + string.Join(", ", module.IdFields!) + " の値から決まる",
+                IdInputs.Composite => "Id: " + (module.IdFields == null ? "ほかの項目" : string.Join(", ", module.IdFields)) + " の値から決まる",
                 _ => "Id: 無い (1 件ずつの参照・更新・削除はできない)",
             });
             if (module.Versioned && (module.CanUpdate || module.CanDelete)) sb.AppendLine("版: あり (更新・削除には、読んだときの version が要る)");
@@ -233,9 +233,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             static string? Number(decimal? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        static void AppendLink(StringBuilder sb, string module, string value, string? display)
+        static void AppendLink(StringBuilder sb, string module, string? value, string? display)
         {
-            sb.Append(", リンク → ").Append(module).Append('.').Append(value);
+            sb.Append(", リンク → ").Append(module);
+            if (!string.IsNullOrEmpty(value)) sb.Append('.').Append(value);
             if (!string.IsNullOrEmpty(display)) sb.Append(" (表示は ").Append(display).Append(')');
         }
 

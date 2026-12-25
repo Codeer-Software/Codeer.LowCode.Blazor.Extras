@@ -1724,5 +1724,32 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
                 return ResourceManager.GetString("OpenApi_Decimals", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Points to a record of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_LinkModule {
+            get {
+                return ResourceManager.GetString("OpenApi_LinkModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The record cannot be added because it needs a value in a field you are not allowed to write. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_HiddenFieldNeeded {
+            get {
+                return ResourceManager.GetString("RestApi_HiddenFieldNeeded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The rows of this list are saved by writing them again, which would lose the values of fields that you cannot see or cannot write. Ask a person who can see and write all of its fields to make this change. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_RecreateLosesValue {
+            get {
+                return ResourceManager.GetString("RestApi_RecreateLosesValue", resourceCulture);
+            }
+        }
     }
 }

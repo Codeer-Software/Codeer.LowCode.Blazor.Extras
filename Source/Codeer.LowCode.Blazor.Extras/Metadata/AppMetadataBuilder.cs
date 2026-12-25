@@ -51,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 CanDelete = can.CanDelete,
                 Conditional = (can.CanUpdate || can.CanDelete) && module.DataWriteCondition?.Condition != null,
                 IdInput = id == null ? IdInputs.None : id.CompositeIdVariables.Count > 0 ? IdInputs.Composite : id.IsManualInput ? IdInputs.Manual : IdInputs.Auto,
-                IdFields = id?.CompositeIdVariables.Count > 0 ? id.CompositeIdVariables.Select(e => new VariableName(e).FieldName.FullName).ToList() : null,
+                IdFields = await NamesAsync(module, (id?.CompositeIdVariables ?? []).Select(e => new VariableName(e).FieldName.FullName)),
                 Versioned = FieldRules.Lock(module) != null,
                 MaxReadCount = module.MaxReadCount,
                 Fields = withFields ? await DescribeFieldsAsync(module, can) : null,
@@ -68,6 +68,22 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             var canWrite = FieldRules.HasWritableTable(module) && await access.CanWriteAsync(module);
             //今あるレコードの更新・削除には、読む権限も要る (本体の規則)
             return _access[module.Name] = new Access(canRead, canWrite && FieldRules.CanCreate(module), canRead && canWrite && FieldRules.CanUpdate(module), canRead && canWrite && FieldRules.CanDelete(module));
+        }
+
+        /// <summary>現在のユーザーに名前を見せてよい項目か (モジュールは見えているもの)。読めるもの。追加だけできるモジュールでは、書けるもの。</summary>
+        public async Task<bool> CanShowAsync(ModuleDesign module, string name)
+        {
+            if (!module.Fields.OfType<PermissionFieldDesign>().Any() || module.Fields.FirstOrDefault(e => e.Name == name) is not { } field) return true;
+            return (await GetAccessAsync(module)).CanRead ? await access.CanReadAsync(module, field) : await access.CanWriteAsync(module, field);
+        }
+
+        //見せてよい名前だけ。1 つも無ければ null
+        async Task<List<string>?> NamesAsync(ModuleDesign module, IEnumerable<string> names)
+        {
+            var list = new List<string>();
+            foreach (var name in names)
+                if (await CanShowAsync(module, name)) list.Add(name);
+            return list.Count == 0 ? null : list;
         }
 
         async Task<ModuleDesign?> FindVisibleAsync(string? name) => design.Modules.Find(name ?? string.Empty) is { } module && await IsVisibleAsync(module) ? module : null;
@@ -192,8 +208,9 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             };
             if (await FindVisibleAsync(module) is not { } target || !(await GetAccessAsync(target)).CanRead) return null;
             var displayField = string.IsNullOrEmpty(display) ? null : target.Fields.FirstOrDefault(e => e.Name == new VariableName(display).FieldName.FullName);
-            if (displayField != null && target.Fields.OfType<PermissionFieldDesign>().Any() && !await access.CanReadAsync(target, displayField)) displayField = null;
-            return new LinkMetadata(target.Name, string.IsNullOrEmpty(value) ? SystemFieldNames.Id : new VariableName(value).FieldName.FullName, displayField?.Name);
+            if (displayField != null && !await CanShowAsync(target, displayField.Name)) displayField = null;
+            var valueField = string.IsNullOrEmpty(value) ? SystemFieldNames.Id : new VariableName(value).FieldName.FullName;
+            return new LinkMetadata(target.Name, await CanShowAsync(target, valueField) ? valueField : null, displayField?.Name);
         }
 
         async Task<ListMetadata?> DescribeListAsync(ChildRecords records, bool canWrite)
@@ -211,7 +228,6 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             if (target == null) return null;
             var can = await GetAccessAsync(target);
             if (!can.CanRead) return null;
-            var preset = records.PresetFields().ToList();
             return new ListMetadata
             {
                 Module = target.Name,
@@ -220,7 +236,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 CanDelete = canWrite && records.CanDelete && can.CanDelete,
                 Paged = records.Condition.LimitCount != null && records.Field is not ListFieldDesignBase { IsInMemoryPaging: true },
                 WholeReplace = records.ReplaceMode == ListReplaceMode.All,
-                PresetFields = preset.Count == 0 ? null : preset,
+                PresetFields = await NamesAsync(target, records.PresetFields()),
             };
         }
 

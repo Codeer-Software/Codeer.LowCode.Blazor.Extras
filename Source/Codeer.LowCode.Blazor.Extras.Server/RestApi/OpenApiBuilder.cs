@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
@@ -307,7 +308,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 case Fields:
                 {
                     var properties = new JsonObject();
-                    foreach (var field in module.Fields!.Where(e => e.Type != FieldTypes.Id && e.Readable != false)) properties[field.Name] = Read(field);
+                    foreach (var field in module.Fields!.Where(e => e.Name != SystemFieldNames.Id && e.Readable != false)) properties[field.Name] = Read(field);
                     var schema = Object(properties);
                     schema["description"] = Resources.OpenApi_ReadFields;
                     return schema;
@@ -323,11 +324,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 {
                     //読んだレコードをそのまま送れるように、書けない項目も入れておく (今と同じ値なら通る)
                     var properties = new JsonObject();
-                    foreach (var field in module.Fields!.Where(e => !e.ReadOnly || e.Type != FieldTypes.Id && e.Readable != false))
+                    foreach (var field in module.Fields!.Where(e => !e.ReadOnly || e.Name != SystemFieldNames.Id && e.Readable != false))
                     {
                         var isReadOnly = field.ReadOnly || field.CreateOnly;
                         var schema = isReadOnly ? field.Readable == false ? null : Read(field) : await WriteAsync(module, field, isNew: false);
-                        if (schema == null || isReadOnly && field.Type == FieldTypes.Id) continue;
+                        if (schema == null || isReadOnly && field.Name == SystemFieldNames.Id) continue;
                         if (isReadOnly) schema["readOnly"] = true;
                         properties[field.Name] = schema;
                     }
@@ -524,7 +525,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             var texts = new List<string>();
             if (field.Candidates is { } candidates && candidates.Any(e => e.Text != e.Value)) texts.Add(string.Join(", ", candidates.Select(e => e.Text == e.Value ? e.Value : $"{e.Value} = {e.Text}")));
-            if (field.Link is { } link) texts.Add(string.Format(Resources.OpenApi_Link, link.Module, link.ValueField));
+            if (field.Link is { } link) texts.Add(link.ValueField == null ? string.Format(Resources.OpenApi_LinkModule, link.Module) : string.Format(Resources.OpenApi_Link, link.Module, link.ValueField));
             if (field is { Type: FieldTypes.Time, Utc: true }) texts.Add("UTC");
             if (!isRead)
             {
@@ -709,7 +710,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   "required": { "type": "boolean" }, "readOnly": { "type": "boolean" }, "createOnly": { "type": "boolean" }, "readable": { "type": "boolean" }, "conditional": { "type": "boolean" }, "search": { "type": "boolean" },
                   "maxLength": { "type": "integer" }, "multiline": { "type": "boolean" }, "min": { "type": "number" }, "max": { "type": "number" }, "decimals": { "type": "integer" }, "utc": { "type": "boolean" },
                   "candidates": { "type": "array", "items": { "type": "object", "required": ["value", "text"], "properties": { "value": { "type": "string" }, "text": { "type": "string" } } } },
-                  "link": { "type": "object", "required": ["module", "valueField"], "properties": { "module": { "type": "string" }, "valueField": { "type": "string" }, "displayField": { "type": "string" } } },
+                  "link": { "type": "object", "required": ["module"], "properties": { "module": { "type": "string" }, "valueField": { "type": "string" }, "displayField": { "type": "string" } } },
                   "list": { "type": "object", "required": ["canCreate", "canUpdate", "canDelete"], "properties": {
                     "module": { "type": "string" }, "canCreate": { "type": "boolean" }, "canUpdate": { "type": "boolean" }, "canDelete": { "type": "boolean" }, "paged": { "type": "boolean" }, "wholeReplace": { "type": "boolean" },
                     "presetFields": { "type": "array", "items": { "type": "string" } }, "fields": { "type": "array", "items": { "$ref": "#/components/schemas/api.Field" } }

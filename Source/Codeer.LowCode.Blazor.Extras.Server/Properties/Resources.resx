@@ -567,4 +567,13 @@
   <data name="OpenApi_Decimals" xml:space="preserve">
     <value>Up to {0} decimal places</value>
   </data>
+  <data name="OpenApi_LinkModule" xml:space="preserve">
+    <value>Points to a record of {0}</value>
+  </data>
+  <data name="RestApi_HiddenFieldNeeded" xml:space="preserve">
+    <value>The record cannot be added because it needs a value in a field you are not allowed to write.</value>
+  </data>
+  <data name="RestApi_RecreateLosesValue" xml:space="preserve">
+    <value>The rows of this list are saved by writing them again, which would lose the values of fields that you cannot see or cannot write. Ask a person who can see and write all of its fields to make this change.</value>
+  </data>
 </root>

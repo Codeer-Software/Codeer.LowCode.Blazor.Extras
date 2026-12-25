@@ -567,4 +567,13 @@
   <data name="OpenApi_Decimals" xml:space="preserve">
     <value>小数は {0} 桁まで</value>
   </data>
+  <data name="OpenApi_LinkModule" xml:space="preserve">
+    <value>{0} のレコードを指す値</value>
+  </data>
+  <data name="RestApi_HiddenFieldNeeded" xml:space="preserve">
+    <value>書く権限の無い項目に値が要るので、追加できません。</value>
+  </data>
+  <data name="RestApi_RecreateLosesValue" xml:space="preserve">
+    <value>この一覧の行は書き直して保存するので、あなたに見えない、または書けない項目の値が失われます。すべての項目を見て書ける人に変えてもらってください。</value>
+  </data>
 </root>

@@ -132,6 +132,27 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             await ExecuteAsync("UPDATE Codes SET Tags = '[{\"name\":\"赤\"},{\"name\":\"青\"}]' WHERE Code = 'B'");
         }
 
+        [TestCase("Order", "1", "Items", ListReplaceMode.All)]
+        [TestCase("Order", "1", "Items", ListReplaceMode.UpdateAsDeleteInsert)]
+        [TestCase("Code", "B", "Tags", ListReplaceMode.None)]
+        public async Task 読めない値が消える書き直しはMCPでも断る(string module, string id, string list, ListReplaceMode mode)
+        {
+            await PrepareReplacedListsAsync();
+            ((ListFieldDesign)Design.Modules.Find("Order")!.Fields.First(e => e.Name == "Items")).ReplaceMode = mode;
+            var row = Design.Modules.Find(module == "Order" ? "Item" : "Tag")!;
+            var rule = new PermissionFieldDesign { Name = "Rule", TargetFields = { module == "Order" ? "Product" : "Json" } };
+            rule.ReadCondition.Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, Codeer.LowCode.Blazor.Repository.MultiTypeValue.Create(20));
+            row.Fields.Add(rule);
+            row.Fields.OfType<TextFieldDesign>().ToList().ForEach(e => e.IsRequired = false);
+            var table = module == "Order" ? "Items" : "Codes";
+            async Task<string> DumpAsync() => string.Join("\n", (await QueryAsync($"SELECT * FROM {table} ORDER BY 1")).Select(e => string.Join("|", e.Values)));
+            var before = await DumpAsync();
+            object rows = module == "Order" ? new[] { new { id = "1", version = "*", fields = new { Qty = 9 } } } : new[] { new { fields = new { Name = "新" } } };
+            var error = (await WriteAsync(module, id, new Dictionary<string, object> { [list] = rows })).GetProperty("errors").EnumerateArray().Single();
+            Assert.That((error.GetProperty("code").GetString(), error.GetProperty("message").GetString()), Is.EqualTo(("not_allowed", Server.Properties.Resources.RestApi_RecreateLosesValue)));
+            Assert.That(await DumpAsync(), Is.EqualTo(before));
+        }
+
         [TestCase("Order", "1", "Items")]
         [TestCase("Code", "B", "Tags")]
         public async Task 丸ごと入れ替える一覧はget_recordで切り詰められるなら断る(string module, string id, string list)

@@ -385,6 +385,70 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         }
 
         [Test]
+        public async Task 読めない項目の名前は_ほかの属性や誤りにも出ない()
+        {
+            PermissionFieldDesign Hide(params string[] names)
+            {
+                var rule = new PermissionFieldDesign { Name = "HideRule", TargetFields = [.. names] };
+                rule.ReadCondition.Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+                return rule;
+            }
+            Design.Modules.Find("Pair")!.Fields.Add(Hide("K1"));
+            Design.Modules.Find("Code")!.Fields.Add(Hide("Name"));
+            Design.Modules.Find("Note")!.Fields.Add(Hide("EveryId"));
+            Design.Modules.Find("Address")!.Fields.Add(Hide("City"));
+            Design.Modules.Find("Every")!.Fields.Add(new LinkFieldDesign { Name = "ByName", DbColumn = "Creator", SearchCondition = new SearchCondition("Code"), ValueVariable = "Name.Value", DisplayTextVariable = "Name.Value" });
+
+            async Task CheckAsync(bool isShown)
+            {
+                var pair = (await ModuleAsync("Pair")).Json;
+                Assert.That(pair.GetProperty("idFields").EnumerateArray().Select(e => e.GetString()), Is.EqualTo(isShown ? new[] { "K1", "K2" } : ["K2"]));
+                var fields = await FieldsAsync("Every");
+                AssertJson(fields["ByName"].GetProperty("link"), isShown ? """{ "module": "Code", "valueField": "Name", "displayField": "Name" }""" : """{ "module": "Code" }""", "link");
+                Assert.That(fields["AllNotes"].GetProperty("list").TryGetProperty("presetFields", out _), Is.EqualTo(isShown));
+                var document = (await OpenApiAsync("Every,Pair")).Json;
+                AssertValid(document, "api.Module", (await ModuleAsync("Every")).Json);
+                Assert.That(document.GetRawText().Contains("\"K1\""), Is.EqualTo(isShown));
+                var access = new MetadataAccess(OpenIO().AuthorizationChecker);
+                var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access);
+                Assert.That(text, Does.Contain(isShown ? "リンク → Code.Name (表示は Name)" : "ByName Link, リンク → Code" + Environment.NewLine));
+                Assert.That((await DesignDescriber.DescribeModuleAsync(Design, "Pair", 0, access))!.Contains("K1"), Is.EqualTo(isShown));
+            }
+            await CheckAsync(isShown: false);
+
+            //書こうとしたときの誤り: 必須・一覧の条件で入る値
+            foreach (var reply in new[] { await CreateAsync("Address", """{ "fields": {} }"""), await CreateAsync("Every", CreateBody("AllNotes", """[ { "fields": { "Body": "メモ" } } ]""")) })
+            {
+                Assert.That((reply.Status, reply.Errors.Single().Split(':')[1]), Is.EqualTo((400, "not_allowed")), reply.ToString());
+                Assert.That(reply.ToString(), Does.Not.Contain("City").And.Not.Contain("EveryId"));
+            }
+
+            UserId = "9";
+            await CheckAsync(isShown: true);
+            Assert.That((await CreateAsync("Address", """{ "fields": {} }""")).Errors, Is.EqualTo(new[] { "City:required" }));
+        }
+
+        [Test]
+        public async Task 書けない必須の項目は_AIの説明で必須と書かない()
+        {
+            Design.Modules.Find("Every")!.Fields.OfType<TextFieldDesign>().Single(e => e.Name == "UpperOnly").IsRequired = true;
+            var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, new MetadataAccess(OpenIO().AuthorizationChecker));
+            Assert.That(text, Does.Contain("- UpperOnly Text, 書けない").And.Contain("- Name [名前] Text, 必須"));
+        }
+
+        [Test]
+        public async Task 名前がIdでないIdFieldも_応答のスキーマに出る()
+        {
+            Design.AddModule(Module("TwoIds", "Customers", Id(), new IdFieldDesign { Name = "Other", DbColumn = "Name", IsManualInput = true }));
+            var record = await GetAsync("TwoIds", "1");
+            Assert.That(record.Fields.TryGetProperty("Other", out _), record.ToString());
+            var document = (await OpenApiAsync("TwoIds")).Json;
+            foreach (var use in new[] { "Fields", "UpdateFields" })
+                Assert.That(document.GetProperty("components").GetProperty("schemas").GetProperty("TwoIds." + use).GetProperty("properties").EnumerateObject().Select(e => e.Name), Is.EqualTo(new[] { "Other" }), use);
+            AssertValid(document, "TwoIds.Record", record.Json);
+        }
+
+        [Test]
         public async Task 今と同じ内容なら304()
         {
             var http = CreateHttp();

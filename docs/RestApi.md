@@ -252,6 +252,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - 「列に JSON で保存する」一覧と「完全洗い替え」の一覧は、書いた配列が行の全部になる (書かない行は消える)。今と同じ内容なら何も変わらない
 - 「完全洗い替え」の一覧は、今の行が 1 回に返せる行数 (既定 1000) を超えていると書けない (`not_allowed`。読めなかった行を消さないため)。その一覧を書かなければ、ほかの項目は保存できる
 - 「完全洗い替え」の一覧の行と、「更新行を削除して追加」の一覧で変える行は、保存で作り直されて `id` が変わる。下に一覧の行がある行は作り直せない (`not_allowed`)。参照するだけの一覧は、親と一緒に削除する設定か、作り直しで変わる行の `id` に結び付いているときだけ
+- 作り直す行に、その人が読めない項目 (その行だけ読めないときも)・書く権限の無い項目 (値があるとき)・パスワードのハッシュのように読み出しに出ない項目があると、その値を残せないので断る (`not_allowed`)。「列に JSON で保存する」一覧も、今の行に読めない項目があれば断る。同じ内容の送り返しと、「更新行を削除して追加」の一覧への行の追加はできる
 
 埋め込み (ModuleField) は、まだ無ければ追加し、あれば更新する。外す・別のレコードに替えることはできない。
 
@@ -349,7 +350,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 | `hasRecords` | レコードを持つか。`false` は画面だけのモジュール |
 | `canRead` / `canCreate` / `canUpdate` / `canDelete` | できる操作 (設計と、現在のユーザーの権限) |
 | `conditional` | 更新・削除できるかが、レコードの内容でも変わる |
-| `idInput` | Id の決まり方。`auto` = 採番 / `manual` = 追加するときに `fields` の `Id` に書く / `composite` = `idFields` の値をつなぐ / `none` = Id が無い |
+| `idInput` | Id の決まり方。`auto` = 採番 / `manual` = 追加するときに `fields` の `Id` に書く / `composite` = `idFields` の値をつなぐ (読めない項目の名前は省かれる) / `none` = Id が無い |
 | `versioned` | 楽観ロックがある (更新に `version` が要る) |
 | `maxReadCount` | 一度に読める最大件数 |
 
@@ -367,8 +368,8 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 | `maxLength` / `multiline` / `min` / `max` / `decimals` | 文字数・複数行・範囲・小数の桁数 |
 | `utc` | 日時と時刻を UTC で持つ |
 | `candidates` | 入れられる値の全部 (`value` を書く) |
-| `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る |
-| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`paged` (画面ではページに分かれる)、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
+| `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る。読めない項目の名前は省かれる |
+| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`paged` (画面ではページに分かれる)、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
 | `module` | 埋め込んだレコードのモジュール |
 | `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く / `false` = 先にアップロードする) |
 | `keys` | JSON の項目に書けるキーと、同じ値を持つ項目 |

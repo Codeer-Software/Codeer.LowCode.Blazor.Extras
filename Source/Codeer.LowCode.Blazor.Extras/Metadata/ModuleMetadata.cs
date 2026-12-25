@@ -107,8 +107,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
 
     internal sealed record CandidateMetadata(string Value, string Text);
 
-    /// <summary>リンク: 値は、相手のモジュールの ValueField の値。DisplayField = 画面に出る項目 (読めなければ null)。</summary>
-    internal sealed record LinkMetadata(string Module, string ValueField, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayField);
+    /// <summary>リンク: 値は、相手のモジュールの ValueField の値。DisplayField = 画面に出る項目。どちらも、読めない項目なら null。</summary>
+    internal sealed record LinkMetadata(string Module, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ValueField, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayField);
 
     /// <summary>添付。Content = 中身をレコードと一緒に送る (false なら先にアップロードする)。</summary>
     internal sealed record FileMetadata(long MaxSize, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Extensions, bool Content);

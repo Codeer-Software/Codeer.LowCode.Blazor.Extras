@@ -818,6 +818,162 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Parts"), Is.EqualTo(1));
         }
 
+        //明細 (Order.Items) に Note を足し、書く人 (担当) の Note への権限を決める。明細 1 = 天板 (数量 1) / 2 = 脚 (数量 4)
+        async Task PrepareHiddenAsync(ListReplaceMode mode, string permission)
+        {
+            await ExecuteAsync("DELETE FROM Parts");
+            await ExecuteAsync("ALTER TABLE Items ADD COLUMN Note TEXT");
+            await ExecuteAsync("UPDATE Items SET Note = 'keep' || Id");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            var item = Design.Modules.Find("Item")!;
+            var rule = new PermissionFieldDesign { Name = "NoteRule", TargetFields = { "Note" } };
+            var isWide = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+            if (permission == "Fixed") rule.ReadCondition.Condition = isWide;
+            if (permission == "ByRow") rule.ReadCondition.Condition = MultiMatchCondition.Or(isWide, Match("Product.Value", MatchComparison.Equal, MultiTypeValue.Create("天板")));
+            if (permission == "WriteFixed") rule.WriteCondition.Condition = isWide;
+            if (permission == "WriteByRow") rule.WriteCondition.Condition = Match("Product.Value", MatchComparison.Equal, MultiTypeValue.Create("天板"));
+            item.Fields.AddRange([Text("Note"), rule]);
+            ((ListFieldDesign)Design.Modules.Find("Order")!.Fields.First(e => e.Name == "Items")).ReplaceMode = mode;
+        }
+
+        async Task<string> NotesAsync() => string.Join(",", (await QueryAsync("SELECT Product, Qty, Note FROM Items WHERE OrderId = 1 AND Kind = 'A' ORDER BY Product DESC")).Select(e => $"{e["Product"]}{e["Qty"]}{e["Note"]}"));
+
+        const string OriginalNotes = "脚4keep2,天板1keep1";
+
+        [TestCase(ListReplaceMode.All, "Fixed", "Items[0],Items[1]")]
+        [TestCase(ListReplaceMode.All, "ByRow", "Items[1]")]
+        [TestCase(ListReplaceMode.All, "WriteFixed", "Items[0],Items[1]")]
+        [TestCase(ListReplaceMode.All, "WriteByRow", "")]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, "Fixed", "Items[1]")]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, "ByRow", "Items[1]")]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, "WriteFixed", "Items[1]")]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, "WriteByRow", "")]
+        public async Task 作り直しで値が失われる項目のある行は断る(ListReplaceMode mode, string permission, string refused)
+        {
+            await PrepareHiddenAsync(mode, permission);
+            var read = await GetAsync("Order", "1", "Items");
+            Assert.That((await UpdateAsync("Order", "1", read.Json)).Status, Is.EqualTo(200), "送り返しは変更なし");
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
+
+            //脚の数量だけを変える
+            string Edit(JsonElement json)
+            {
+                var edited = System.Text.Json.Nodes.JsonNode.Parse(json.GetRawText())!;
+                edited["fields"]!["Items"]![1]!["fields"]!["Qty"] = 8;
+                return edited.ToJsonString();
+            }
+            var reply = await UpdateAsync("Order", "1", Edit(read.Json));
+            if (refused.Length == 0)
+            {
+                Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+                Assert.That(await NotesAsync(), Is.EqualTo("脚8keep2,天板1keep1"), "読めて足せる値は引き継ぐ");
+                return;
+            }
+            Assert.That(reply.Errors, Is.EqualTo(refused.Split(',').Select(e => e + ":not_allowed")), reply.ToString());
+            Assert.That(reply.ToString(), Does.Not.Contain("Note"));
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
+
+            //行の追加は、今の行を作り直さない一覧ならできる
+            var items = read.Fields.GetProperty("Items").EnumerateArray().Cast<object>().Append(new { fields = new { Product = "新", Qty = 1 } });
+            Assert.That((await UpdateAsync("Order", "1", F(new { Items = items }), "*")).Status, Is.EqualTo(mode == ListReplaceMode.All ? 400 : 200));
+            //行の全部を消すのは、消す操作
+            if (mode == ListReplaceMode.All) Assert.That((await UpdateAsync("Order", "1", F(new { Items = Array.Empty<object>() }), "*")).Status, Is.EqualTo(200));
+
+            //扱える人は書ける
+            await ExecuteAsync("DELETE FROM Items");
+            await ExecuteAsync("INSERT INTO Items VALUES (11, 1, 'A', '天板', 1, 1, 'keep1'), (12, 1, 'A', '脚', 4, 1, 'keep2')");
+            await ExecuteAsync("UPDATE AppUsers SET Rank = 30 WHERE Id = '2'");
+            Assert.That((await UpdateAsync("Order", "1", Edit((await GetAsync("Order", "1", "Items")).Json))).Status, Is.EqualTo(200));
+            Assert.That(await NotesAsync(), Is.EqualTo("脚8keep2,天板1keep1"));
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 読めない項目に書いて作り直すことも断る(ListReplaceMode mode)
+        {
+            await PrepareHiddenAsync(mode, "ByRow");
+            var reply = await UpdateAsync("Order", "1", F(new { Items = new object[] { new { id = "1" }, new { id = "2", fields = new { Note = "x" } } } }), "*");
+            Assert.That(reply.Errors, Is.EqualTo(new[] { "Items[1]:not_allowed" }), reply.ToString());
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 書けない項目が空なら作り直せる(ListReplaceMode mode)
+        {
+            await PrepareHiddenAsync(mode, "WriteFixed");
+            await ExecuteAsync("UPDATE Items SET Note = NULL");
+            var reply = await UpdateAsync("Order", "1", F(new { Items = new object[] { new { id = "1" }, new { id = "2", fields = new { Qty = 8 } } } }), "*");
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            Assert.That(await NotesAsync(), Is.EqualTo("脚8,天板1"));
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 読み出しに出ない項目のある行も作り直さない(ListReplaceMode mode)
+        {
+            await PrepareHiddenAsync(mode, "WriteByRow");
+            var item = Design.Modules.Find("Item")!;
+            item.Fields.RemoveAll(e => e.Name is "Note" or "NoteRule");
+            item.Fields.AddRange([new PasswordFieldDesign { Name = "Password" }, new Designs.PasswordHashFieldDesign { Name = "Hash", PasswordFieldName = "Password", DbColumnHash = "Note" }]);
+            object Rows(int qty) => F(new { Items = new object[] { new { id = "1" }, new { id = "2", fields = new { Qty = qty } } } });
+            Assert.That((await UpdateAsync("Order", "1", Rows(4), "*")).Status, Is.EqualTo(200));
+            var reply = await UpdateAsync("Order", "1", Rows(8), "*");
+            Assert.That(reply.Errors, Does.Contain("Items[1]:not_allowed"), reply.ToString());
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 孫の一覧も_読めない値のある行を作り直さない(ListReplaceMode mode)
+        {
+            await ExecuteAsync("ALTER TABLE Parts ADD COLUMN Note TEXT DEFAULT 'keep'");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            var rule = new PermissionFieldDesign { Name = "NoteRule", TargetFields = { "Note" } };
+            rule.ReadCondition.Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+            Design.Modules.Find("Part")!.Fields.AddRange([Text("Note"), rule]);
+            ((ListFieldDesign)Design.Modules.Find("Item")!.Fields.First(e => e.Name == "Parts")).ReplaceMode = mode;
+            var body = F(new { Items = new[] { new { id = "1", fields = new { Parts = new[] { new { id = "1", fields = new { Name = "釘" } } } } } } });
+            Assert.That((await UpdateAsync("Order", "1", body, "*")).Errors, Is.EqualTo(new[] { "Items[0].Parts[0]:not_allowed" }));
+            Assert.That(await ScalarAsync("SELECT Name || Note FROM Parts"), Is.EqualTo("ねじkeep"));
+        }
+
+        [TestCase("Fixed")]
+        [TestCase("ByRow")]
+        [TestCase("List")]
+        public async Task 列に持つ一覧も_読めない値が消えるなら断る(string permission)
+        {
+            await ExecuteAsync("ALTER TABLE Codes ADD COLUMN Tags TEXT");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            var json = new JsonFieldDesign { Name = "Json", DbColumn = "Json" };
+            json.JsonFieldSettings.JsonNodes.AddRange([new() { Key = "name", NodeType = JsonNodeType.Text }]);
+            var tag = new ModuleDesign { Name = "Tag", Fields = { json, new TextFieldDesign { Name = "Name", DbColumn = "Json/name" } } };
+            Design.AddModule(tag);
+            var code = Design.Modules.Find("Code")!;
+            code.Fields.Add(new ListFieldDesign { Name = "Tags", DbColumn = "Tags", CanCreate = true, CanUpdate = true, CanDelete = true, SearchCondition = new SearchCondition("Tag") });
+            var isWide = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+            var rule = new PermissionFieldDesign { Name = "Rule", TargetFields = { permission is "List" ? "Tags" : "Json" } };
+            rule.ReadCondition.Condition = permission switch
+            {
+                "Fixed" => isWide,
+                "ByRow" => MultiMatchCondition.Or(isWide, Match("Name.Value", MatchComparison.Equal, MultiTypeValue.Create("赤"))),
+                _ => MultiMatchCondition.Or(isWide, Match("Name.Value", MatchComparison.Equal, MultiTypeValue.Create("えー"))),
+            };
+            (permission == "List" ? code : tag).Fields.Add(rule);
+            const string stored = "[{\"name\":\"赤\"},{\"name\":\"青\"}]";
+            await ExecuteAsync($"UPDATE Codes SET Tags = '{stored}'");
+
+            var read = await GetAsync("Code", "B");
+            Assert.That((await UpdateAsync("Code", "B", read.Json)).Status, Is.EqualTo(200), "送り返しは変更なし");
+            Assert.That(await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'B'"), Is.EqualTo(stored));
+            var reply = await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { Name = "新" } } } }));
+            Assert.That(reply.Errors, Is.EqualTo(new[] { "Tags:not_allowed" }), reply.ToString());
+            Assert.That(await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'B'"), Is.EqualTo(stored));
+
+            await ExecuteAsync("UPDATE AppUsers SET Rank = 30 WHERE Id = '2'");
+            Assert.That((await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { Name = "新" } } } }))).Status, Is.EqualTo(200));
+        }
+
         #endregion
     }
 }
