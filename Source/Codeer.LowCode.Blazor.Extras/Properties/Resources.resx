@@ -2133,4 +2133,79 @@ Recipients: {1}</value>
   <data name="RichTextMentionCheck_NotifierAddressRequired" xml:space="preserve">
     <value>Specify the address field (a field of the module read by the mention candidate list) of mention notifier #{0}.</value>
   </data>
+  <data name="JsonTransferField" xml:space="preserve">
+    <value>JSON Transfer</value>
+  </data>
+  <data name="JsonTransfer_Copy" xml:space="preserve">
+    <value>Copy JSON</value>
+  </data>
+  <data name="JsonTransfer_Paste" xml:space="preserve">
+    <value>Paste JSON</value>
+  </data>
+  <data name="JsonTransfer_Copied" xml:space="preserve">
+    <value>Copied.</value>
+  </data>
+  <data name="JsonTransfer_Pasted" xml:space="preserve">
+    <value>Pasted. Check the content and save.</value>
+  </data>
+  <data name="JsonTransfer_CopyFallback" xml:space="preserve">
+    <value>This browser does not allow writing to the clipboard. Copy the text below.</value>
+  </data>
+  <data name="JsonTransfer_PasteMessage" xml:space="preserve">
+    <value>Paste the JSON here (Ctrl+V).</value>
+  </data>
+  <data name="JsonTransfer_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="JsonTransfer_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="JsonTransfer_InvalidJson" xml:space="preserve">
+    <value>The text cannot be read as JSON of the screen data.</value>
+  </data>
+  <data name="JsonTransfer_ModuleMismatch" xml:space="preserve">
+    <value>This is JSON of '{0}'. This screen is '{1}'.</value>
+  </data>
+  <data name="JsonTransfer_UnknownFields" xml:space="preserve">
+    <value>Fields that are not on this screen: {0}</value>
+  </data>
+  <data name="JsonTransfer_TypeMismatch" xml:space="preserve">
+    <value>The data does not match the type of the field: {0}</value>
+  </data>
+  <data name="JsonTransfer_NothingApplied" xml:space="preserve">
+    <value>There was no field to apply.</value>
+  </data>
+  <data name="JsonTransfer_Failed" xml:space="preserve">
+    <value>Could not apply the JSON: {0}</value>
+  </data>
+  <data name="JsonTransfer_Disabled" xml:space="preserve">
+    <value>JSON cannot be applied right now.</value>
+  </data>
+  <data name="JsonTransferAction" xml:space="preserve">
+    <value>Action</value>
+  </data>
+  <data name="JsonTransferAction_Both" xml:space="preserve">
+    <value>Copy and Paste</value>
+  </data>
+  <data name="JsonTransferAction_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="JsonTransferAction_Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="JsonTransferCopyText" xml:space="preserve">
+    <value>Copy Button Text</value>
+  </data>
+  <data name="JsonTransferCopyIcon" xml:space="preserve">
+    <value>Copy Button Icon</value>
+  </data>
+  <data name="JsonTransferPasteText" xml:space="preserve">
+    <value>Paste Button Text</value>
+  </data>
+  <data name="JsonTransferPasteIcon" xml:space="preserve">
+    <value>Paste Button Icon</value>
+  </data>
+  <data name="JsonTransferVariant" xml:space="preserve">
+    <value>Variant</value>
+  </data>
 </root>

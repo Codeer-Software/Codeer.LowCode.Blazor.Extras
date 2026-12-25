@@ -5088,5 +5088,230 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
             }
         }
         
+        
+        /// <summary>
+        ///   JSON Transfer に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferField {
+            get {
+                return ResourceManager.GetString("JsonTransferField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy JSON に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Copy {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Paste JSON に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Paste {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Paste", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copied. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Copied {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Copied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Pasted. Check the content and save. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Pasted {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Pasted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This browser does not allow writing to the clipboard. Copy the text below. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_CopyFallback {
+            get {
+                return ResourceManager.GetString("JsonTransfer_CopyFallback", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Paste the JSON here (Ctrl+V). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_PasteMessage {
+            get {
+                return ResourceManager.GetString("JsonTransfer_PasteMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Close に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Close {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Close", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cancel に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Cancel {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Cancel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The text cannot be read as JSON of the screen data. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_InvalidJson {
+            get {
+                return ResourceManager.GetString("JsonTransfer_InvalidJson", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This is JSON of '{0}'. This screen is '{1}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_ModuleMismatch {
+            get {
+                return ResourceManager.GetString("JsonTransfer_ModuleMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields that are not on this screen: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_UnknownFields {
+            get {
+                return ResourceManager.GetString("JsonTransfer_UnknownFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The data does not match the type of the field: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_TypeMismatch {
+            get {
+                return ResourceManager.GetString("JsonTransfer_TypeMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There was no field to apply. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_NothingApplied {
+            get {
+                return ResourceManager.GetString("JsonTransfer_NothingApplied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Could not apply the JSON: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Failed {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   JSON cannot be applied right now. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Disabled {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Disabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Action に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction {
+            get {
+                return ResourceManager.GetString("JsonTransferAction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy and Paste に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction_Both {
+            get {
+                return ResourceManager.GetString("JsonTransferAction_Both", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction_Copy {
+            get {
+                return ResourceManager.GetString("JsonTransferAction_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Paste に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction_Paste {
+            get {
+                return ResourceManager.GetString("JsonTransferAction_Paste", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy Button Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferCopyText {
+            get {
+                return ResourceManager.GetString("JsonTransferCopyText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy Button Icon に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferCopyIcon {
+            get {
+                return ResourceManager.GetString("JsonTransferCopyIcon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Paste Button Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferPasteText {
+            get {
+                return ResourceManager.GetString("JsonTransferPasteText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Paste Button Icon に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferPasteIcon {
+            get {
+                return ResourceManager.GetString("JsonTransferPasteIcon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Variant に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferVariant {
+            get {
+                return ResourceManager.GetString("JsonTransferVariant", resourceCulture);
+            }
+        }
     }
 }

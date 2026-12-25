@@ -313,6 +313,27 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **未対応**: MultiTenant ホストの Controller
 - **テスト**: `Test/AuditLog/` (Logger の記録規則/Strict/BestEffort、File/Database (SQLite) Sink、TableGuard、TestServer でミドルウェア 10 本、bulk_submit の対象と失敗)、外部ログインのコールバックは `Test/Auth/ExternalLoginFlowTest` の Audit_*。MVC はテストクラス内にネストしたコントローラを見つけないのでトップレベルに置く。セットアップは `Test/Setup/AuditLogSetupServiceTest`
 
+#### JsonTransferField - JSON 入出力
+- **状態**: 実装済み (docs/JsonTransferField.md, Extras.Designer FieldDocs/JsonTransferFieldDesign.md)。設定はボタンの見た目だけ (`Action` = Both (既定・2 つのボタン) / Copy / Paste、`CopyText` / `CopyIcon` / `PasteText` / `PasteIcon` = 書いたとおりに出す (★「空なら既定」にしない = アイコンだけ・文字だけにできなくなる。既定は文字が空・アイコンに値 = アイコンだけのボタン。title / aria-label に「JSON コピー」「JSON 貼り付け」)、`Variant` = 本体の `ButtonVariant`・既定 OutlineSecondary)。離して置く・色を別にするときは、Copy と Paste のフィールドを 1 つずつ置く。JS の口は `Action` によらず `get` / `set` の両方 (同じモジュールに名前の違うフィールドが複数登録されていたら、対象の指定なしで最初のものを使う)・値を持たない・サーバーの処理なし (ホストの結線なし)
+- **機能**: 置いたモジュールのデータを JSON で出し入れする。人は 2 つのボタン (コピーはクリップボード・書けなければ `ComponentDialog` の入力欄に出す。貼り付けはいつも `ComponentDialog` の入力欄に貼ってもらう = クリップボードを読みに行くとブラウザが許可を求める・断る)、ブラウザを操作するプログラム (AI エージェント) はページの中の JavaScript `window.jsonTransfer` (`list()` / `get(target?)` / `set(json, target?)` → `{ ok, message }`)
+- **JSON の形**: モジュールのデータ (`ModuleData`) そのまま = `JsonConverterEx.SerializeObject(Module.GetData())`。Extras で別の形に直さない (フィールドの型ごとの対応表を持たない = 本体・Extras・カスタムのフィールドが全部そのまま通る。2026-12-25 ユーザー決定)
+- **入れる (`JsonTransferField.SetJsonAsync`)**: 先に確かめて、合わなければ何も変えずに理由を返す (`CanApply` が偽 = `IsEnabled` が false・モジュールが表示専用 (編集履歴の復元と同じ条件)・前の反映の途中 / モジュール名が違う / 項目ごとの null (本体は「空にする」と読み、参照するだけの一覧なら全部の行を消す) / 画面に無いフィールド名・項目のデータの型 (`Design.CreateData()` の型) と違う = `Check` がモジュールの設計と突き合わせる。従属レコードの宣言を辿って行の中まで・場所つきの名前 `Items[0].Qty` で返す。本体は型の違うデータを例外にせず値を空にし、無い名前は黙って飛ばすので、先に見ないと `ok` で返ってしまう) → 添付 (`FileFieldData`) を行の中まで外す → `TrimAsync` (下) → 本体 `Module.ApplyRecordAsync(data, null)` (編集履歴の復元と同じ差し替えの手順。システムの項目・リンク越し・書き込み権限なし・参照するだけの一覧は本体が飛ばす)。保存はしない。反映 0 件は失敗として返す
+  - ★本体の規則のままでは困る所は、本体に渡す前にデータから外す。外す所は `TrimAsync` の 1 か所 (理由つきで並べてある。足すときもここ)。レビューのたびに「出した JSON をそのまま入れただけで壊れる」経路が見つかった所なので、変えるときは `出したJSONをそのまま入れても何も変わらない` (変更なし・送信なし・読み出しなし) を先に見る
+  - 今の値と同じ項目は外す (`IsSame` = JSON にして比べる。本体の値の項目は同じ値なら `SetDataAsync` が何もしないが、そのガードを持たないフィールドもある)。行が今あるものと同じ一覧 (足す行・外す行・入れる項目が無い) は一覧ごと外す (本体は差し替えの最後に必ず `RefreshOwnedRecordsAsync` を呼び、TagField はそこで変更が無くても `OnDataChanged` を上げる)。同じものだけだった JSON は成功で返す。★今ある行に当てた行のデータからは、同じ値の項目を外さない (`isRow`): 本体は値の項目を先に入れるので、一覧の条件が見ている項目を変えた JSON では連動で一覧が読み直され、行は新しい行として足される。外してあると中身の欠けた行が足される
+  - 従属レコードの行のデータは、画面に出ているもの (`IsInLayout`) だけを出し入れする (出すときも入れるときも・行の中まで)。レイアウトに置いていない一覧は行を読み込んでいないので `GetData` が空の一覧を返す。それを入れると本体は行を読んで「JSON に無い行」として全部外す (= 取り出した JSON をそのまま入れただけで子の行が全部削除になる)。出す前には、JSON に出る従属レコード (`GetData()` が `IOwnedRecordsData` のもの) を行の中まで読んでおく (`LoadShownRecordsAsync`。行の中の TagField など。★データを持たない Calendar / Gantt / TaskBoard / MarkerList は読まない = これらの `LoadOwnedRecordsAsync` は無条件に読み直して未保存の変更を捨てる)
+  - 全部の行を持っていない一覧 (宣言の `HoldsAllRecords` が false) は入れない (2 ページ目で入れると、今のページの行を全部外して JSON の行を新しい行として足す)。SearchField で絞り込んだ一覧は見分けられない (文書に書いてある)
+  - 新しく足す行 (今ある行と Id で突き合わない行。未保存の行も) の中の行のデータは外す (行のモジュールがまだ無いので、出ているか・埋め込みの付け替えにならないかを確かめられない)。未保存の行は往復で末尾に作り直される
+  - サーバーだけが書く項目 (`IEditHistoryExcludedFieldDesign` = ApprovalFlowField の参照) は外す (今ある行はフィールドから、新しく足す行は行のモジュールの設計から。編集履歴の復元と同じ。入れると画面の承認の操作が別のフローへ向く)
+  - 入れる前に外すもの (`TrimAsync` の forApply): 従属レコードとして宣言されていない行のデータ (DbColumn の無い ModuleField は本体が値として `SetDataAsync` する = 中を確かめられず、中の一覧は今の行を全部消して作り直す。参照するだけの一覧・データオーナーの一覧は本体も飛ばす)、ドット名の従属レコード (リンク越しの一覧。本体は従属レコードを名前で除かない)、親が参照する行 (`IsReferencedByOwner` = ModuleField) の Id (違う Id を書くと本体は参照を付け替える)、書き込み権限のない項目 (本体も飛ばすが、残すとその違いを変更ありに数えて、変わっていない一覧まで差し替えの対象になる)
+  - 取り出す方 (コピーのボタン・`get`) は `IsEnabled` / 表示専用を見ない (書けないレコードを無効にするアプリ設定 `WritePermissionDeniedBehavior.Disabled` でも読める)。入れる方だけ `CanApply`
+  - `CreateData()` が null なのに従属レコードを宣言するフィールド (Gantt / Calendar / TaskBoard / MarkerList) の行は出し入れしない (`GetData` に出ない・書けば型違いで断る。文書に書いてある)
+  - 反映の途中の例外 (連動のスクリプトなど) だけは、途中まで反映したまま理由を返す (`JsonTransfer_Failed`)
+  - 一覧の差し替えは一覧の CanCreate / CanUpdate / CanDelete を 1 つずつは見ない (本体の `ApplyRecordAsync` の規則 = 編集履歴の復元と同じ。文書に書いてある。Extras の側で一覧の型を見て断ることはしていない)。データオーナーの一覧は従属レコードの宣言が無いので入らない
+  - スクリプトのメンバーは無い (`GetJsonAsync` / `SetJsonAsync` は internal。スクリプトは本体の `this.ToJsonObject()` / `SetJsonObject`)
+- **JS の口 (`wwwroot/jsontransfer-interop.js`)**: 画面の部品が描画の後に `register(モジュール名, フィールド名, dotNetRef)` (名前が変わったら登録し直す)、破棄で `unregister`。★JS の読み込みを待っている間に破棄されることがある = 破棄の側はまだ無い登録を外せないので、登録の側が終わってから片付ける (`_registering` / `_disposed` / `ReleaseAsync`。片付けないと、消えた画面の登録がページに残る)。ダイアログの入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。`window.jsonTransfer` はモジュールの読み込みで 1 回だけ作る。画面に出ていないフィールドは登録されない。貼り付けのダイアログは開いたら入力欄にフォーカスを入れる (`focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
+- **ファイル**: `Designs/JsonTransferFieldDesign.cs`, `Fields/JsonTransferField.cs` (`JsonTransferResult` 同居), `Components/JsonTransferFieldComponent.razor`, `Components/JsonTransferTextArea.razor`, `wwwroot/jsontransfer-interop.js`, `Extras.SeleniumDrivers/JsonTransferFieldDriver.cs`。Example: `JsonTransferTest` (サイドバー「JsonTransfer」)。テスト: `Test/Fields/JsonTransferFieldTest`
+- **未確認**: ブラウザでの通し (ボタン・ダイアログ・`window.jsonTransfer`)
+
 #### EnterFocusMoveField - Enterキーでフォーカス移動
 - **状態**: 実装済み (docs/EnterFocusMoveField.md)
 - **機能**: モジュール内で Enter キー押下時に次の入力要素にフォーカスを移動 (末尾→先頭ループ、tabindex尊重、IME対応)

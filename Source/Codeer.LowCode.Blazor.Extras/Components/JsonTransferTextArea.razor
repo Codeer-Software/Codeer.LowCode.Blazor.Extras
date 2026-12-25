@@ -1,0 +1,22 @@
+@using Microsoft.AspNetCore.Components.Web
+
+@* JsonTransferField のダイアログの入力欄。別の部品にしているのは、入力のたびに親 (ダイアログ) を描き直すと、ダイアログがフォーカスを外すため *@
+<div class="mb-2">@Message</div>
+<textarea class="form-control font-monospace" style="width: min(80vw, 40rem);" rows="14" readonly="@ReadOnly"
+          @bind="Text" @ref="_textArea" data-system="json-transfer-text"></textarea>
+
+@code {
+  [Parameter] public string Message { get; set; } = string.Empty;
+  [Parameter] public string InitialText { get; set; } = string.Empty;
+  [Parameter] public bool ReadOnly { get; set; }
+
+  /// <summary>入力欄の今の文字。</summary>
+  public string Text { get; private set; } = string.Empty;
+
+  ElementReference _textArea;
+
+  protected override void OnInitialized() => Text = InitialText;
+
+  /// <summary>入力欄の要素。</summary>
+  public ElementReference Element => _textArea;
+}

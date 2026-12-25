@@ -1,0 +1,203 @@
+@using Codeer.LowCode.Blazor.Components
+@using Codeer.LowCode.Blazor.Components.Dialog
+@using Codeer.LowCode.Blazor.Components.Dialog.BootstrapButtons
+@using Codeer.LowCode.Blazor.Extras.Fields
+@using Codeer.LowCode.Blazor.Extras.Properties
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@inherits FieldComponentBase<JsonTransferField>
+@inject IJSRuntime JSRuntime
+
+@* デザインモードでは形だけ出す (押せない) *@
+<div class="d-inline-flex gap-1" style="@Field.GetOwnStyleString()" data-system="json-transfer">
+  @if (Field.ShowsCopy) {
+    <button type="button" class="@Field.ButtonCssClass" disabled="@Busy" @onclick="CopyAsync"
+            title="@Resources.JsonTransfer_Copy" aria-label="@Resources.JsonTransfer_Copy" data-system="json-transfer-copy">
+      @if (!string.IsNullOrEmpty(Field.Design.CopyIcon)) {
+        <i class="@Field.Design.CopyIcon @(string.IsNullOrEmpty(Field.Design.CopyText) ? null : "me-2")" aria-hidden="true"></i>
+      }
+      <span>@Field.Design.CopyText</span>
+    </button>
+  }
+  @if (Field.ShowsPaste) {
+    <button type="button" class="@Field.ButtonCssClass" disabled="@(Busy || !Field.CanApply)" @onclick="PasteAsync"
+            title="@Resources.JsonTransfer_Paste" aria-label="@Resources.JsonTransfer_Paste" data-system="json-transfer-paste">
+      @if (!string.IsNullOrEmpty(Field.Design.PasteIcon)) {
+        <i class="@Field.Design.PasteIcon @(string.IsNullOrEmpty(Field.Design.PasteText) ? null : "me-2")" aria-hidden="true"></i>
+      }
+      <span>@Field.Design.PasteText</span>
+    </button>
+  }
+  @if (!IsDesignMode) {
+    @* 貼り付けはいつもここに貼ってもらう。コピーは、クリップボードに書けなかったときだけここから写してもらう *@
+    <ComponentDialog @ref="_dialog" Title="JSON" Buttons="_dialogButtons">
+      <JsonTransferTextArea @ref="_dialogTextArea" Message="@_dialogMessage" InitialText="@_dialogText" ReadOnly="_dialogReadOnly" />
+    </ComponentDialog>
+  }
+</div>
+
+@code {
+  IJSObjectReference? _jsModule;
+  DotNetObjectReference<JsonTransferFieldComponent>? _dotNetRef;
+  int? _registeredId;
+  string _registeredName = string.Empty;
+  bool _registering;
+  bool _disposed;
+  bool _busy;
+
+  ComponentDialog? _dialog;
+  JsonTransferTextArea? _dialogTextArea;
+  DialogButton[] _dialogButtons = [];
+  string _dialogMessage = string.Empty;
+  string _dialogText = string.Empty;
+  bool _dialogReadOnly;
+  bool _focusDialogText;
+
+  bool IsDesignMode => Field.Services.AppInfoService.IsDesignMode;
+  //取り出す方は、使えなくしてある画面・表示専用の画面でも使える (入れる方は Field.CanApply)
+  bool Busy => IsDesignMode || _busy;
+
+  //ページの中の JavaScript の口 (window.jsonTransfer) に、今のモジュール名とフィールド名で登録する。
+  //フィールドが差し替わって名前が変わったら登録し直す
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    await base.OnAfterRenderAsync(firstRender);
+    await FocusDialogTextAsync();
+    if (IsDesignMode || Field.Module == null || _registering || _disposed) return;
+    var name = Field.Module.Design.Name + "." + Field.Design.Name;
+    if (name == _registeredName) return;
+
+    _registering = true;
+    try
+    {
+      _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", ExtrasContent.Path("jsontransfer-interop.js"));
+      _dotNetRef ??= DotNetObjectReference.Create(this);
+      if (_disposed) return;
+      if (_registeredId != null) await _jsModule.InvokeVoidAsync("unregister", _registeredId);
+      _registeredId = await _jsModule.InvokeAsync<int>("register", Field.Module.Design.Name, Field.Design.Name, _dotNetRef);
+      _registeredName = name;
+    }
+    catch (JSException) { }
+    catch (JSDisconnectedException) { }
+    catch (OperationCanceledException) { }
+    finally
+    {
+      _registering = false;
+      //読み込みを待っている間に破棄されたら、ここで片付ける (破棄の側は、まだ無かったものを片付けられていない)
+      if (_disposed) await ReleaseAsync();
+    }
+  }
+
+  //ページの中の JavaScript (window.jsonTransfer) から
+  [JSInvokable]
+  public async Task<string> GetJson() => await Field.GetJsonAsync();
+
+  [JSInvokable]
+  public async Task<JsonTransferResult> SetJson(string json)
+  {
+    var result = await Field.SetJsonAsync(json);
+    StateHasChanged();
+    return result;
+  }
+
+  async Task CopyAsync()
+  {
+    if (Busy) return;
+    _busy = true;
+    try
+    {
+      var json = await Field.GetJsonAsync();
+      if (await new ScriptObjects.Clipboard { Services = Field.Services }.CopyAsync(json))
+      {
+        await Field.Services.UIService.NotifySuccess(Resources.JsonTransfer_Copied);
+        return;
+      }
+      await ShowTextDialogAsync(Resources.JsonTransfer_CopyFallback, json, true, [new PrimaryButton(Resources.JsonTransfer_Close, true)]);
+    }
+    finally
+    {
+      _busy = false;
+    }
+  }
+
+  async Task PasteAsync()
+  {
+    if (Busy || !Field.CanApply) return;
+    _busy = true;
+    try
+    {
+      //クリップボードは読みに行かない (ブラウザが許可を求める・断る)。入力欄に利用者が自分で貼る
+      var button = await ShowTextDialogAsync(Resources.JsonTransfer_PasteMessage, string.Empty, false,
+        [new PrimaryButton(Resources.JsonTransfer_Paste), new SecondaryButton(Resources.JsonTransfer_Cancel)]);
+      if (button != Resources.JsonTransfer_Paste) return;
+
+      var result = await Field.SetJsonAsync(_dialogTextArea?.Text);
+      if (result.Ok) await Field.Services.UIService.NotifySuccess(result.Message);
+      else await Field.Services.UIService.ShowMessageBox(string.Empty, result.Message, [new PrimaryButton(Resources.JsonTransfer_Close, true)]);
+    }
+    finally
+    {
+      _busy = false;
+    }
+  }
+
+  async Task<string> ShowTextDialogAsync(string message, string text, bool readOnly, DialogButton[] buttons)
+  {
+    if (_dialog == null) return string.Empty;
+    _dialogMessage = message;
+    _dialogText = text;
+    _dialogReadOnly = readOnly;
+    _dialogButtons = buttons;
+    //貼り付けのダイアログは、開いたらすぐ貼れるように入力欄にフォーカスを入れる
+    _focusDialogText = !readOnly;
+    StateHasChanged();
+    try
+    {
+      return await _dialog.ShowDialogAsync();
+    }
+    finally
+    {
+      _focusDialogText = false;
+    }
+  }
+
+  //ダイアログが開いて入力欄ができた最初の描画の後に 1 回。
+  //ComponentDialog は、この部品が描き直されるたびにフォーカスを外す (開いた直後にも 1 回起きる・いつ外れるかは決まらない) ので、
+  //入れるだけでなく、開いた直後に外されたら入れ直す (JS の focusText)
+  async Task FocusDialogTextAsync()
+  {
+    if (!_focusDialogText || _dialogTextArea == null) return;
+    _focusDialogText = false;
+    try
+    {
+      if (_jsModule != null) await _jsModule.InvokeVoidAsync("focusText", _dialogTextArea.Element);
+      else await _dialogTextArea.Element.FocusAsync();
+    }
+    catch (JSException) { }
+    catch (JSDisconnectedException) { }
+    catch (OperationCanceledException) { }
+    catch (InvalidOperationException) { }
+  }
+
+  async Task ReleaseAsync()
+  {
+    var module = _jsModule;
+    _jsModule = null;
+    if (module != null)
+    {
+      try { if (_registeredId != null) await module.InvokeVoidAsync("unregister", _registeredId); } catch { }
+      try { await module.DisposeAsync(); } catch { }
+    }
+    _registeredId = null;
+    _dotNetRef?.Dispose();
+    _dotNetRef = null;
+  }
+
+  public override async ValueTask DisposeAsync()
+  {
+    _disposed = true;
+    //登録の途中なら、登録の側が終わってから片付ける
+    if (!_registering) await ReleaseAsync();
+    await base.DisposeAsync();
+  }
+}
