@@ -1,7 +1,9 @@
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DataLogic;
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
+using Codeer.LowCode.Blazor.Extras.Server.Auth;
 using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.FileManagement;
@@ -35,20 +37,80 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         readonly RestApiOptions _options;
         readonly ILogger? _logger;
         readonly RecordReader _reader;
+        readonly IPageLinkUrlResolver? _pageLinkUrlResolver;
 
         /// <param name="moduleDataIO">現在のユーザーの権限を持つ ModuleDataIO</param>
         /// <param name="temporaryFileManager">添付の置き場所</param>
         /// <param name="design">デザイン定義</param>
         /// <param name="options">上限など</param>
         /// <param name="logger">サーバーの失敗 (500) の原文の出力先。応答の requestId と一緒に書く</param>
-        public RestApiService(ModuleDataIO moduleDataIO, TemporaryFileManager temporaryFileManager, DesignData design, RestApiOptions options, ILogger<RestApiService>? logger = null)
+        /// <param name="pageLinkUrlResolver">
+        /// ページのリンク先を決めるホストの実装 (画面へデザインを送るときと同じもの)。モジュールの呼び名と URL を、現在のユーザーの画面と同じにする。null なら設計のまま
+        /// </param>
+        public RestApiService(ModuleDataIO moduleDataIO, TemporaryFileManager temporaryFileManager, DesignData design, RestApiOptions options, ILogger<RestApiService>? logger = null,
+            IPageLinkUrlResolver? pageLinkUrlResolver = null)
         {
             _io = moduleDataIO;
             _temporaryFiles = temporaryFileManager;
             _design = design;
             _options = options;
             _logger = logger;
+            _pageLinkUrlResolver = pageLinkUrlResolver;
             _reader = new RecordReader(moduleDataIO, design, options.MaxChildRecords, options.MaxTotalChildRecords);
+        }
+
+        /// <summary>GET me: 現在のユーザー・つないだクライアント・使えるスコープ。</summary>
+        public Task<IActionResult> GetMeAsync(HttpContext http) => RunAsync(http, async () =>
+        {
+            await _io.AuthorizationChecker.CheckAppAccessAsync();
+            var id = LoginPrincipal.GetUserId(http.User);
+            var name = LoginPrincipal.GetDisplayName(http.User);
+            return Metadata(new
+            {
+                user = new { id, name = string.IsNullOrEmpty(name) ? id : name },
+                client = OAuthServer.GetClient(http.User),
+                scopes = new[] { OAuthScopes.DataRead, OAuthScopes.DataWrite }.Where(e => OAuthServer.HasScope(http.User, e)),
+                app = _options.ApplicationName,
+                timeZone = ServerTimeZone.Name,
+                utcOffset = ServerTimeZone.Offset,
+                apiVersion = OpenApiBuilder.ApiVersion,
+            });
+        });
+
+        /// <summary>GET modules: 現在のユーザーが使えるモジュールの一覧 (項目は除く)。</summary>
+        public Task<IActionResult> GetModulesAsync(HttpContext http)
+            => RunAsync(http, async () => Metadata(new { modules = await (await OpenMetadataAsync()).ListAsync() }));
+
+        /// <summary>GET modules/{module}: モジュールの説明 (項目の型・必須・候補など)。</summary>
+        public Task<IActionResult> GetModuleAsync(HttpContext http, string module) => RunAsync(http, async () =>
+        {
+            AuditContext.Current?.AddTarget(module, null, "Read");
+            return Metadata(await (await OpenMetadataAsync()).DescribeAsync(module) ?? throw RecordException.ModuleNotFound(module));
+        });
+
+        /// <summary>GET openapi.json: OpenAPI 3.1 の文書。クエリ文字列の modules で絞る (省くと使えるモジュールの全部)。</summary>
+        public Task<IActionResult> GetOpenApiAsync(HttpContext http) => RunAsync(http, async () =>
+        {
+            var metadata = await OpenMetadataAsync();
+            var names = RecordRequests.Split(string.Join(",", http.Request.Query["modules"].AsEnumerable())).Distinct().ToList();
+            var modules = new List<ModuleMetadata>();
+            foreach (var name in names.Count > 0 ? names : _design.Modules.GetModuleNames().ToList())
+            {
+                if (await metadata.DescribeAsync(name) is { } module) modules.Add(module);
+                else if (names.Count > 0) throw RecordException.ModuleNotFound(name);
+            }
+            var path = http.Request.Path.Value ?? string.Empty;
+            return Metadata(await new OpenApiBuilder(metadata, _options).BuildAsync(modules, OAuthServer.AppUrl(http.Request, path[..Math.Max(0, path.LastIndexOf('/'))].TrimStart('/')),
+                OAuthServer.AppUrl(http.Request, OAuthServer.AuthorizationPath), OAuthServer.AppUrl(http.Request, OAuthServer.TokenPath)));
+        });
+
+        static RestApiResult Metadata(object body) => new(StatusCodes.Status200OK, body, isMetadata: true);
+
+        async Task<AppMetadataBuilder> OpenMetadataAsync()
+        {
+            await _io.AuthorizationChecker.CheckAppAccessAsync();
+            var pageFrames = _pageLinkUrlResolver == null ? _design.PageFrames : _design.ResolvePageFrames(_pageLinkUrlResolver, await _io.AuthorizationChecker.GetCurrentUserAsync()).ToPageFrameDesigns();
+            return new AppMetadataBuilder(_design, pageFrames, new MetadataAccess(_io.AuthorizationChecker));
         }
 
         /// <summary>GET records/{module}: 一覧。クエリ文字列の filter・sort・fields・limit・cursor。</summary>
@@ -92,7 +154,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         static object? AggregateValue(FieldDesignBase? field, object? value)
-            => value is DateTime or DateOnly or TimeOnly or DateTimeOffset && field != null && RecordValues.ValueType(field) == value.GetType()
+            => value is DateTime or DateOnly or TimeOnly or DateTimeOffset && field != null && FieldRules.ValueType(field) == value.GetType()
                 ? RecordValues.ToJson(field, RecordValues.Create(field, value)) : ModuleDataConverter.ToJsonValue(value);
 
         /// <summary>GET records/{module}/{id}: 1 件と、その子の一覧。クエリ文字列の fields で絞る。</summary>
@@ -159,7 +221,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var fileName = Path.GetFileName((http.Request.Query["fileName"].FirstOrDefault() ?? string.Empty).Trim());
             if (fileName.Length == 0) throw RecordException.Invalid("fileName", RecordErrorCodes.Required, Resources.RestApi_Required);
             var info = await _io.FileFieldDataIO.GetFileSaveInfoAsync(module, field);
-            if (!string.IsNullOrEmpty(design.DbColumnFileContent)) throw RecordException.Invalid(field, RecordErrorCodes.NotAllowed, Resources.RestApi_FileUseContent);
+            if (FieldRules.IsDbContent(design)) throw RecordException.Invalid(field, RecordErrorCodes.NotAllowed, Resources.RestApi_FileUseContent);
             if (!design.IsAllowedFileName(fileName)) throw RecordException.Invalid("fileName", RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_FileExtension, design.AllowedExtensions));
             LimitBody(http, info.MaxAllowedSize);
 
@@ -265,7 +327,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         FileFieldDesign FindFile(string module, string field)
-            => _reader.FindModule(module).Fields.FirstOrDefault(e => e.Name == field) is FileFieldDesign file && RecordValues.HasColumn(file) ? file
+            => _reader.FindModule(module).Fields.FirstOrDefault(e => e.Name == field) is FileFieldDesign file && FieldRules.HasColumn(file) ? file
                 : throw new RecordException(StatusCodes.Status404NotFound, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module, field));
 
         RecordWriter Writer(HttpContext http) => new(_io, _design, new RecordFiles(http, _io), _options.MaxChildRecords, _options.IsUniqueViolation, _logger);

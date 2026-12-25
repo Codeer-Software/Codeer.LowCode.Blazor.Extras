@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ChatClient;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
@@ -59,15 +60,21 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
             _logger = loggerFactory?.CreateLogger<ModuleDataMcpTools>();
             var readTools = new ModuleDataAccessToolSet(openScope, design, options, semanticSearch == null ? null : semanticSearch.GetProvider);
             _writeTools = new RecordWriteTools(openScope, design, readTools, options.MaxRows, isUniqueViolation, _logger);
+            //一覧と詳細は、接続したユーザーが使えるモジュールと項目だけにする
+            Func<AIChatToolContext, Func<IMetadataAccess, Task<string?>>, Task<string?>> withAccess = async (context, describe) =>
+            {
+                await using var scope = await openScope(context.Request.UserName);
+                return await describe(new MetadataAccess(scope.ModuleDataIO.AuthorizationChecker));
+            };
             _toolSets =
             [
                 designForFront == null
-                    ? new DesignKnowledgeToolSet(design, documents: null, showDbNames: false)
+                    ? new DesignKnowledgeToolSet(design, documents: null, showDbNames: false, withAccess: withAccess)
                     : new DesignKnowledgeToolSet(async context =>
                     {
                         await using var scope = await openScope(context.Request.UserName);
                         return designForFront(await scope.ModuleDataIO.AuthorizationChecker.GetCurrentUserAsync());
-                    }, documents: null, showDbNames: false),
+                    }, documents: null, showDbNames: false, withAccess: withAccess),
                 readTools,
             ];
         }

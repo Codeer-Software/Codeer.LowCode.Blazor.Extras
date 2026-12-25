@@ -121,21 +121,21 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             "CREATE TABLE Tmp (Guid TEXT, CreatedAt DATETIME, Owner TEXT)",
         ];
 
-        static FieldValueMatchCondition Match(string variable, MatchComparison comparison, MultiTypeValue value) => new() { SearchTargetVariable = variable, Comparison = comparison, Value = value };
-        static FieldVariableMatchCondition Bind(string variable, string parent) => new() { SearchTargetVariable = variable, Comparison = MatchComparison.Equal, Variable = parent };
+        protected static FieldValueMatchCondition Match(string variable, MatchComparison comparison, MultiTypeValue value) => new() { SearchTargetVariable = variable, Comparison = comparison, Value = value };
+        protected static FieldVariableMatchCondition Bind(string variable, string parent) => new() { SearchTargetVariable = variable, Comparison = MatchComparison.Equal, Variable = parent };
 
-        static ModuleDesign Module(string name, string table, params FieldDesignBase[] fields)
+        protected static ModuleDesign Module(string name, string table, params FieldDesignBase[] fields)
         {
             var module = new ModuleDesign { Name = name, DataSourceName = Ds, DbTable = table };
             module.Fields.AddRange(fields);
             return module;
         }
 
-        static IdFieldDesign Id() => new() { Name = "Id", DbColumn = "Id" };
-        static TextFieldDesign Text(string name) => new() { Name = name, DbColumn = name };
-        static OptimisticLockingFieldDesign Version() => new() { Name = "OptimisticLocking", DbColumn = "Ver", IncrementVersion = true };
+        protected static IdFieldDesign Id() => new() { Name = "Id", DbColumn = "Id" };
+        protected static TextFieldDesign Text(string name) => new() { Name = name, DbColumn = name };
+        protected static OptimisticLockingFieldDesign Version() => new() { Name = "OptimisticLocking", DbColumn = "Ver", IncrementVersion = true };
 
-        static LinkFieldDesign Link(string name, string column, string module, string text)
+        protected static LinkFieldDesign Link(string name, string column, string module, string text)
             => new() { Name = name, DbColumn = column, ValueVariable = "Id.Value", DisplayTextVariable = text + ".Value", SearchCondition = new SearchCondition(module) };
 
         static DesignData CreateDesign()

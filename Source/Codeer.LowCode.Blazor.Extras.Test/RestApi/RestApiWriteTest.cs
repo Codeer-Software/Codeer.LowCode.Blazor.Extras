@@ -544,6 +544,46 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await UpdateAsync("Code", "B", F(new { Files = new[] { new { fields = new { File = new { fileName = "a.bin", content = "???" } } } } }))).Errors, Is.EqualTo(new[] { "Files[0].File.content:invalid_type" }));
         }
 
+        [TestCase(ListReplaceMode.All, false)]
+        [TestCase(ListReplaceMode.All, true)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, false)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert, true)]
+        public async Task 作り直される行の_触っていない添付は残る(ListReplaceMode mode, bool isLogicalDelete)
+        {
+            await ExecuteAsync("CREATE TABLE Docs (Id INTEGER PRIMARY KEY AUTOINCREMENT, OwnerCode TEXT, Name TEXT, FileName TEXT, FileSize INTEGER, FileGuid TEXT, BlobName TEXT, Blob BLOB, Deleted INTEGER DEFAULT 0)");
+            var doc = Module("Doc", "Docs", Id(), Text("OwnerCode"), Text("Name"),
+                new FileFieldDesign { Name = "File", StorageName = "S", DbColumnFileName = "FileName", DbColumnFileSize = "FileSize", DbColumnFileGuid = "FileGuid" }, new FileFieldDesign { Name = "Blob", DbColumnFileName = "BlobName", DbColumnFileContent = "Blob" });
+            if (isLogicalDelete) doc.Fields.Add(new BooleanFieldDesign { Name = "LogicalDelete", DbColumn = "Deleted" });
+            Design.AddModule(doc);
+            Design.Modules.Find("Code")!.Fields.Add(new ListFieldDesign { Name = "Docs", CanCreate = true, CanUpdate = true, CanDelete = true, ReplaceMode = mode, SearchCondition = new SearchCondition("Doc") { Condition = Bind("OwnerCode.Value", "Id.Value") } });
+
+            async Task<object> RowAsync(string name)
+            {
+                var token = (await UploadAsync("Doc", "File", name + ".txt", "置き場所 " + name)).Json.GetProperty("fileToken").GetString();
+                return new { fields = new { Name = name, File = new { fileToken = token }, Blob = new { fileName = name + ".bin", content = Base64("列 " + name) } } };
+            }
+            var first = await UpdateAsync("Code", "B", F(new { Docs = new[] { await RowAsync("a"), await RowAsync("b") } }));
+            Assert.That(first.Status, Is.EqualTo(200), first.ToString());
+
+            //読んだ一覧の 1 行の名前だけを変えて、2 回送り返す
+            foreach (var text in new[] { "変更 1", "変更 2" })
+            {
+                var body = System.Text.Json.Nodes.JsonNode.Parse((await GetAsync("Code", "B")).Json.GetRawText())!;
+                body["fields"]!["Docs"]!.AsArray().Single(e => (string?)e!["fields"]!["Name"] != "b")!["fields"]!["Name"] = text;
+                var reply = await UpdateAsync("Code", "B", body.ToJsonString());
+                Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            }
+
+            var rows = (await GetAsync("Code", "B")).Fields.GetProperty("Docs").EnumerateArray().OrderByDescending(e => e.GetProperty("fields").GetProperty("Name").GetString()).ToList();
+            Assert.That(rows.Select(e => e.GetProperty("fields").GetProperty("Name").GetString()), Is.EqualTo(new[] { "変更 2", "b" }));
+            foreach (var (row, name) in rows.Zip(["a", "b"]))
+            {
+                var id = row.GetProperty("id").GetString()!;
+                Assert.That(Encoding.UTF8.GetString((await DownloadAsync("Doc", id, "File")).Content), Is.EqualTo("置き場所 " + name));
+                Assert.That(Encoding.UTF8.GetString((await DownloadAsync("Doc", id, "Blob")).Content), Is.EqualTo("列 " + name));
+            }
+        }
+
         [Test]
         public async Task 本文に書く添付の誤りと_入れ方の取り違えは理由を返す()
         {

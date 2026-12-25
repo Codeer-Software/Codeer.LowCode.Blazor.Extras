@@ -1,5 +1,7 @@
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Metadata;
+using Codeer.LowCode.Blazor.Extras.Server.RestApi;
 using Codeer.LowCode.Blazor.Repository.Design;
 using System.Text;
 
@@ -18,8 +20,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
     /// </summary>
     internal static class DesignDescriber
     {
+        /// <summary>現在のユーザーが使えるモジュールの一覧。できる操作が付く。</summary>
+        /// <param name="modules">使えるモジュール (<see cref="AppMetadataBuilder.ListAsync"/>)</param>
+        public static string ListModules(DesignData design, IReadOnlyList<ModuleMetadata> modules)
+        {
+            var visible = modules.ToDictionary(e => e.Name);
+            return ListModules(design, showDbNames: false, module => visible.ContainsKey(module.Name), visible);
+        }
+
         /// <summary>モジュール一覧 (小さい。プロンプトに常時入れられる量を目指す)。</summary>
         public static string ListModules(DesignData design, bool showDbNames = true, Func<ModuleDesign, bool>? isVisible = null)
+            => ListModules(design, showDbNames, isVisible, null);
+
+        static string ListModules(DesignData design, bool showDbNames, Func<ModuleDesign, bool>? isVisible, Dictionary<string, ModuleMetadata>? metadata)
         {
             var sb = new StringBuilder();
             sb.AppendLine("モジュール (アプリの画面 / データの単位) の一覧。詳細は describe_module で取る。");
@@ -33,94 +46,63 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                     sb.Append(": 表なし (画面や集計のみ)");
                 else if (showDbNames)
                     sb.Append(": 表 ").Append(module.DbTable).Append(string.IsNullOrEmpty(module.DataSourceName) ? "" : " @ " + module.DataSourceName);
+                if (metadata != null && metadata[module.Name] is { HasRecords: true } described) sb.Append(": ").Append(Operations(described));
                 var links = module.Fields.OfType<LinkFieldDesign>().Select(l => l.SearchCondition.ModuleName)
                     .Where(n => !string.IsNullOrEmpty(n) && (isVisible == null || design.Modules.Find(n) is { } target && isVisible(target))).Distinct().ToList();
                 if (links.Count > 0) sb.Append("; リンク先: ").Append(string.Join(", ", links));
-                var urls = PageUrls(design, module);
+                var urls = ModulePages.Urls(design.PageFrames, module);
                 if (urls != null) sb.Append("; URL ").Append(urls.Value.List);
                 sb.AppendLine();
             }
             return sb.ToString();
         }
 
-        /// <summary>
-        /// モジュールのページ定義 (そのモジュールを表示するページフレーム上の設定)。サイドバーのリンク → その他のページ → トップページの順で探す。無ければ null。
-        /// 画面の呼び名 (タイトル) や URL セグメントはモジュール定義ではなくここにある。
-        /// </summary>
-        public static (PageFrameDesign Frame, ModulePageDesign Page)? FindModulePage(DesignData design, ModuleDesign module)
-        {
-            foreach (var name in design.PageFrames.GetPageFrameNames())
-            {
-                var frame = design.PageFrames.Find(name);
-                if (frame == null) continue;
-                var page = frame.Left.Links.Concat(frame.Right.Links).FirstOrDefault(l => l.Module == module.Name)
-                           ?? frame.OtherPageModuleDesigns.FirstOrDefault(p => p.Module == module.Name)
-                           ?? (frame.TopPageModuleDesign?.Module == module.Name ? frame.TopPageModuleDesign : null);
-                if (page != null) return (frame, page);
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// モジュールの画面上の呼び名。サイドバーのリンクの表示名 → 一覧ページのタイトル → 詳細ページのタイトルの順。どれも無ければ null (モジュール名だけで呼ぶ)。
-        /// </summary>
-        public static string? Title(DesignData design, ModuleDesign module)
-        {
-            var found = FindModulePage(design, module);
-            if (found == null) return null;
-            var page = found.Value.Page;
-            var title = (page as PageLink)?.Title;
-            if (string.IsNullOrEmpty(title)) title = page.ListPageDesign.PageTitle;
-            if (string.IsNullOrEmpty(title)) title = page.DetailPageDesign.PageTitle;
-            return string.IsNullOrEmpty(title) || title == module.Name ? null : title;
-        }
-
         static void AppendTitle(StringBuilder sb, DesignData design, ModuleDesign module)
         {
-            var title = Title(design, module);
+            var title = ModulePages.Title(design.PageFrames, module);
             if (title != null) sb.Append(" (").Append(title).Append(')');
         }
 
-        /// <summary>
-        /// モジュールの画面 URL (一覧と詳細の雛形)。CLB の URL は /{ページフレーム}/{モジュールの URL セグメント}[/{Id}]。
-        /// ページフレームにそのモジュールのページがあればそのフレームとセグメントを使い、無ければアプリのルートのフレーム (無ければ最初のフレーム) の下で組む。
-        /// フレームが 1 つも無ければ null。
-        /// </summary>
-        public static (string List, string Detail)? PageUrls(DesignData design, ModuleDesign module)
+        //できる操作
+        static string Operations(ModuleMetadata module)
         {
-            string? frameName = null;
-            var segment = module.Name;
-            var found = FindModulePage(design, module);
-            if (found != null)
-            {
-                var (frame, page) = found.Value;
-                frameName = string.IsNullOrEmpty(page.PageFrame) ? frame.Name : page.PageFrame;
-                if (!string.IsNullOrEmpty(page.ModuleUrlSegment)) segment = page.ModuleUrlSegment;
-            }
-            else
-            {
-                var names = design.PageFrames.GetPageFrameNames();
-                frameName = names.FirstOrDefault(n => design.PageFrames.Find(n)?.IsApplicationRoot == true) ?? names.FirstOrDefault();
-                if (string.IsNullOrEmpty(frameName)) return null;
-            }
-            var baseUrl = "/" + frameName + "/" + segment;
-            return (baseUrl, baseUrl + "/{Id}");
+            var operations = new[] { (module.CanRead, "参照"), (module.CanCreate, "追加"), (module.CanUpdate, "更新"), (module.CanDelete, "削除") }.Where(e => e.Item1).Select(e => e.Item2).ToList();
+            return module.CanRead && operations.Count == 1 ? "参照だけ" : string.Join("・", operations) + "できる";
+        }
+
+        /// <summary>現在のユーザーから見た 1 モジュールの詳細。読めない項目は出さず、値の制約が付く。見つからない・使えないなら null。</summary>
+        public static async Task<string?> DescribeModuleAsync(DesignData design, string moduleName, int maxScriptChars, IMetadataAccess access)
+        {
+            var builder = new AppMetadataBuilder(design, design.PageFrames, access);
+            var visible = new HashSet<string>();
+            foreach (var name in design.Modules.GetModuleNames())
+                if (design.Modules.Find(name) is { } e && await builder.IsVisibleAsync(e)) visible.Add(name);
+            var module = FindModule(design, moduleName, e => visible.Contains(e.Name));
+            if (module == null || await builder.DescribeAsync(module.Name) is not { } metadata) return null;
+
+            //値を持つのに説明に無い項目は、読めないか、サーバーだけが使うもの。値を持たない部品 (ボタンなど) は残す
+            var fields = metadata.Fields!.ToDictionary(e => e.Name);
+            var hidden = new HashSet<string>();
+            foreach (var field in module.Fields.Where(e => !fields.ContainsKey(e.Name)))
+                if (FieldRules.HasColumn(field) || field is ModuleFieldDesign or IChildRecordsFieldDesign || metadata.CanRead && !await access.CanReadAsync(module, field)) hidden.Add(field.Name);
+            return DescribeModule(design, module, maxScriptChars, showDbNames: false, e => visible.Contains(e.Name), metadata, e => !hidden.Contains(e.Name));
+        }
+
+        static ModuleDesign? FindModule(DesignData design, string moduleName, Func<ModuleDesign, bool>? isVisible)
+        {
+            var modules = design.Modules.GetModuleNames().Select(design.Modules.Find).OfType<ModuleDesign>().Where(e => isVisible?.Invoke(e) != false).ToList();
+            //大文字小文字・画面の呼び名での寄せ
+            return modules.FirstOrDefault(e => e.Name == moduleName)
+                ?? modules.FirstOrDefault(e => string.Equals(e.Name, moduleName, StringComparison.OrdinalIgnoreCase))
+                ?? modules.FirstOrDefault(e => ModulePages.Title(design.PageFrames, e) == moduleName);
         }
 
         /// <summary>1 モジュールの詳細。見つからなければ null。</summary>
         public static string? DescribeModule(DesignData design, string moduleName, int maxScriptChars, bool showDbNames = true, Func<ModuleDesign, bool>? isVisible = null)
-        {
-            var module = design.Modules.Find(moduleName);
-            if (module == null)
-            {
-                //大文字小文字・画面の呼び名での寄せ
-                var alt = design.Modules.GetModuleNames().FirstOrDefault(n => string.Equals(n, moduleName, StringComparison.OrdinalIgnoreCase))
-                          ?? design.Modules.GetModuleNames().FirstOrDefault(n => design.Modules.Find(n) is { } m && Title(design, m) == moduleName);
-                if (alt == null) return null;
-                module = design.Modules.Find(alt)!;
-            }
-            if (isVisible?.Invoke(module) == false) return null;
+            => FindModule(design, moduleName, isVisible) is { } module ? DescribeModule(design, module, maxScriptChars, showDbNames, isVisible, null, null) : null;
 
+        static string DescribeModule(DesignData design, ModuleDesign module, int maxScriptChars, bool showDbNames, Func<ModuleDesign, bool>? isVisible, ModuleMetadata? metadata, Func<FieldDesignBase, bool>? isShown)
+        {
             var sb = new StringBuilder();
             sb.Append("# モジュール ").Append(module.Name);
             AppendTitle(sb, design, module);
@@ -139,7 +121,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 if (module.DataReadCondition?.Condition != null)
                     sb.AppendLine("行の閲覧条件: あり (画面ではユーザーに応じて行が絞られる。SQL では絞られないので注意)");
             }
-            var urls = PageUrls(design, module);
+            var urls = ModulePages.Urls(design.PageFrames, module);
             if (urls != null)
             {
                 var idColumn = (module.Fields.FirstOrDefault(f => f.Name == SystemFieldNames.Id) as DbValueFieldDesignBase)?.DbColumn;
@@ -147,32 +129,39 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 if (showDbNames && !string.IsNullOrEmpty(idColumn)) sb.Append(" ({Id} は列 ").Append(idColumn).Append(" の値)");
                 sb.AppendLine();
             }
+            if (metadata is { HasRecords: true }) AppendOperations(sb, metadata);
 
             sb.AppendLine();
             sb.AppendLine(showDbNames ? "## フィールド (名前 [表示名] 型, DB 列, 補足)" : "## フィールド (名前 [表示名] 型, 補足)");
-            foreach (var field in module.Fields)
+            var facts = metadata?.Fields?.ToDictionary(e => e.Name);
+            foreach (var field in module.Fields.Where(e => isShown?.Invoke(e) != false))
             {
                 var type = field.GetType().Name.Replace("FieldDesign", "");
                 var column = (field as DbValueFieldDesignBase)?.DbColumn;
-                var display = (field as ValueFieldDesignBase)?.DisplayName;
+                var display = facts?.GetValueOrDefault(field.Name)?.Label ?? (field as ValueFieldDesignBase)?.DisplayName;
                 sb.Append("- ").Append(field.Name);
                 if (!string.IsNullOrEmpty(display) && display != field.Name) sb.Append(" [").Append(display).Append(']');
                 sb.Append(' ').Append(type);
                 if (showDbNames && !string.IsNullOrEmpty(column)) sb.Append(", 列 ").Append(column);
                 if (field is ValueFieldDesignBase { IsRequired: true }) sb.Append(", 必須");
-                var candidates = Candidates(design, field);
+                var candidates = facts != null && field is RadioGroupFieldDesign ? FieldRules.Candidates(design, module, field).Select(Text).ToList() : Candidates(design, field);
                 if (candidates.Count > 0) sb.Append(", 候補値: ").Append(string.Join(", ", candidates));
-                if (field is LinkFieldDesign link && !string.IsNullOrEmpty(link.SearchCondition.ModuleName)
-                    && (isVisible == null || design.Modules.Find(link.SearchCondition.ModuleName) is { } target && isVisible(target)))
+                if (facts != null)
                 {
-                    sb.Append(", リンク → ").Append(link.SearchCondition.ModuleName).Append('.').Append(string.IsNullOrEmpty(link.ValueVariable) ? SystemFieldNames.Id : link.ValueVariable);
-                    if (!string.IsNullOrEmpty(link.DisplayTextVariable)) sb.Append(" (表示は ").Append(link.DisplayTextVariable).Append(')');
+                    if (facts.GetValueOrDefault(field.Name)?.Link is { } target) AppendLink(sb, target.Module, target.ValueField, target.DisplayField);
                 }
+                else if (field is LinkFieldDesign link && !string.IsNullOrEmpty(link.SearchCondition.ModuleName)
+                    && (isVisible == null || design.Modules.Find(link.SearchCondition.ModuleName) is { } destination && isVisible(destination)))
+                    AppendLink(sb, link.SearchCondition.ModuleName, string.IsNullOrEmpty(link.ValueVariable) ? SystemFieldNames.Id : link.ValueVariable, link.DisplayTextVariable);
                 if (field is SemanticSearchFieldDesign { HasColumns: true } semantic)
                 {
-                    var sources = semantic.SourceFields.Count > 0 ? string.Join(", ", semantic.SourceFields) : "入力項目全部";
-                    sb.Append(", 意味検索の項目 (Like にスペース区切りのキーワードで、文章にした項目 [").Append(sources).Append("] を横断してすべての語を含む行に絞れる。値は読めない)");
+                    //現在のユーザーに見えない項目の名前は出さない
+                    var sources = semantic.SourceFields.Where(e => facts == null || facts.ContainsKey(e)).ToList();
+                    var text = semantic.SourceFields.Count == 0 ? " [入力項目全部]" : sources.Count == 0 ? string.Empty : $" [{string.Join(", ", sources)}]";
+                    sb.Append(", 意味検索の項目 (Like にスペース区切りのキーワードで、文章にした項目").Append(text).Append(" を横断してすべての語を含む行に絞れる。値は読めない)");
                 }
+                else if (facts?.GetValueOrDefault(field.Name) is { } fact) AppendFacts(sb, fact);
+                else if (facts != null && field is ValueFieldDesignBase && !FieldRules.IsSystem(field.Name)) sb.Append(", 保存されない (読み書きの対象ではない)");
                 sb.AppendLine();
             }
 
@@ -187,34 +176,73 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             return sb.ToString();
         }
 
-        /// <summary>候補値 (コード=名称) の一覧。SelectField の Candidates (表示,値) か、参照する Enum の Members。</summary>
-        public static List<string> Candidates(DesignData? design, FieldDesignBase field)
+        static void AppendOperations(StringBuilder sb, ModuleMetadata module)
         {
-            var result = new List<string>();
-            string enumName = string.Empty;
-            List<string>? candidates = null;
-            if (field is not SelectFieldDesign select) return result;
-            enumName = select.EnumName;
-            candidates = select.Candidates;
-            if (!string.IsNullOrEmpty(enumName) && design != null)
+            sb.Append("操作: ").Append(Operations(module));
+            if (module.Conditional) sb.Append(" (更新・削除できるかはレコードの内容でも変わる)");
+            sb.AppendLine();
+            sb.AppendLine(module.IdInput switch
             {
-                var e = design.Enums.FirstOrDefault(x => x.Name == enumName);
-                if (e != null)
-                {
-                    foreach (var m in e.Members) result.Add($"{m.Value}={(string.IsNullOrEmpty(m.DisplayText) ? m.Name : m.DisplayText)}");
-                    return result;
-                }
-            }
-            if (candidates != null)
-            {
-                //Candidates は "表示,値" の形 (値が無ければ表示 = 値)
-                foreach (var c in candidates)
-                {
-                    var parts = c.Split(',', 2);
-                    result.Add(parts.Length == 2 ? $"{parts[1].Trim()}={parts[0].Trim()}" : c.Trim());
-                }
-            }
-            return result;
+                IdInputs.Auto => "Id: 自動で決まる",
+                IdInputs.Manual => "Id: 追加するときに fields の Id に書く",
+                IdInputs.Composite => "Id: " + string.Join(", ", module.IdFields!) + " の値から決まる",
+                _ => "Id: 無い (1 件ずつの参照・更新・削除はできない)",
+            });
+            if (module.Versioned && (module.CanUpdate || module.CanDelete)) sb.AppendLine("版: あり (更新・削除には、読んだときの version が要る)");
+            if (module.MaxReadCount is { } count) sb.Append("一度に読める最大件数: ").Append(count).AppendLine();
         }
+
+        //値の制約と、書けるか。型・必須・候補値・リンクはその前に出ている
+        static void AppendFacts(StringBuilder sb, FieldMetadata field)
+        {
+            if (field.MaxLength is { } length) sb.Append(", ").Append(length).Append(" 文字まで");
+            if (field.Min != null || field.Max != null) sb.Append(", 範囲 ").Append(Number(field.Min)).Append(" ～ ").Append(Number(field.Max));
+            if (field.Decimals is { } decimals) sb.Append(decimals == 0 ? ", 整数" : $", 小数 {decimals} 桁まで");
+            if (field.Type == FieldTypes.DateTime) sb.Append(field.Utc ? ", UTC の日時" : $", サーバーの現地時刻 ({ServerTimeZone.Name} {ServerTimeZone.Offset})");
+            if (field is { Type: FieldTypes.Time, Utc: true }) sb.Append(", UTC の時刻");
+            if (field.Keys is { Count: > 0 } keys) sb.Append(", キー: ").Append(string.Join(", ", keys.Select(e => e.Key)));
+            if (field.File is { } file)
+            {
+                sb.Append(", ").Append(file.MaxSize).Append(" バイトまで");
+                if (file.Extensions != null) sb.Append(", 拡張子 ").Append(string.Join(" ", file.Extensions));
+            }
+            if (field.Module != null) sb.Append(", 埋め込み → ").Append(field.Module);
+            if (field.List is { } list)
+            {
+                if (list.Module != null) sb.Append(", 行 → ").Append(list.Module);
+                var operations = new[] { (list.CanCreate, "追加"), (list.CanUpdate, "更新"), (list.CanDelete, "削除") }.Where(e => e.Item1).Select(e => e.Item2).ToList();
+                if (operations.Count > 0) sb.Append(list.WholeReplace ? ", 書いた行が全部になる (書かない行は消える)" : ", 行を" + string.Join("・", operations) + "できる");
+                if (list.PresetFields != null) sb.Append(", 行の ").Append(string.Join(", ", list.PresetFields)).Append(" は書かなくてよい (一覧の条件の値が入る)");
+            }
+            if (field.ReadOnly) sb.Append(", 書けない");
+            if (field.CreateOnly) sb.Append(", 追加のときだけ書ける");
+            if (field.Readable == false) sb.Append(", 値は読めない");
+            if (field.Conditional) sb.Append(", 読める・書けるかはレコードの内容でも変わる");
+
+            //列に JSON で持つ一覧の行の項目
+            foreach (var column in field.List?.Fields ?? [])
+            {
+                sb.AppendLine().Append("  - ").Append(column.Name);
+                if (column.Label != null) sb.Append(" [").Append(column.Label).Append(']');
+                sb.Append(' ').Append(column.Type);
+                if (column.Required) sb.Append(", 必須");
+                if (column.Candidates != null) sb.Append(", 候補値: ").Append(string.Join(", ", column.Candidates.Select(e => e.Text == e.Value ? e.Value : $"{e.Value}={e.Text}")));
+                AppendFacts(sb, column);
+            }
+
+            static string? Number(decimal? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        static void AppendLink(StringBuilder sb, string module, string value, string? display)
+        {
+            sb.Append(", リンク → ").Append(module).Append('.').Append(value);
+            if (!string.IsNullOrEmpty(display)) sb.Append(" (表示は ").Append(display).Append(')');
+        }
+
+        static string Text(FieldCandidate candidate) => candidate.Text == null ? candidate.Value : $"{candidate.Value}={candidate.Text}";
+
+        /// <summary>候補値の一覧。"値=表示名" の形 (表示名の無い候補は値だけ)。</summary>
+        public static List<string> Candidates(DesignData? design, FieldDesignBase field)
+            => field is SelectFieldDesign ? FieldRules.Candidates(design, null, field).Select(Text).ToList() : [];
     }
 }

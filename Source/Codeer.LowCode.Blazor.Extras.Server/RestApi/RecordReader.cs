@@ -1,5 +1,6 @@
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Codeer.LowCode.Blazor.Json;
@@ -32,7 +33,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var selection = new RecordSelection();
             foreach (var field in module.Fields.Where(e => !e.Name.Contains('.')))
             {
-                if (RecordValues.IsReadable(module, field, isOwnedRow)) selection.Values.Add(field.Name);
+                if (FieldRules.IsReadable(module, field, isOwnedRow)) selection.Values.Add(field.Name);
                 else if (withRecords && RecordModule(design, field) is { } target) selection.Records[field.Name] = All(design, target.Module, withRecords: false, target.IsOwned);
             }
             return selection;
@@ -71,7 +72,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     //Id と版は fields の外に必ず出す
                     if (name is SystemFieldNames.Id or SystemFieldNames.OptimisticLocking) continue;
                     var path = ModuleDataConverter.FindPath(design, module, name);
-                    if (path == null || path.ThroughRecords || !RecordValues.IsReadable(module, path.Field, isOwnedRow))
+                    if (path == null || path.ThroughRecords || !FieldRules.IsReadable(module, path.Field, isOwnedRow))
                         throw RecordException.Invalid("fields", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module.Name, name));
                     selection.Values.Add(name);
                 }
@@ -82,8 +83,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //子の一覧か埋め込みの行のモジュール
         static (ModuleDesign Module, bool IsOwned)? RecordModule(DesignData design, FieldDesignBase field)
         {
-            if (field is ModuleFieldDesign embedded)
-                return RecordValues.HasColumn(field) && design.Modules.Find(embedded.ModuleName) is { } module ? (module, false) : null;
+            if (FieldRules.EmbeddedModule(design, field) is { } embedded) return (embedded, false);
             return ChildRecords.Of(design, field) is { } child ? (child.Module, child.IsDataOwner) : null;
         }
     }
@@ -120,7 +120,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>Id の一致の条件。複合キーは項目ごとに分ける。形が合わない Id は null (そのレコードは無い)。</summary>
         public static MatchConditionBase? IdCondition(ModuleDesign module, string id)
         {
-            var field = RecordValues.IdField(module);
+            var field = FieldRules.IdField(module);
             if (field == null || string.IsNullOrEmpty(id)) return null;
             if (field.CompositeIdVariables.Count == 0) return Equal(SystemFieldNames.Id + ".Value", id);
             var parts = id.Split(field.CompositeIdSeparator);
@@ -134,7 +134,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>Id の変数 (並びの最後に足す。複合キーは構成する項目の全部)。</summary>
         public static List<string> IdVariables(ModuleDesign module)
         {
-            var field = RecordValues.IdField(module);
+            var field = FieldRules.IdField(module);
             if (field == null) return [];
             return field.CompositeIdVariables.Count == 0 ? [SystemFieldNames.Id + ".Value"] : field.CompositeIdVariables.ToList();
         }
@@ -168,9 +168,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         List<string> SelectFields(ModuleDesign module, RecordSelection selection)
         {
             var names = new List<string>();
-            if (RecordValues.IdField(module) != null) names.Add(SystemFieldNames.Id);
+            if (FieldRules.IdField(module) != null) names.Add(SystemFieldNames.Id);
             names.AddRange(IdVariables(module).Select(e => new VariableName(e).FieldName.FullName));
-            if (RecordValues.Lock(module) != null) names.Add(SystemFieldNames.OptimisticLocking);
+            if (FieldRules.Lock(module) != null) names.Add(SystemFieldNames.OptimisticLocking);
             names.AddRange(selection.Values);
             names.AddRange(ConditionFields(module));
             foreach (var name in selection.Records.Keys)
@@ -225,9 +225,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     {
                         var reference = row.Fields.GetValueOrDefault(name) as ModuleFieldData;
                         if (reference == null && (await FindDeniedAsync(module, row, [name])).Contains(name)) continue;
+                        //指すレコードが無くても、埋め込みのモジュールを読めない人には出さない
+                        var target = await OpenModuleAsync(embedded.ModuleName);
                         if (string.IsNullOrEmpty(reference?.Id)) { fields[name] = null; continue; }
                         CountChildRecords(1);
-                        var record1 = await ReadAsync(FindModule(embedded.ModuleName), reference.Id, inner);
+                        var record1 = await ReadAsync(target, reference.Id, inner);
                         record1?.Remove("module");
                         if (record1 != null) fields[name] = record1;
                         continue;

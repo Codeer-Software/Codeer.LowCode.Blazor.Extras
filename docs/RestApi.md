@@ -28,6 +28,10 @@
 | `POST batch` | 複数の操作を 1 つのトランザクションで | 200 |
 | `POST records/{module}/files/{field}?fileName=` | 添付のアップロード | 200 |
 | `GET records/{module}/{id}/files/{field}` | 添付のダウンロード | 200 |
+| `GET me` | 現在のユーザーとつないだクライアント | 200 / 304 |
+| `GET modules` | 使えるモジュールの一覧 | 200 / 304 |
+| `GET modules/{module}` | モジュールの説明 (項目・型・制約・候補) | 200 / 304 |
+| `GET openapi.json?modules=` | OpenAPI 3.1 の文書 | 200 / 304 |
 
 パスに書く値 (id・キーの値) は URL エンコードする。`/` は `%2F`。複合キーのレコードの id は、構成する値を Id の項目の区切り文字でつないだもの。
 
@@ -60,14 +64,14 @@
 
 | 項目 | JSON |
 |---|---|
-| 文字・選択・ラジオグループ・リンク・Id | 文字列。候補のある項目は表示名ではなく値、リンクは相手の値 (通常は Id) |
-| 数値 | 数値 |
+| 文字・書式つきの文章 (HTML)・Markdown・色・選択・ラジオグループ・リンク・Id | 文字列。候補のある項目は表示名ではなく値、リンクは相手の値 (通常は Id) |
+| 数値 | 数値。小数の桁数の上限を超えると誤り (丸めない) |
 | 真偽 | `true` / `false` |
 | 日付 | `"yyyy-MM-dd"` |
 | 時刻 | `"HH:mm:ss"`。「UTC で保存する」時刻の項目は UTC の時刻 |
 | 日時 (「UTC で保存する」) | 読むと `"2026-04-01T00:00:00Z"`。書くときは `Z`・時差つき・時差なし (UTC とみなす) のどれでもよい |
-| 日時 (それ以外) | 読むと時差なし `"2026-04-01T09:00:00"`。時差つきで書くと、サーバーの現地時刻に直して保存する |
-| JSON | JSON のまま (オブジェクト)。書くと、書いたキーだけが変わる |
+| 日時 (それ以外) | 読むと時差なし `"2026-04-01T09:00:00"`。サーバーの現地時刻で、時差は `GET me` の `timeZone` (`"Asia/Tokyo"`) と `utcOffset` (今の時差。`"+09:00"`) で分かる。時差つきで書くと、サーバーの現地時刻に直して保存する |
+| JSON | JSON のまま (オブジェクト)。書くと、書いたキーだけが変わる。書けるのは、キーの値を持つ項目があるものだけ |
 | パスワード | 読めない。書くのは文字列 (保存時にハッシュになる) |
 | 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` (中身を DB の列に入れる項目は `{ "fileName", "content" }`) か、消すなら `null` ([添付](#添付)) |
 | 埋め込み (ModuleField) | `{ "id", "version", "fields" }` |
@@ -241,7 +245,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ```
 
 - `id` なし = 追加、`id` つき = 更新、`"delete": true` = 削除。行の中の一覧 (孫) も同じ書き方
-- できるのは、一覧の設定 (追加・更新・削除) が許す操作だけ。ほかの親の行・一覧の条件に合わない行の `id` は、無い行と同じ誤りになる
+- できるのは、一覧の設定 (追加・更新・削除) が許す操作だけ。一覧の項目に書く権限が無ければ 403。ほかの親の行・一覧の条件に合わない行の `id` は、無い行と同じ誤りになる
 - 親への結び付きと、一覧の条件の固定値はサーバーが入れる。違う値は書けない
 - 親の版に `*` を書いた要求では、子の行の版は省ける
 - 子の行だけを変えても、親は更新されたことになる (親の版と更新日時が進む)
@@ -308,6 +312,86 @@ curl -OJ -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/O
 - 入れ方を取り違えると 400 (`not_allowed`)。`message` に正しい入れ方が入る
 - ダウンロードは `Range` と `If-None-Match` に対応する
 
+## アプリの説明 (メタデータ)
+
+どんなモジュールと項目があり、何を書いてよいかを返す。画面のデザインから作るので、デザインを変えれば説明も変わる。
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules"
+curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order"
+```
+
+```json
+{
+  "name": "Order", "title": "受注", "url": { "list": "/Order", "detail": "/Order/{Id}" }, "hasRecords": true,
+  "canRead": true, "canCreate": true, "canUpdate": true, "canDelete": true, "idInput": "auto", "versioned": true,
+  "fields": [
+    { "name": "Id", "type": "id", "readOnly": true, "search": true },
+    { "name": "Title", "label": "件名", "type": "text", "required": true, "search": true, "maxLength": 50 },
+    { "name": "Amount", "label": "金額", "type": "number", "search": true, "min": 0, "decimals": 0 },
+    { "name": "Status", "type": "select", "search": true, "candidates": [ { "value": "10", "text": "進行中" }, { "value": "20", "text": "完了" } ] },
+    { "name": "Customer", "type": "link", "search": true, "link": { "module": "Customer", "valueField": "Id", "displayField": "Name" } },
+    { "name": "Items", "type": "list", "list": { "module": "OrderItem", "canCreate": true, "canUpdate": true, "canDelete": true, "presetFields": [ "OrderId" ] } }
+  ]
+}
+```
+
+- **その人に見えるものだけ**: 使えないモジュールは 404 で、リンク先や一覧の相手としても名前は出ない。レコードによらず読めない項目は出ない。DB の表と列の名前・スクリプトも出ない
+- `fields` の項目は、レコードの応答の `fields` と同じ (加えて `Id` と、`readable` が `false` の項目)
+- 追加だけできて読めないモジュール (`canRead` が `false`) では、書ける項目だけが出る
+- 当てはまらない属性は省かれる (`false` と無しは同じ)
+
+モジュール:
+
+| 属性 | 内容 |
+|---|---|
+| `title` / `url` | 画面での呼び名 / 画面の URL (`detail` の `{Id}` にレコードの id を入れる) |
+| `hasRecords` | レコードを持つか。`false` は画面だけのモジュール |
+| `canRead` / `canCreate` / `canUpdate` / `canDelete` | できる操作 (設計と、現在のユーザーの権限) |
+| `conditional` | 更新・削除できるかが、レコードの内容でも変わる |
+| `idInput` | Id の決まり方。`auto` = 採番 / `manual` = 追加するときに `fields` の `Id` に書く / `composite` = `idFields` の値をつなぐ / `none` = Id が無い |
+| `versioned` | 楽観ロックがある (更新に `version` が要る) |
+| `maxReadCount` | 一度に読める最大件数 |
+
+項目:
+
+| 属性 | 内容 |
+|---|---|
+| `type` | `id` `text` `html` `markdown` `color` `number` `boolean` `date` `time` `datetime` `datetimeoffset` `select` `radio` `link` `password` `json` `file` `list` `module` `textsearch` |
+| `label` | 画面での名前 |
+| `required` | 空にできない (追加では必ず書く) |
+| `readOnly` / `createOnly` | 書けない / 追加のときだけ書ける |
+| `readable: false` | 値は読めない (パスワード・意味検索の項目) |
+| `conditional` | 読める・書けるかが、レコードの内容でも変わる |
+| `search` | 条件 (`filter`) と並び (`sort`) に使える。`textsearch` は条件の `like` だけ |
+| `maxLength` / `multiline` / `min` / `max` / `decimals` | 文字数・複数行・範囲・小数の桁数 |
+| `utc` | 日時と時刻を UTC で持つ |
+| `candidates` | 入れられる値の全部 (`value` を書く) |
+| `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る |
+| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`paged` (画面ではページに分かれる)、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
+| `module` | 埋め込んだレコードのモジュール |
+| `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く / `false` = 先にアップロードする) |
+| `keys` | JSON の項目に書けるキーと、同じ値を持つ項目 |
+
+`GET me` は `{ "user": { "id", "name" }, "client", "scopes", "app", "timeZone", "utcOffset", "apiVersion" }`。つながったか・誰として動いているかの確認に使う。
+
+この 4 つの口の応答には `ETag` が付く。`If-None-Match` に書いて送ると、内容が同じなら 304 (本文なし) が返る。
+内容は人によって違うので、別の人の応答を使い回さない (`Cache-Control: private, no-cache`)。
+
+### OpenAPI
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/openapi.json?modules=Order,Customer" -o openapi.json
+```
+
+OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) と、作成・更新・応答のスキーマ (必須・文字数・範囲・候補・読み取り専用) が入り、クライアントのコードの生成や API のツールに使える。
+
+- `modules` を省くと、使えるモジュールの全部。モジュールが多いアプリでは大きくなるので、使うものだけを指定する
+- OpenAPI 3.1 を取り込めない道具 (Power Automate など) では、HTTP の要求を送る部品で口を直接呼ぶ
+- 取り込める操作の数に上限のある道具では、`?modules=` で使うモジュールだけに絞る
+- できない操作と書けない項目は、トークンの持ち主の権限で決まる。生成したコードを使う人と同じ権限で取る
+- スキーマの名前と `operationId` は英数字だけ。名前にそれ以外の文字があれば `_x53D7` のような符号になる
+
 ## エラー
 
 本文は RFC 9457 の `application/problem+json`。プログラムでは `code` で見分ける (`detail` と `message` は人が読む文で、変わることがある)。
@@ -354,12 +438,14 @@ builder.Services.AddSingleton(new RestApiOptions
 {
     IsUniqueViolation = e => e is PostgresException { SqlState: "23505" },   //DB の一意制約の違反 (例外の型は DB ごと)
     ShowServerErrorDetail = builder.Environment.IsDevelopment(),
+    ApplicationName = "受注管理",                                           //GET me と OpenAPI に出すアプリの名前
 });
 //リクエストのユーザーの権限を持つ ModuleDataIO で作る
 builder.Services.AddScoped(sp =>
 {
     var data = sp.GetRequiredService<DataService>();
-    return new RestApiService(data.ModuleDataIO, data.TemporaryFileManager, designData, sp.GetRequiredService<RestApiOptions>(), sp.GetService<ILogger<RestApiService>>());
+    return new RestApiService(data.ModuleDataIO, data.TemporaryFileManager, designData, sp.GetRequiredService<RestApiOptions>(), sp.GetService<ILogger<RestApiService>>(),
+        new PageLinkUrlResolver());   //画面の URL の作り方 (IPageLinkUrlResolver。省くと設計のまま)
 });
 ```
 
@@ -381,6 +467,18 @@ public class RecordsController(RestApiService api) : ControllerBase
 
     [HttpGet("records/{module}/{id}/files/{field}"), Audit(AuditCategory.Export)]
     public Task<IActionResult> Download(string module, string id, string field) => api.DownloadFileAsync(HttpContext, module, id, field);
+
+    [HttpGet("me"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Me() => api.GetMeAsync(HttpContext);
+
+    [HttpGet("modules"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Modules() => api.GetModulesAsync(HttpContext);
+
+    [HttpGet("modules/{module}"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> Module(string module) => api.GetModuleAsync(HttpContext, module);
+
+    [HttpGet("openapi.json"), Audit(AuditCategory.DataRead)]
+    public Task<IActionResult> OpenApi() => api.GetOpenApiAsync(HttpContext);
 }
 
 [ApiController, Route("api/v1"), Authorize(Policy = OAuthServer.WritePolicy)]
@@ -422,4 +520,5 @@ public class RecordWritesController(RestApiService api) : ControllerBase
 | `MaxRequestBodyBytes` | 16 MB | JSON の本文の大きさの上限 (本文に書く添付の base64 を含む) |
 | `FiscalYearStartMonth` | 1 | 集計の年度の開始月の既定 |
 | `IsUniqueViolation` | なし | 例外が一意制約の違反かを見分ける関数。渡さないと、重なりは 500 になる |
+| `ApplicationName` | なし | `GET me` と OpenAPI に出すアプリの名前 |
 | `ShowServerErrorDetail` | false | サーバーの失敗の原文を応答に出す (開発環境だけ) |

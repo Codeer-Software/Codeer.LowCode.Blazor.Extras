@@ -17,7 +17,7 @@
 
 | 道具 | 内容 |
 |---|---|
-| `list_modules` / `describe_module` | 読めるモジュールの一覧と、モジュールの項目・リンク・一覧 |
+| `list_modules` / `describe_module` | 使えるモジュールの一覧と、モジュールの項目 (型・必須・文字数・範囲・候補・書けるか)・リンク・一覧・できる操作。元は [レコード API のメタデータ](RestApi.md#アプリの説明-メタデータ) と同じ |
 | `find_records` / `get_record` | 条件・並び・ページでレコードを読む / 1 件を子の一覧と `version` ごと読む |
 | `aggregate_records` / `cross_tab` | 集計・クロス集計 |
 | `search_records` | 意味検索 (SemanticSearchField を置いたモジュールがあり、`SemanticSearchService` を渡したとき) |

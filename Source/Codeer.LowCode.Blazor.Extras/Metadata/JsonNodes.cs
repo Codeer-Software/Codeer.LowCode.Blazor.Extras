@@ -1,6 +1,6 @@
 using Codeer.LowCode.Blazor.Repository.Design;
 
-namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
+namespace Codeer.LowCode.Blazor.Extras.Metadata
 {
     /// <summary>JSON の項目と、その中の値 (ノード) を持つ項目の対応。列の指定が「JSON の項目名/キー」か、JSON の項目の設定にあるキーだけの書き方 (本体と同じ読み方)。</summary>
     internal static class JsonNodes
@@ -23,6 +23,6 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             return json.JsonFieldSettings.JsonNodes.Any(e => e.Key == column) ? column : null;
         }
 
-        static string? Column(FieldDesignBase field) => (field as DbValueFieldDesignBase)?.DbColumn ?? (field as ListFieldDesignBase)?.DbColumn;
+        static string? Column(FieldDesignBase field) => field is ListFieldDesignBase list ? list.DbColumn : FieldRules.ValueColumn(field);
     }
 }

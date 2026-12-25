@@ -1,4 +1,5 @@
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ChatClient;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Codeer.LowCode.Blazor.Repository.Design;
@@ -27,21 +28,29 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
         readonly int _excerptChars;
         readonly bool _showDbNames;
         readonly Func<ModuleDesign, AIChatToolContext, bool>? _isVisible;
+        readonly Func<AIChatToolContext, Func<IMetadataAccess, Task<string?>>, Task<string?>>? _withAccess;
 
         /// <param name="inlineDocumentsMaxChars">文書の合計がこの文字数以下なら全文をシステムプロンプトに入れる (超えたら一覧 + 抜粋 + read_document)</param>
         /// <param name="documents">文書フォルダ (AIChatField のデザインの DocumentFolder) → 文書の列。フォルダが空のときは呼ばれない</param>
         /// <param name="showDbNames">DB の名前 (データソース・表・列) と SQL を書くための注意を出すか。SQL を書く Agent だけ true (<see cref="DesignDescriber"/>)</param>
         /// <param name="isVisible">設計として見せるモジュールの絞り (null なら全部)。見せないモジュールは「無い」のと同じ扱い</param>
         public DesignKnowledgeToolSet(Func<DesignData?>? design, Func<string, IReadOnlyList<AIChatDocument>>? documents, bool showDbNames,
-            Func<ModuleDesign, AIChatToolContext, bool>? isVisible = null, int maxScriptChars = 6000, int inlineDocumentsMaxChars = 8000, int excerptChars = 200)
-            : this(design == null ? null : _ => Task.FromResult(design()), documents, showDbNames, isVisible, maxScriptChars, inlineDocumentsMaxChars, excerptChars)
+            Func<ModuleDesign, AIChatToolContext, bool>? isVisible = null, int maxScriptChars = 6000, int inlineDocumentsMaxChars = 8000, int excerptChars = 200,
+            Func<AIChatToolContext, Func<IMetadataAccess, Task<string?>>, Task<string?>>? withAccess = null)
+            : this(design == null ? null : _ => Task.FromResult(design()), documents, showDbNames, isVisible, maxScriptChars, inlineDocumentsMaxChars, excerptChars, withAccess)
         {
         }
 
         /// <param name="design">ツールの文脈 (依頼したユーザー) からデザインを取る。ユーザーごとに違うデザインを見せるときに使う</param>
+        /// <param name="withAccess">
+        /// 依頼したユーザーの権限の判定を開いて処理を呼ぶ関数。渡すと、一覧と詳細はそのユーザーが使えるモジュールと項目だけになり、できる操作と値の制約 (文字数・範囲・書けない項目など) が付く。
+        /// レコード API のメタデータと同じ部品 (<see cref="AppMetadataBuilder"/>) から作る
+        /// </param>
         public DesignKnowledgeToolSet(Func<AIChatToolContext, Task<DesignData?>>? design, Func<string, IReadOnlyList<AIChatDocument>>? documents, bool showDbNames,
-            Func<ModuleDesign, AIChatToolContext, bool>? isVisible = null, int maxScriptChars = 6000, int inlineDocumentsMaxChars = 8000, int excerptChars = 200)
+            Func<ModuleDesign, AIChatToolContext, bool>? isVisible = null, int maxScriptChars = 6000, int inlineDocumentsMaxChars = 8000, int excerptChars = 200,
+            Func<AIChatToolContext, Func<IMetadataAccess, Task<string?>>, Task<string?>>? withAccess = null)
         {
+            _withAccess = withAccess;
             _showDbNames = showDbNames;
             _isVisible = isVisible;
             _design = design;
@@ -67,7 +76,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                     }
                     else
                     {
-                        sb.AppendLine("- describe_module にはフィールド (名前・表示名・型)、候補値 (コード=名称)、リンク (どのモジュールのどの項目を指すか)、スクリプトが出ます。");
+                        sb.AppendLine("- describe_module にはフィールド (名前・表示名・型)、入れられる値 (必須・文字数・範囲・候補値 (コード=名称))、書けない項目、リンク (どのモジュールのどの項目を指すか)、スクリプトが出ます。");
                         sb.AppendLine("- 個々の行 (伝票や案件など) を挙げるときは、describe_module の「画面 URL」を使って詳細ページへの Markdown リンクを付けてください (例: [開く](/Main/Order/123))。{Id} にはレコードの Id を入れます。集計値だけの答えにはリンクは要りません。");
                     }
                 }
@@ -105,11 +114,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 yield return AIFunctionFactory.Create(
                     () => ListModulesAsync(design, context),
                     "list_modules",
-                    _showDbNames ? "アプリのモジュール (画面 / データの単位) の一覧を返す: 名前、表とデータソース、リンク先。" : "アプリのモジュール (画面 / データの単位) の一覧を返す: 名前、リンク先。");
+                    _showDbNames ? "アプリのモジュール (画面 / データの単位) の一覧を返す: 名前、表とデータソース、リンク先。" : "アプリのモジュール (画面 / データの単位) の一覧を返す: 名前、できる操作、リンク先。");
                 yield return AIFunctionFactory.Create(
                     ([Description("モジュール名 (list_modules の名前)。")] string moduleName) => DescribeModuleAsync(design, moduleName, context),
                     "describe_module",
-                    _showDbNames ? "モジュールの詳細を返す: フィールド (表示名・型・DB 列・候補値)、リンク (結合相手とキー)、論理削除、スクリプト。" : "モジュールの詳細を返す: フィールド (表示名・型・候補値)、リンク (相手のモジュールと項目)、スクリプト。");
+                    _showDbNames ? "モジュールの詳細を返す: フィールド (表示名・型・DB 列・候補値)、リンク (結合相手とキー)、論理削除、スクリプト。" : "モジュールの詳細を返す: フィールド (表示名・型・必須・文字数・範囲・候補値・書けるか)、リンク (相手のモジュールと項目)、スクリプト。");
             }
             if (_documents != null && SafeDocuments(context).Count > 0)
             {
@@ -136,7 +145,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             var design = await load();
             if (design == null) return "(設計が読めません)";
             context.Logger?.LogInformation("AIChat design list_modules by {User}", context.Request.UserName);
-            return DesignDescriber.ListModules(design, _showDbNames, IsVisible(context));
+            if (_withAccess == null) return DesignDescriber.ListModules(design, _showDbNames, IsVisible(context));
+            return await _withAccess(context, async access => DesignDescriber.ListModules(design, await new AppMetadataBuilder(design, design.PageFrames, access).ListAsync())) ?? string.Empty;
         }
 
         async Task<string> DescribeModuleAsync(Func<Task<DesignData?>> load, string moduleName, AIChatToolContext context)
@@ -145,7 +155,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             var design = await load();
             if (design == null) return "(設計が読めません)";
             context.Logger?.LogInformation("AIChat design describe_module {Module} by {User}", moduleName, context.Request.UserName);
-            return DesignDescriber.DescribeModule(design, moduleName ?? string.Empty, _maxScriptChars, _showDbNames, IsVisible(context))
+            var text = _withAccess == null
+                ? DesignDescriber.DescribeModule(design, moduleName ?? string.Empty, _maxScriptChars, _showDbNames, IsVisible(context))
+                : await _withAccess(context, access => DesignDescriber.DescribeModuleAsync(design, moduleName ?? string.Empty, _maxScriptChars, access));
+            return text
                 ?? $"モジュール '{moduleName}' はありません。list_modules で名前を確かめてください。";
         }
 

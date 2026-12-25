@@ -1,6 +1,7 @@
 using Codeer.LowCode.Blazor.DataIO.Db;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.SemanticSearch;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ChatClient;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
@@ -61,7 +62,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch
                 sb.AppendLine("次のモジュールは意味検索 (search_records) で「内容が似た記録」を探せます (各行を文章にして埋め込みで索引済み):");
                 foreach (var (module, field, _, _) in targets)
                 {
-                    var title = DesignDescriber.Title(design!, module);
+                    var title = ModulePages.Title(design!.PageFrames, module);
                     sb.Append("- ").Append(module.Name);
                     if (!string.IsNullOrEmpty(title) && title != module.Name) sb.Append(" [").Append(title).Append(']');
                     sb.Append(" (文章にしているフィールド: ").Append(string.Join(", ", SemanticSearchText.SourceFields(module, field).Select(n => FieldLabel(module, n)))).AppendLine(")");
@@ -117,7 +118,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch
                 await using (var db = _dbAccessorFactory())
                     scored = await SemanticSearchIndexReader.SearchAsync(db, target.DataSourceName, target.Module, target.Field, queryVector, top, context.CancellationToken);
 
-                var urls = DesignDescriber.PageUrls(design, target.Module);
+                var urls = ModulePages.Urls(design.PageFrames, target.Module);
                 var results = scored
                     .Select(x => new
                     {

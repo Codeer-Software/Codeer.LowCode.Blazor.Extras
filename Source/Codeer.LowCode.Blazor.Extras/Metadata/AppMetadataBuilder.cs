@@ -1,0 +1,277 @@
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
+using Codeer.LowCode.Blazor.Utils;
+
+namespace Codeer.LowCode.Blazor.Extras.Metadata
+{
+    /// <summary>
+    /// 設計から、現在のユーザーに見せてよいアプリの説明 (<see cref="ModuleMetadata"/>) を作る。サーバー (レコード API・MCP) とブラウザが同じものを使う。
+    /// DB の名前・スクリプトは出さない (画面へ送られる設計から作っても、サーバーが持つ設計から作っても同じになる)。
+    /// 使えないモジュールは、相手 (リンク先・一覧・埋め込み) としても名前を出さない。行によらず読めない項目は出さない。
+    /// </summary>
+    /// <param name="pageFrames">呼び名と URL の元 (現在のユーザーに解決したもの)</param>
+    internal sealed class AppMetadataBuilder(DesignData design, IPageFrameDesigns pageFrames, IMetadataAccess access)
+    {
+        sealed record Access(bool CanRead, bool CanCreate, bool CanUpdate, bool CanDelete)
+        {
+            public bool IsVisible => CanRead || CanCreate;
+        }
+
+        readonly Dictionary<string, Access> _access = [];
+
+        /// <summary>使えるモジュールの一覧 (項目は除く)。</summary>
+        public async Task<List<ModuleMetadata>> ListAsync()
+        {
+            var list = new List<ModuleMetadata>();
+            foreach (var name in design.Modules.GetModuleNames())
+                if (await DescribeAsync(name, withFields: false) is { } module) list.Add(module);
+            return list;
+        }
+
+        /// <summary>モジュールの説明。無い・使えないなら null。</summary>
+        public async Task<ModuleMetadata?> DescribeAsync(string name, bool withFields = true)
+        {
+            var module = design.Modules.Find(name);
+            if (module == null) return null;
+            var can = await GetAccessAsync(module);
+            if (!can.IsVisible) return null;
+            var id = FieldRules.IdField(module);
+            return new ModuleMetadata
+            {
+                Name = module.Name,
+                Title = ModulePages.Title(pageFrames, module),
+                Url = ModulePages.Urls(pageFrames, module) is { } url ? new PageUrlMetadata(url.List, url.Detail) : null,
+                HasRecords = FieldRules.HasRecords(module),
+                CanRead = can.CanRead,
+                CanCreate = can.CanCreate,
+                CanUpdate = can.CanUpdate,
+                CanDelete = can.CanDelete,
+                Conditional = (can.CanUpdate || can.CanDelete) && module.DataWriteCondition?.Condition != null,
+                IdInput = id == null ? IdInputs.None : id.CompositeIdVariables.Count > 0 ? IdInputs.Composite : id.IsManualInput ? IdInputs.Manual : IdInputs.Auto,
+                IdFields = id?.CompositeIdVariables.Count > 0 ? id.CompositeIdVariables.Select(e => new VariableName(e).FieldName.FullName).ToList() : null,
+                Versioned = FieldRules.Lock(module) != null,
+                MaxReadCount = module.MaxReadCount,
+                Fields = withFields ? await DescribeFieldsAsync(module, can) : null,
+            };
+        }
+
+        /// <summary>現在のユーザーが使えるモジュールか。</summary>
+        public async Task<bool> IsVisibleAsync(ModuleDesign module) => (await GetAccessAsync(module)).IsVisible;
+
+        async Task<Access> GetAccessAsync(ModuleDesign module)
+        {
+            if (_access.TryGetValue(module.Name, out var value)) return value;
+            var canRead = await access.CanReadAsync(module);
+            var canWrite = FieldRules.HasWritableTable(module) && await access.CanWriteAsync(module);
+            //今あるレコードの更新・削除には、読む権限も要る (本体の規則)
+            return _access[module.Name] = new Access(canRead, canWrite && FieldRules.CanCreate(module), canRead && canWrite && FieldRules.CanUpdate(module), canRead && canWrite && FieldRules.CanDelete(module));
+        }
+
+        async Task<ModuleDesign?> FindVisibleAsync(string? name) => design.Modules.Find(name ?? string.Empty) is { } module && await IsVisibleAsync(module) ? module : null;
+
+        async Task<List<FieldMetadata>> DescribeFieldsAsync(ModuleDesign module, Access can)
+        {
+            var fields = new List<FieldMetadata>();
+            var answers = new Dictionary<string, (bool? Read, bool? Write)>();
+            foreach (var field in module.Fields.Where(e => !e.Name.Contains('.') && IsDescribable(module, e)))
+            {
+                var rules = RulesKey(module, field);
+                var answer = answers.GetValueOrDefault(rules);
+                if (can.CanRead && !(answer.Read ??= rules.Length == 0 || await access.CanReadAsync(module, field)))
+                {
+                    answers[rules] = answer;
+                    continue;
+                }
+                var canWrite = (can.CanCreate || can.CanUpdate) && (answer.Write ??= rules.Length == 0 || await access.CanWriteAsync(module, field));
+                answers[rules] = answer;
+                //追加だけできるモジュールでは、書けない項目は使い道が無い
+                if (await DescribeFieldAsync(module, field, can, canWrite) is { } described && (can.CanRead || !described.ReadOnly)) fields.Add(described);
+            }
+            return fields;
+        }
+
+        //説明に出ることのある項目か (PermissionField やボタンのように、値も行も持たないものは違う)
+        static bool IsDescribable(ModuleDesign module, FieldDesignBase field)
+            => field is IdFieldDesign or ModuleFieldDesign or IChildRecordsFieldDesign or SemanticSearchFieldDesign || FieldRules.IsReadable(module, field) || FieldRules.IsWritable(module, field);
+
+        //項目に当たる PermissionField の組。組が同じ項目は権限の判定の結果も同じなので、組ごとに 1 度だけ聞く (1 回が重い)。権限の設定が無いモジュールは空
+        static string RulesKey(ModuleDesign module, FieldDesignBase field)
+        {
+            var rules = module.Fields.OfType<PermissionFieldDesign>().ToList();
+            if (rules.Count == 0) return string.Empty;
+            if (FieldRules.IsSystem(field.Name)) return field.Name;
+            //列を 1 つの値として持たない項目が JSON のノードかは、JsonNodes と本体で読み方が違うことがあるので、まとめずに聞く
+            if (field is FileFieldDesign or ModuleFieldDesign or SemanticSearchFieldDesign or IChildRecordsFieldDesign && module.Fields.Any(e => e is JsonFieldDesign)) return field.Name;
+            var parent = JsonNodes.Parent(module, field)?.Name;
+            return string.Join(",", rules.Select(e => $"{e.TargetFields.Contains(field.Name)}{(parent == null ? null : e.TargetFields.Contains(parent))}"));
+        }
+
+        //レコードの fields に出ず、書けもしない項目は null
+        async Task<FieldMetadata?> DescribeFieldAsync(ModuleDesign module, FieldDesignBase field, Access can, bool canWrite)
+        {
+            var (readCondition, writeCondition) = FindRowConditions(module, field);
+            if (field is ModuleFieldDesign)
+            {
+                if (FieldRules.EmbeddedModule(design, field) is not { } target) return null;
+                var child = await GetAccessAsync(target);
+                if (!child.CanRead) return null;
+                return new FieldMetadata
+                {
+                    Name = field.Name, Label = Label(module, field), Type = FieldTypes.Module, Module = target.Name,
+                    ReadOnly = !canWrite || !child.CanCreate && !child.CanUpdate,
+                    Conditional = readCondition || canWrite && writeCondition,
+                };
+            }
+            if (ChildRecords.Of(design, field) is { } records)
+            {
+                var list = await DescribeListAsync(records, canWrite);
+                return list == null ? null : new FieldMetadata
+                {
+                    Name = field.Name, Label = Label(module, field), Type = FieldTypes.List, List = list,
+                    ReadOnly = !list.CanCreate && !list.CanUpdate && !list.CanDelete,
+                    CreateOnly = records.IsDataOwner && FieldRules.IsUpdateProtected(module, field),
+                    Conditional = readCondition || canWrite && writeCondition,
+                };
+            }
+            if (field is SemanticSearchFieldDesign { HasColumns: true })
+                return !can.CanRead ? null : new FieldMetadata { Name = field.Name, Label = Label(module, field), Type = FieldTypes.TextSearch, ReadOnly = true, Readable = false, Search = !readCondition, Conditional = readCondition };
+            return await DescribeValueAsync(module, field, can, canWrite, readCondition, writeCondition);
+        }
+
+        async Task<FieldMetadata?> DescribeValueAsync(ModuleDesign module, FieldDesignBase field, Access can, bool canWrite, bool readCondition, bool writeCondition, bool isOwnedRow = false)
+        {
+            var isId = field is IdFieldDesign { Name: SystemFieldNames.Id };
+            var isReadable = FieldRules.IsReadable(module, field, isOwnedRow);
+            canWrite &= isOwnedRow ? field is not FileFieldDesign : FieldRules.IsWritable(module, field);
+            if (!isReadable && !canWrite && !isId) return null;
+
+            List<JsonKeyMetadata>? keys = null;
+            if (field is JsonFieldDesign json)
+            {
+                keys = json.JsonFieldSettings.JsonNodes.Select(e => (e.Key, Field: JsonNodes.Find(module, json, e.Key))).Where(e => e.Field != null).Select(e => new JsonKeyMetadata(e.Key, e.Field!.Name)).ToList();
+                if (json.UseNodeValueAsJson) keys = null;
+            }
+            var createOnly = canWrite && !isOwnedRow && FieldRules.IsUpdateProtected(module, field);
+            var canChange = canWrite && (isOwnedRow || !createOnly || can.CanCreate);
+            var candidates = FieldRules.Candidates(design, module, field).Where(e => e.Value.Length > 0).DistinctBy(e => e.Value).Select(e => new CandidateMetadata(e.Value, string.IsNullOrEmpty(e.Text) ? e.Value : e.Text)).ToList();
+            var number = field as NumberFieldDesign;
+            return new FieldMetadata
+            {
+                Name = field.Name,
+                Label = Label(module, field),
+                Type = TypeName(field),
+                Required = canChange && FieldRules.IsRequired(field),
+                ReadOnly = !canChange,
+                CreateOnly = createOnly && canChange,
+                Readable = isReadable || isId ? null : false,
+                Conditional = !isId && (readCondition || canWrite && writeCondition),
+                Search = !isOwnedRow && can.CanRead && !readCondition && FieldRules.HasColumn(field) && FieldRules.ValueType(field) != null && field is not (JsonFieldDesign or PasswordFieldDesign),
+                MaxLength = FieldRules.MaxLength(field),
+                Multiline = field is TextFieldDesign { IsMultiline: true } or RichTextFieldDesign or MarkdownFieldDesign,
+                Min = number?.Min,
+                Max = number?.Max,
+                Decimals = number?.MaxFractionDigits,
+                Utc = FieldRules.IsUtc(field),
+                Candidates = candidates.Count == 0 ? null : candidates,
+                Link = candidates.Count > 0 ? null : await DescribeLinkAsync(field),
+                File = field is FileFieldDesign file ? new FileMetadata(FieldRules.MaxFileSize(file), FileExtensionFilter.Parse(file.AllowedExtensions) is { Count: > 0 } extensions ? extensions.ToList() : null, FieldRules.IsDbContent(file)) : null,
+                Keys = keys,
+            };
+        }
+
+        async Task<LinkMetadata?> DescribeLinkAsync(FieldDesignBase field)
+        {
+            var (module, value, display) = field switch
+            {
+                LinkFieldDesign link => (link.SearchCondition.ModuleName, link.ValueVariable, link.DisplayTextVariable),
+                SelectFieldDesign select => (select.SearchCondition.ModuleName, select.ValueVariable, select.DisplayTextVariable),
+                _ => (null, null, null),
+            };
+            if (await FindVisibleAsync(module) is not { } target || !(await GetAccessAsync(target)).CanRead) return null;
+            var displayField = string.IsNullOrEmpty(display) ? null : target.Fields.FirstOrDefault(e => e.Name == new VariableName(display).FieldName.FullName);
+            if (displayField != null && target.Fields.OfType<PermissionFieldDesign>().Any() && !await access.CanReadAsync(target, displayField)) displayField = null;
+            return new LinkMetadata(target.Name, string.IsNullOrEmpty(value) ? SystemFieldNames.Id : new VariableName(value).FieldName.FullName, displayField?.Name);
+        }
+
+        async Task<ListMetadata?> DescribeListAsync(ChildRecords records, bool canWrite)
+        {
+            var target = await FindVisibleAsync(records.Module.Name);
+            if (records.IsDataOwner)
+            {
+                //行は親の列にあるので、行のモジュールの権限は当たらない
+                var fields = new List<FieldMetadata>();
+                foreach (var field in records.Module.Fields.Where(e => !e.Name.Contains('.') && FieldRules.IsReadable(records.Module, e, isOwnedRow: true)))
+                    fields.Add((await DescribeValueAsync(records.Module, field, new Access(true, true, true, true), canWrite, false, false, isOwnedRow: true))!);
+                return new ListMetadata { Module = target?.Name, CanCreate = canWrite, CanUpdate = canWrite, CanDelete = canWrite, WholeReplace = true, Fields = fields };
+            }
+
+            if (target == null) return null;
+            var can = await GetAccessAsync(target);
+            if (!can.CanRead) return null;
+            var preset = records.PresetFields().ToList();
+            return new ListMetadata
+            {
+                Module = target.Name,
+                CanCreate = canWrite && records.CanCreate && can.CanCreate,
+                CanUpdate = canWrite && records.CanUpdate && can.CanUpdate,
+                CanDelete = canWrite && records.CanDelete && can.CanDelete,
+                Paged = records.Condition.LimitCount != null && records.Field is not ListFieldDesignBase { IsInMemoryPaging: true },
+                WholeReplace = records.ReplaceMode == ListReplaceMode.All,
+                PresetFields = preset.Count == 0 ? null : preset,
+            };
+        }
+
+        //読み・書きの PermissionField の条件が、行の項目を見るか (見なければ、現在のユーザーだけで決まっている)
+        static (bool Read, bool Write) FindRowConditions(ModuleDesign module, FieldDesignBase field)
+        {
+            var name = JsonNodes.Parent(module, field)?.Name ?? field.Name;
+            if (name is SystemFieldNames.Id or SystemFieldNames.OptimisticLocking) return default;
+            var rules = module.Fields.OfType<PermissionFieldDesign>().Where(e => e.TargetFields.Contains(name) != e.IsExcludeMode).ToList();
+            return (rules.Any(e => SeesRow(e.ReadCondition)), rules.Any(e => SeesRow(e.WriteCondition)));
+
+            static bool SeesRow(ModuleMatchCondition condition)
+                => condition.GetFieldValueConditions().Select(e => e.SearchTargetVariable).Concat(condition.GetFieldVariableConditions().Select(e => e.SearchTargetVariable))
+                    .Any(e => !e.StartsWith(SystemFieldNames.CurrentUser + ".", StringComparison.Ordinal));
+        }
+
+        /// <summary>画面での名前。項目の表示名 → 項目に付けたラベル → チェックボックスの文字。無ければ null。</summary>
+        public static string? Label(ModuleDesign module, FieldDesignBase field)
+        {
+            var text = (field as IDisplayName)?.DisplayName;
+            if (string.IsNullOrWhiteSpace(text)) text = module.Fields.OfType<LabelFieldDesign>().FirstOrDefault(e => e.RelativeField == field.Name && !e.IsHtml)?.Text;
+            if (string.IsNullOrWhiteSpace(text) && field is BooleanFieldDesign boolean && boolean.Text != _boolean.Text) text = boolean.Text;
+            text = text?.Trim();
+            return string.IsNullOrEmpty(text) || text == field.Name ? null : text;
+        }
+
+        static readonly BooleanFieldDesign _boolean = new();
+
+        static string TypeName(FieldDesignBase field) => field switch
+        {
+            IdFieldDesign => FieldTypes.Id,
+            SelectFieldDesign => FieldTypes.Select,
+            RadioGroupFieldDesign => FieldTypes.Radio,
+            LinkFieldDesign => FieldTypes.Link,
+            RichTextFieldDesign => FieldTypes.Html,
+            MarkdownFieldDesign => FieldTypes.Markdown,
+            ColorPickerFieldDesign => FieldTypes.Color,
+            JsonFieldDesign => FieldTypes.Json,
+            PasswordFieldDesign => FieldTypes.Password,
+            FileFieldDesign => FieldTypes.File,
+            //アプリが作った値の項目も、値の型で書き方が決まる
+            _ => FieldRules.ValueType(field) switch
+            {
+                { } type when type == typeof(decimal) => FieldTypes.Number,
+                { } type when type == typeof(bool) => FieldTypes.Boolean,
+                { } type when type == typeof(DateOnly) => FieldTypes.Date,
+                { } type when type == typeof(TimeOnly) => FieldTypes.Time,
+                { } type when type == typeof(DateTime) => FieldTypes.DateTime,
+                { } type when type == typeof(DateTimeOffset) => FieldTypes.DateTimeOffset,
+                _ => FieldTypes.Text,
+            },
+        };
+    }
+}

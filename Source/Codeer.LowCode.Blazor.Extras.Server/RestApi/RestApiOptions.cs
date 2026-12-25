@@ -3,6 +3,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
     /// <summary>レコード API (<see cref="RestApiService"/>) の上限と、ホストが決めること。</summary>
     public sealed class RestApiOptions
     {
+        /// <summary>アプリの名前 (GET me と OpenAPI の表題に出す)。</summary>
+        public string? ApplicationName { get; set; }
+
         /// <summary>一覧で limit を省いたときの件数。</summary>
         public int DefaultLimit { get; set; } = 100;
 

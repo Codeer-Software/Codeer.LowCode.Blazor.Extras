@@ -391,6 +391,14 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **更新は今の行を全部読んでから組み立てる**: 変わらない値を落とす・版を比べる・ExecuteSql と JSON の項目のあるモジュールに編集中の内容 (`CurrentEditingData`) を渡すため。書けない項目 (システムの項目・リンク越し) も今の値と同じなら変更なしとして通す (読めない項目は一律 read_only = 値を当てさせない)
 - **要求の文字から再帰する所には段の上限**: fields の一覧と埋め込みは `RecordSelection.MaxRecordDepth`、条件・書き込みの入れ子は JSON の 64 段
 - 楽観ロックの列が空の行 (版を増やす方式で追加した直後) にも、空であることを表す版を返す
+- 作り直す行 (完全洗い替え等) の添付: 論理削除のモジュールは消した行が実体を持ち続けるので、新しい行には複製 (`FileFieldDataIO.CopyFileAsync`) を入れる
+- **メタデータ** (`GET me` / `modules` / `modules/{module}` / `openapi.json`): 部品は Extras の `Metadata/` (internal。ブラウザでも使うのでサーバーの型に依存しない)
+  - `FieldRules` (項目の区分・値の型・制約) / `ChildRecords` / `JsonNodes` は、読み書き (`RecordValues` / `RecordReader` / `RecordWriter`) とメタデータの両方が使う。判定を足すときはここに足す (片方だけに書くと、説明と実際の動きが食い違う)
+  - `AppMetadataBuilder` が説明を作る。権限は `IMetadataAccess` に聞く (サーバーの実装 `MetadataAccess` = 本体の `AuthorizationChecker`)。使えないモジュールは、リンク先・一覧の相手としても名前を出さない。項目の権限は、当たる PermissionField の組ごとに 1 度だけ聞く (本体の判定が重い。対象の決め方は本体の internal の `GetTargetFieldNames` なので、1 項目ずつ聞いた答えと同じになることをテストで突き合わせる)
+  - `OpenApiBuilder` は設計を見ず、説明だけから文書を作る。スキーマは名前で参照するので、モジュールが互いを指していても止まる
+  - ETag は応答の内容のハッシュ (設計・権限・言語のどれが変わっても変わる)
+  - AI の道具 (`DesignDescriber`) も、権限考慮版では同じ説明から制約を書く
+  - 突き合わせのテスト `RestApi/RestApiMetadataTest`: 型を一通り持つモジュールで、説明 = 実際の読み書き・送信用の設計からでも同じ・OpenAPI の検査・実際の応答と本文がスキーマに合う。項目の型を足したらここに足す
 - **テスト**: `Extras.Test/RestApi/` (SQLite の実 DB)
 
 #### LoginAccountContractField のパスワード書き込み (2026-09-07)

@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 {
     /// <summary>JSON の応答。書き方はホストの JSON の設定によらない。</summary>
-    internal sealed class RestApiResult(int status, object? body, string? version = null, string? location = null) : IActionResult
+    /// <param name="isMetadata">レコードではなくアプリの説明。中身が同じなら 304 を返す (人・言語で変わるので、ETag は中身から作り、共有のキャッシュには残させない)</param>
+    internal sealed class RestApiResult(int status, object? body, string? version = null, string? location = null, bool isMetadata = false) : IActionResult
     {
         public int Status { get; } = status;
         public object? Body { get; } = body;
@@ -21,6 +23,23 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             if (version != null) response.Headers.ETag = $"\"{version}\"";
             if (location != null) response.Headers.Location = location;
             if (Body == null) return;
+            if (isMetadata)
+            {
+                var json = JsonSerializer.SerializeToUtf8Bytes(Body, RecordValues.JsonOptions);
+                var tag = new EntityTagHeaderValue($"\"{WebEncoders.Base64UrlEncode(SHA256.HashData(json))}\"");
+                response.Headers.CacheControl = "private, no-cache";
+                response.Headers.Vary = "Authorization, Accept-Language";
+                response.GetTypedHeaders().ETag = tag;
+                if (context.HttpContext.Request.GetTypedHeaders().IfNoneMatch.Any(e => e.Equals(EntityTagHeaderValue.Any) || e.Compare(tag, useStrongComparison: false)))
+                {
+                    response.StatusCode = StatusCodes.Status304NotModified;
+                    return;
+                }
+                response.ContentType = "application/json";
+                response.ContentLength = json.Length;
+                await response.Body.WriteAsync(json, context.HttpContext.RequestAborted);
+                return;
+            }
             response.ContentType = Status >= StatusCodes.Status400BadRequest ? "application/problem+json" : "application/json";
             await response.WriteAsync(JsonSerializer.Serialize(Body, RecordValues.JsonOptions), context.HttpContext.RequestAborted);
         }

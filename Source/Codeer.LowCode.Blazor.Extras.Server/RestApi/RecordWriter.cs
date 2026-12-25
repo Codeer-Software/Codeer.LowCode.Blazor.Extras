@@ -1,7 +1,7 @@
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DataLogic;
 using Codeer.LowCode.Blazor.DesignLogic;
-using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.Properties;
@@ -143,7 +143,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         async Task<Plan> PlanAddAsync(ModuleDesign module, RecordOperation operation, string? keyField = null, JsonElement? keyValue = null)
         {
-            if (!module.CanCreate || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            if (!FieldRules.CanCreate(module)) throw RecordException.MethodNotAllowed(module.Name);
             var plan = new Plan { Module = module, Submit = new ModuleSubmitData { ModuleName = module.Name }, AnyVersion = operation.Version == RecordOperation.AnyVersion };
             var data = await AddRowAsync(plan, module, operation.Fields, string.Empty, null, keyField, keyValue);
             ThrowIfInvalid(plan);
@@ -155,7 +155,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         async Task<Plan> PlanUpdateAsync(ModuleDesign module, RecordOperation operation, string id, ModuleData current)
         {
-            if (!module.CanUpdate || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            if (!module.CanUpdate || !FieldRules.HasWritableTable(module)) throw RecordException.MethodNotAllowed(module.Name);
             CheckOnce(module, id);
             var plan = new Plan { Module = module, Submit = new ModuleSubmitData { ModuleName = module.Name, Id = id }, AnyVersion = operation.Version == RecordOperation.AnyVersion };
             plan.Editing = await UpdateRowAsync(plan, module, current, operation.Fields, operation.Version, string.Empty, null);
@@ -166,8 +166,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<(Plan, string)> PlanUpsertAsync(ModuleDesign module, RecordOperation operation)
         {
             var field = operation.KeyField.Contains('.') ? null : module.Fields.FirstOrDefault(e => e.Name == operation.KeyField);
-            var type = field == null ? null : RecordValues.ValueType(field);
-            if (field == null || type == null || !RecordValues.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || RecordValues.IsSystem(field.Name) && field is not IdFieldDesign)
+            var type = field == null ? null : FieldRules.ValueType(field);
+            if (field == null || type == null || !FieldRules.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || FieldRules.IsSystem(field.Name) && field is not IdFieldDesign)
                 throw RecordException.Invalid("key.field", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_InvalidKey, module.Name, operation.KeyField));
 
             object? value;
@@ -206,7 +206,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         async Task<Plan> PlanDeleteAsync(ModuleDesign module, RecordOperation operation, string id)
         {
-            if (!module.CanDelete || !CanWrite(module)) throw RecordException.MethodNotAllowed(module.Name);
+            if (!module.CanDelete || !FieldRules.HasWritableTable(module)) throw RecordException.MethodNotAllowed(module.Name);
             CheckOnce(module, id);
             var current = await ReadCurrentAsync(module, id);
             var plan = new Plan
@@ -219,9 +219,6 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             return plan;
         }
 
-        //表に書けるモジュールか (表の無いモジュール・クエリのモジュールは読むだけ)
-        static bool CanWrite(ModuleDesign module) => !string.IsNullOrEmpty(module.DbTable) && !module.Fields.OfType<QueryFieldDesign>().Any();
-
         //ExecuteSql はパラメータの値を、JSON の列は書かないノードの値を、編集中のレコードから取る
         static bool UsesEditingData(ModuleDesign module) => module.Fields.Any(e => e is ExecuteSqlFieldDesign or JsonFieldDesign);
 
@@ -231,10 +228,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<ModuleData> AddRowAsync(Plan plan, ModuleDesign module, JsonElement fields, string path, FixedValues? fixedValues, string? keyField = null, JsonElement? keyValue = null)
         {
             var data = new ModuleData { Name = module.Name };
-            var idField = RecordValues.IdField(module);
+            var idField = FieldRules.IdField(module);
             var isComposite = idField?.CompositeIdVariables.Count > 0;
             if (idField != null && !isComposite && !idField.IsManualInput) data.Fields[SystemFieldNames.Id] = IdFieldData.NewId();
-            if (RecordValues.Lock(module) != null) data.Fields[SystemFieldNames.OptimisticLocking] = new OptimisticLockingFieldData();
+            if (FieldRules.Lock(module) != null) data.Fields[SystemFieldNames.OptimisticLocking] = new OptimisticLockingFieldData();
 
             var editing = new ModuleData { Name = module.Name };
             foreach (var field in module.Fields.Where(e => !e.Name.Contains('.')))
@@ -257,11 +254,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 await ApplyAsync(plan, module, data, null, editing, fields, path, fixedValues);
             }
 
-            foreach (var field in module.Fields.Where(e => !e.Name.Contains('.') && !RecordValues.IsSystem(e.Name) && RecordValues.IsStored(module, e)))
-            {
-                if (IsRequired(field) && IsEmpty(data.Fields.GetValueOrDefault(field.Name)) && plan.Errors.All(e => e.Path != Join(path, field.Name))) AddRequired(plan, Join(path, field.Name));
-            }
-            if (idField is { IsManualInput: true } && !isComposite && IsEmpty(data.Fields.GetValueOrDefault(SystemFieldNames.Id)) && plan.Errors.All(e => e.Path != Join(path, SystemFieldNames.Id))) AddRequired(plan, Join(path, SystemFieldNames.Id));
+            foreach (var field in module.Fields.Where(e => FieldRules.IsRequired(e) && (FieldRules.IsWritable(module, e) || FieldRules.EmbeddedModule(design, e) != null)))
+                if (IsEmpty(data.Fields.GetValueOrDefault(field.Name)) && plan.Errors.All(e => e.Path != Join(path, field.Name))) AddRequired(plan, Join(path, field.Name));
 
             plan.Submit.Add.Insert(path.Length == 0 ? 0 : plan.Submit.Add.Count, data);
             plan.NeedsEditingData |= UsesEditingData(module);
@@ -332,7 +326,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //渡された版が今の版か。違えば保存を試さずに断る。同じなら、保存の間に変わったかを本体が今の版で確かめる
         static void CheckVersion(Plan plan, ModuleDesign module, ModuleData current, string? version, string path)
         {
-            if (RecordValues.Lock(module) == null) return;
+            if (FieldRules.Lock(module) == null) return;
             var id = ModuleDataValues.GetId(current);
             var currentVersion = RecordValues.Version(module, current)!;
             if (string.IsNullOrEmpty(version) && !plan.AnyVersion)
@@ -367,7 +361,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     if (!onlyRecords) plan.Errors.Add(new RecordError(at, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module.Name, property.Name)));
                     continue;
                 }
-                if (field is ModuleFieldDesign && RecordValues.HasColumn(field) || field != null && ChildRecords.Of(design, field) != null) records.Add((field, property.Value));
+                if (field != null && (FieldRules.EmbeddedModule(design, field) ?? ChildRecords.Of(design, field)?.Module) != null) records.Add((field, property.Value));
                 else if (!onlyRecords) await ApplyFieldAsync(plan, module, field, property.Name, data, current, property.Value, at);
             }
             if (!onlyRecords) fixedValues?.ApplyTo(plan, module, data, current, fields, path);
@@ -379,8 +373,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             foreach (var (field, value) in records)
             {
                 var at = Join(path, field.Name);
+                var submitted = plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count;
                 if (field is ModuleFieldDesign embedded) await ApplyEmbeddedAsync(plan, embedded, data, current, editing, value, at);
                 else await ApplyListAsync(plan, module, ChildRecords.Of(design, field)!, data, current, parent, editing, value, at);
+                //子の行の書き込みには一覧の項目が載らず、保存では項目の書き込み権限が当たらないので、ここで本体に判定させる
+                if ((submitted != plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count || data.Fields.ContainsKey(field.Name)) && module.Fields.OfType<PermissionFieldDesign>().Any())
+                    await io.AuthorizationChecker.CheckFieldUserWriteAsync(module.Name, field.Name);
             }
         }
 
@@ -388,7 +386,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             //読んだ値の送り返しは変更なし (書けない項目が混ざっていても、読んだレコードをそのまま送れる)
             if (current != null && IsSameAsRead(module, current, name, json)) return;
-            if (field == null || field.Name.Contains('.') || !RecordValues.IsStored(module, field) || (RecordValues.IsSystem(field.Name) && field is not IdFieldDesign { IsManualInput: true, CompositeIdVariables.Count: 0 }))
+            if (field == null || !FieldRules.IsWritable(module, field))
             {
                 plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_ReadOnly, path)));
                 return;
@@ -412,9 +410,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             if (name.Contains('.')) return _linked.TryGetValue(current, out var linked) && linked.TryGetValue(name, out var value) && SameJson(json, value);
             var field = module.Fields.First(e => e.Name == name);
-            if (!RecordValues.IsReadable(module, field) || !current.Fields.TryGetValue(name, out var data)) return false;
+            if (!FieldRules.IsReadable(module, field) || !current.Fields.TryGetValue(name, out var data)) return false;
             if (SameJson(json, ToElement(field, data))) return true;
-            if (RecordValues.ValueType(field) == null || field is JsonFieldDesign) return false;
+            if (FieldRules.ValueType(field) == null || field is JsonFieldDesign) return false;
             try { return Equals(RecordValues.RawValue(RecordValues.FromJson(field, json)), RecordValues.RawValue(data)); }
             catch (FormatException) { return false; }
         }
@@ -427,7 +425,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //書かれたリンク越しの項目のうち、読み出しに出るもの
         List<string> LinkedNames(ModuleDesign module, IEnumerable<JsonElement> fields)
             => fields.Where(e => e.ValueKind == JsonValueKind.Object).SelectMany(e => e.EnumerateObject()).Select(e => e.Name).Where(e => e.Contains('.') && !RecordSelection.IsTooLong(e))
-                .Distinct().Where(e => ModuleDataConverter.FindPath(design, module, e) is { ThroughRecords: false } path && RecordValues.IsReadable(module, path.Field)).Take(RecordSelection.MaxFields).ToList();
+                .Distinct().Where(e => ModuleDataConverter.FindPath(design, module, e) is { ThroughRecords: false } path && FieldRules.IsReadable(module, path.Field)).Take(RecordSelection.MaxFields).ToList();
 
         void ApplyValue(Plan plan, ModuleDesign module, FieldDesignBase field, ModuleData data, ModuleData? current, JsonElement json, string path)
         {
@@ -459,7 +457,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 plan.Errors.Add(new RecordError(path, RecordErrorCodes.InvalidValue, Resources.RestApi_JsonNodeMismatch));
                 return;
             }
-            if (current != null && IsUpdateProtected(module, field))
+            if (current != null && FieldRules.IsUpdateProtected(module, field))
             {
                 plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_UpdateProtected, field.Name)));
                 return;
@@ -477,7 +475,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         FieldDataBase ConvertValue(FieldDesignBase field, JsonElement json)
         {
-            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("ref", out var name) && RecordValues.ValueType(field) == typeof(string) && field is not JsonFieldDesign)
+            if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("ref", out var name) && FieldRules.ValueType(field) == typeof(string) && field is not JsonFieldDesign)
             {
                 if (name.ValueKind != JsonValueKind.String || !_refs.TryGetValue(name.GetString()!, out var plan) || plan.Status == RecordWriteResult.Deleted)
                     throw RecordException.Invalid(string.Empty, RecordErrorCodes.UnknownRef, string.Format(Resources.RestApi_UnknownRef, name.ToString()));
@@ -489,11 +487,6 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 throw RecordException.Invalid(string.Empty, RecordErrorCodes.InvalidValue, Resources.RestApi_InvalidValue);
             return data;
         }
-
-        static bool IsUpdateProtected(ModuleDesign module, FieldDesignBase field)
-            => field is IUpdateProtected { IsUpdateProtected: true } || JsonNodes.Parent(module, field) is { IsUpdateProtected: true };
-
-        static bool IsRequired(FieldDesignBase field) => field is IRequired { IsRequired: true };
 
         static bool IsEmpty(FieldDataBase? data) => data switch
         {
@@ -509,22 +502,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         RecordError? Validate(ModuleDesign module, FieldDesignBase field, FieldDataBase data)
         {
             var value = RecordValues.RawValue(data);
-            if (value is null or "") return IsRequired(field) || field is PasswordFieldDesign or IdFieldDesign { Name: SystemFieldNames.Id } ? new RecordError(string.Empty, RecordErrorCodes.Required, Resources.RestApi_Required) : null;
+            if (value is null or "") return FieldRules.IsRequired(field) || field is PasswordFieldDesign ? new RecordError(string.Empty, RecordErrorCodes.Required, Resources.RestApi_Required) : null;
 
-            var maxLength = field.GetType().GetProperty("MaxLength")?.GetValue(field) as int?;
-            if (value is string text && maxLength > 0 && text.Length > maxLength) return new RecordError(string.Empty, RecordErrorCodes.TooLong, string.Format(Resources.RestApi_TooLong, maxLength));
+            if (value is string text && FieldRules.MaxLength(field) is { } maxLength && text.Length > maxLength) return new RecordError(string.Empty, RecordErrorCodes.TooLong, string.Format(Resources.RestApi_TooLong, maxLength));
             if (field is NumberFieldDesign number && value is decimal n && (n < number.Min || n > number.Max))
                 return new RecordError(string.Empty, RecordErrorCodes.OutOfRange, string.Format(Resources.RestApi_OutOfRange, number.Min?.ToString(CultureInfo.InvariantCulture), number.Max?.ToString(CultureInfo.InvariantCulture)));
 
-            var candidates = field switch
-            {
-                SelectFieldDesign select when string.IsNullOrEmpty(select.SearchCondition.ModuleName) => DesignDescriber.Candidates(design, field),
-                RadioGroupFieldDesign => module.Fields.OfType<RadioButtonFieldDesign>().Where(e => e.GroupField == field.Name).Select(e => e.Value).ToList(),
-                _ => [],
-            };
-            //SelectField の候補は「値=表示」の形
-            if (candidates.Count > 0 && !candidates.Any(e => e == (string)value || e.StartsWith((string)value + "=", StringComparison.Ordinal)))
-                return new RecordError(string.Empty, RecordErrorCodes.NotInCandidates, string.Format(Resources.RestApi_NotInCandidates, value, string.Join(", ", candidates.Select(e => e.Split('=')[0]))));
+            if (field is NumberFieldDesign { MaxFractionDigits: { } digits } && value is decimal d && decimal.Round(d, Math.Clamp(digits, 0, 28)) != d)
+                return new RecordError(string.Empty, RecordErrorCodes.InvalidValue, string.Format(Resources.RestApi_FractionDigits, digits));
+
+            var candidates = FieldRules.Candidates(design, module, field);
+            if (candidates.Count > 0 && candidates.All(e => e.Value != (string)value))
+                return new RecordError(string.Empty, RecordErrorCodes.NotInCandidates, string.Format(Resources.RestApi_NotInCandidates, value, string.Join(", ", candidates.Select(e => e.Value))));
             return field is IdFieldDesign { Name: SystemFieldNames.Id } && ((string)value).Contains("->", StringComparison.Ordinal) ? new RecordError(string.Empty, RecordErrorCodes.InvalidValue, Resources.RestApi_InvalidValue) : null;
         }
 
@@ -875,7 +864,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             async Task RecreateRowAsync(ModuleData before, ModuleData updated, JsonElement fields, string at)
             {
                 //下の一覧の行は付いてこない: 編集する一覧・元の行と一緒に消える一覧 (DeleteTogether)・参照だけでも、採番で変わる行の Id に結び付いた一覧 (結び付きが切れる)
-                var isIdRenewed = RecordValues.IdField(list.Module) is { IsManualInput: false, CompositeIdVariables.Count: 0 };
+                var isIdRenewed = FieldRules.IdField(list.Module) is { IsManualInput: false, CompositeIdVariables.Count: 0 };
                 foreach (var inner in list.Module.Fields.Select(e => ChildRecords.Of(design, e)).Where(e => e is { IsDataOwner: false }
                     && (e.CanCreate || e.CanUpdate || e.CanDelete || e.Field is ListFieldDesignBase { DeleteTogether: true } || isIdRenewed && e.ParentFields().Contains(SystemFieldNames.Id))))
                 {
@@ -888,11 +877,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 var added = new ModuleData { Name = list.Module.Name };
                 foreach (var (name, value) in updated.Fields)
                 {
-                    if (RecordValues.IsSystem(name) || name.Contains('.')) continue;
+                    if (FieldRules.IsSystem(name) || name.Contains('.')) continue;
                     added.Fields[name] = value is ModuleFieldData embedded ? new ModuleFieldData { Id = embedded.Id } : value;
                 }
+                //論理削除のモジュールは、消した行が添付を持ち続ける。新しい行には複製を持たせる (同じ実体を 2 つの行で使うことは本体が断る)
+                foreach (var file in list.Module.Fields.OfType<FileFieldDesign>().Where(e => list.Module.UsesLogicalDelete() && !FieldRules.IsDbContent(e)))
+                {
+                    if (added.Fields.GetValueOrDefault(file.Name) is not FileFieldData { FileGuid: { } guid } || (before.Fields.GetValueOrDefault(file.Name) as FileFieldData)?.FileGuid != guid) continue;
+                    var copy = await io.FileFieldDataIO.CopyFileAsync(list.Module.Name, ModuleDataValues.GetId(before), file.Name);
+                    added.Fields[file.Name] = new FileFieldData { FileName = copy.FileName, FileSize = copy.FileSize, FileGuid = copy.FileGuid };
+                }
                 fixedValues.ApplyTo(plan, list.Module, added, null, default, at, onlyEqual: true);
-                var idField = RecordValues.IdField(list.Module);
+                var idField = FieldRules.IdField(list.Module);
                 if (idField?.CompositeIdVariables.Count > 0) added.Fields[SystemFieldNames.Id] = CompositeId(idField, added);
                 else if (idField is { IsManualInput: true })
                 {
@@ -900,7 +896,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     added.Fields[SystemFieldNames.Id] = new IdFieldData(id[(id.IndexOf("->", StringComparison.Ordinal) is >= 0 and var i ? i + 2 : 0)..]); //Id も変える行は "@replace:前->後" になっている
                 }
                 else if (idField != null) added.Fields[SystemFieldNames.Id] = IdFieldData.NewId();
-                if (RecordValues.Lock(list.Module) != null) added.Fields[SystemFieldNames.OptimisticLocking] = new OptimisticLockingFieldData();
+                if (FieldRules.Lock(list.Module) != null) added.Fields[SystemFieldNames.OptimisticLocking] = new OptimisticLockingFieldData();
 
                 plan.Submit.Add.Add(added);
                 plan.NeedsEditingData |= UsesEditingData(list.Module);
@@ -931,7 +927,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             if (!await CheckWholeAsync(plan, current, list, path)) return;
             var before = current?.Fields.GetValueOrDefault(list.Field.Name) as ListFieldData;
-            var fieldsOfRow = list.Module.Fields.Where(e => !e.Name.Contains('.') && RecordValues.IsReadable(list.Module, e, isOwnedRow: true)).ToList();
+            var fieldsOfRow = list.Module.Fields.Where(e => !e.Name.Contains('.') && FieldRules.IsReadable(list.Module, e, isOwnedRow: true)).ToList();
             //今の行 (読んだ形)。同じ形のまま書かれた行は、検査せずに今の内容をそのまま使う
             var unused = (before?.Children ?? []).Select(e => (Row: e, Json: JsonSerializer.SerializeToElement(fieldsOfRow.ToDictionary(f => f.Name, f => RecordValues.ToJson(f, e.Fields.GetValueOrDefault(f.Name))), RecordValues.JsonOptions))).ToList();
             var rows = new ListFieldData();
@@ -950,7 +946,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 foreach (var property in row.Fields.ValueKind == JsonValueKind.Undefined ? [] : row.Fields.EnumerateObject().ToList())
                 {
                     var field = list.Module.Fields.FirstOrDefault(e => e.Name == property.Name);
-                    if (field == null || !RecordValues.IsReadable(list.Module, field, isOwnedRow: true) || field is FileFieldDesign)
+                    if (field == null || !FieldRules.IsReadable(list.Module, field, isOwnedRow: true) || field is FileFieldDesign)
                     {
                         plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, list.Module.Name, property.Name)));
                         continue;
@@ -963,14 +959,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                         foreach (var key in property.Value.EnumerateObject())
                         {
                             //項目のあるキーは、その項目が書かれていなければ、項目の値として検査して入れる
-                            if (JsonNodes.Find(list.Module, (JsonFieldDesign)field, key.Name) is { } node && RecordValues.ValueType(node) != null && node is not JsonFieldDesign && !IsWritten(row.Fields, node.Name))
+                            if (JsonNodes.Find(list.Module, (JsonFieldDesign)field, key.Name) is { } node && FieldRules.ValueType(node) != null && node is not JsonFieldDesign && !IsWritten(row.Fields, node.Name))
                                 ApplyValue(plan, list.Module, node, child, null, key.Value, Join(Join(at, property.Name), key.Name));
                         }
                     }
                     else if (property.Value.ValueKind != JsonValueKind.Null)
                         plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeObject)));
                 }
-                foreach (var field in list.Module.Fields.Where(e => !e.Name.Contains('.') && IsRequired(e) && RecordValues.IsReadable(list.Module, e, isOwnedRow: true) && IsEmpty(child.Fields.GetValueOrDefault(e.Name))))
+                foreach (var field in list.Module.Fields.Where(e => !e.Name.Contains('.') && FieldRules.IsRequired(e) && FieldRules.IsReadable(list.Module, e, isOwnedRow: true) && IsEmpty(child.Fields.GetValueOrDefault(e.Name))))
                     if (plan.Errors.All(e => e.Path != Join(at, field.Name))) AddRequired(plan, Join(at, field.Name));
                 rows.Children.Add(child);
             }
@@ -993,7 +989,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     if (condition.Comparison is not (MatchComparison.Equal or MatchComparison.GreaterThanOrEqual) || (onlyEqual && condition.Comparison != MatchComparison.Equal)) continue;
                     var name = new VariableName(condition.SearchTargetVariable);
                     var field = module.Fields.FirstOrDefault(e => e.Name == name.FieldName.FullName);
-                    if (field == null || field.Name.Contains('.') || name.MemberName != "Value" || !RecordValues.HasColumn(field) || RecordValues.ValueType(field) is not { } type) continue;
+                    if (field == null || field.Name.Contains('.') || name.MemberName != "Value" || !FieldRules.HasColumn(field) || FieldRules.ValueType(field) is not { } type) continue;
                     object? value;
                     try
                     {
@@ -1064,7 +1060,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         bool IsCurrentField(FieldDesignBase field)
             => field is not PasswordFieldDesign && (field is OptimisticLockingFieldDesign { DbColumn.Length: > 0 }
                 || field.Name == SystemFieldNames.Id && field is IdFieldDesign
-                || RecordValues.HasColumn(field) && (RecordValues.ValueType(field) != null || field is FileFieldDesign or ModuleFieldDesign)
+                || FieldRules.HasColumn(field) && (FieldRules.ValueType(field) != null || field is FileFieldDesign or ModuleFieldDesign)
                 || ChildRecords.Of(design, field) is { IsDataOwner: true });
 
         //値が空の項目は行に載っていないので、空の値を足す (読む権限が無くて落とされた項目には足さない)
@@ -1144,7 +1140,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //保存した後の版。書いた人が読めないレコード・楽観ロックの無いモジュールは null (保存は済んでいるので、読めなくても失敗にしない)
         async Task<string?> FindSavedVersionAsync(ModuleDesign module, string id)
         {
-            if (RecordValues.Lock(module) == null) return null;
+            if (FieldRules.Lock(module) == null) return null;
             try
             {
                 return await FindVersionAsync(module, id);

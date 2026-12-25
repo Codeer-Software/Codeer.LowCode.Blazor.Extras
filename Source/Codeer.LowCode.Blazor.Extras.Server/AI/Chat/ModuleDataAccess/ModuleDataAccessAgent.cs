@@ -1,7 +1,9 @@
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ChatClient;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
 using Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch;
+using Codeer.LowCode.Blazor.Extras.Server.RestApi;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -68,14 +70,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 LoggerFactory = loggerFactory,
             };
             //SQL を書かせないので DB の名前 (データソース・表・列) は見せない (本体が画面へ送るデザインと同じ範囲)
+            //一覧と詳細は、依頼したユーザーが使えるモジュールと項目だけにする
+            Func<AIChatToolContext, Func<IMetadataAccess, Task<string?>>, Task<string?>> withAccess = async (context, describe) =>
+            {
+                await using var scope = await openScope(context.Request.UserName);
+                return await describe(new MetadataAccess(scope.ModuleDataIO.AuthorizationChecker));
+            };
             conversation.ToolSets.Add(designForFront == null
-                ? new DesignKnowledgeToolSet(design, documents, showDbNames: false)
+                ? new DesignKnowledgeToolSet(design, documents, showDbNames: false, withAccess: withAccess)
                 : new DesignKnowledgeToolSet(async context =>
                 {
                     //現在のユーザーは、レコードを読むときと同じ ModuleDataIO から引く
                     await using var scope = await openScope(context.Request.UserName);
                     return designForFront(await scope.ModuleDataIO.AuthorizationChecker.GetCurrentUserAsync());
-                }, documents, showDbNames: false));
+                }, documents, showDbNames: false, withAccess: withAccess));
             conversation.ToolSets.Add(new ModuleDataAccessToolSet(openScope, design, options, semanticSearch == null ? null : semanticSearch.GetProvider));
             conversation.ToolSets.Add(new ChartToolSet());
             _agent = new ChatClientAgent(clientFactory, conversation);

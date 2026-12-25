@@ -402,4 +402,169 @@
   <data name="RestApi_InvalidBase64" xml:space="preserve">
     <value>content は base64 の文字列で書いてください。</value>
   </data>
+  <data name="RestApi_FractionDigits" xml:space="preserve">
+    <value>小数は {0} 桁までです。</value>
+  </data>
+  <data name="OpenApi_Description" xml:space="preserve">
+    <value>アプリのレコードを、ログインした人の権限で読み書きする。値の形は、読むときと書くときで同じ。</value>
+  </data>
+  <data name="OpenApi_ScopeRead" xml:space="preserve">
+    <value>データを読む</value>
+  </data>
+  <data name="OpenApi_ScopeWrite" xml:space="preserve">
+    <value>データを追加・更新・削除する</value>
+  </data>
+  <data name="OpenApi_Me" xml:space="preserve">
+    <value>現在のユーザー・クライアント・スコープ</value>
+  </data>
+  <data name="OpenApi_Modules" xml:space="preserve">
+    <value>使えるモジュールの一覧</value>
+  </data>
+  <data name="OpenApi_Module" xml:space="preserve">
+    <value>モジュールと項目の説明</value>
+  </data>
+  <data name="OpenApi_Document" xml:space="preserve">
+    <value>この文書</value>
+  </data>
+  <data name="OpenApi_DocumentModules" xml:space="preserve">
+    <value>入れるモジュール。省くと全部</value>
+  </data>
+  <data name="OpenApi_Batch" xml:space="preserve">
+    <value>複数の操作を 1 つのトランザクションで行う</value>
+  </data>
+  <data name="OpenApi_List" xml:space="preserve">
+    <value>{0} の一覧</value>
+  </data>
+  <data name="OpenApi_Query" xml:space="preserve">
+    <value>{0} の一覧 (条件を本文に書く)</value>
+  </data>
+  <data name="OpenApi_Aggregate" xml:space="preserve">
+    <value>{0} の集計</value>
+  </data>
+  <data name="OpenApi_Get" xml:space="preserve">
+    <value>{0} の 1 件</value>
+  </data>
+  <data name="OpenApi_Create" xml:space="preserve">
+    <value>{0} を追加する</value>
+  </data>
+  <data name="OpenApi_Update" xml:space="preserve">
+    <value>{0} を更新する (書いた項目だけ)</value>
+  </data>
+  <data name="OpenApi_Delete" xml:space="preserve">
+    <value>{0} を削除する</value>
+  </data>
+  <data name="OpenApi_Upsert" xml:space="preserve">
+    <value>キーの値を持つ {0} があれば更新し、無ければ追加する</value>
+  </data>
+  <data name="OpenApi_Upload" xml:space="preserve">
+    <value>{0} の {1} に入れるファイルをアップロードする</value>
+  </data>
+  <data name="OpenApi_Download" xml:space="preserve">
+    <value>{0} の {1} のファイルをダウンロードする</value>
+  </data>
+  <data name="OpenApi_Filter" xml:space="preserve">
+    <value>条件 (JSON)。配列はすべて満たす</value>
+  </data>
+  <data name="OpenApi_Sort" xml:space="preserve">
+    <value>並び。項目名。- を付けると降順</value>
+  </data>
+  <data name="OpenApi_Fields" xml:space="preserve">
+    <value>返す項目。リンクの先の項目 (Customer.Name) と子の行の項目 (Items.Product) も書ける</value>
+  </data>
+  <data name="OpenApi_Limit" xml:space="preserve">
+    <value>返す件数。上限を超える値は上限になる</value>
+  </data>
+  <data name="OpenApi_Cursor" xml:space="preserve">
+    <value>前の応答の nextCursor</value>
+  </data>
+  <data name="OpenApi_NextCursor" xml:space="preserve">
+    <value>続きを読むときに cursor に渡す。続きが無ければ null</value>
+  </data>
+  <data name="OpenApi_KeyField" xml:space="preserve">
+    <value>レコードを決める項目</value>
+  </data>
+  <data name="OpenApi_KeyValue" xml:space="preserve">
+    <value>項目の値</value>
+  </data>
+  <data name="OpenApi_IfMatch" xml:space="preserve">
+    <value>読んだときの版。* はほかの人の変更を見ずに書く。If-Match か本文のどちらかに書く</value>
+  </data>
+  <data name="OpenApi_Version" xml:space="preserve">
+    <value>レコードの版。更新するときに送り返す</value>
+  </data>
+  <data name="OpenApi_Incomplete" xml:space="preserve">
+    <value>行数の上限で全部を返せなかった子の一覧の名前。書いても見ない</value>
+  </data>
+  <data name="OpenApi_ReadFields" xml:space="preserve">
+    <value>読む権限の無い項目は出ない。リンクの先の項目は、指定したときだけ出る</value>
+  </data>
+  <data name="OpenApi_Created" xml:space="preserve">
+    <value>追加した</value>
+  </data>
+  <data name="OpenApi_Deleted" xml:space="preserve">
+    <value>削除した</value>
+  </data>
+  <data name="OpenApi_Link" xml:space="preserve">
+    <value>{0} の {1} の値</value>
+  </data>
+  <data name="OpenApi_LocalTime" xml:space="preserve">
+    <value>サーバーの現地時刻 (時差は書かない) (GET /me の timeZone)</value>
+  </data>
+  <data name="OpenApi_CreateOnly" xml:space="preserve">
+    <value>追加するときだけ書ける</value>
+  </data>
+  <data name="OpenApi_Json" xml:space="preserve">
+    <value>書いたキーだけが変わる</value>
+  </data>
+  <data name="OpenApi_WholeReplace" xml:space="preserve">
+    <value>書いた行が一覧の全部になる (書かない行は消える)</value>
+  </data>
+  <data name="OpenApi_Rows" xml:space="preserve">
+    <value>書いた行だけが変わる</value>
+  </data>
+  <data name="OpenApi_Conditional" xml:space="preserve">
+    <value>読める・書けるかはレコードの内容でも変わる</value>
+  </data>
+  <data name="OpenApi_FileSize" xml:space="preserve">
+    <value>{0} バイトまで</value>
+  </data>
+  <data name="OpenApi_FileSizeAndExtensions" xml:space="preserve">
+    <value>{0} バイトまで、拡張子は {1}</value>
+  </data>
+  <data name="OpenApi_Error400" xml:space="preserve">
+    <value>指定か値の誤り。errors を見る</value>
+  </data>
+  <data name="OpenApi_Error401" xml:space="preserve">
+    <value>アクセストークンが無い・期限切れ</value>
+  </data>
+  <data name="OpenApi_Error403" xml:space="preserve">
+    <value>権限が無い</value>
+  </data>
+  <data name="OpenApi_Error404" xml:space="preserve">
+    <value>無い、または読めない</value>
+  </data>
+  <data name="OpenApi_Error405" xml:space="preserve">
+    <value>そのモジュールではできない操作</value>
+  </data>
+  <data name="OpenApi_Error409" xml:space="preserve">
+    <value>読んだ後に変更された・値が重なった</value>
+  </data>
+  <data name="OpenApi_Error413" xml:space="preserve">
+    <value>大きすぎる</value>
+  </data>
+  <data name="OpenApi_Error428" xml:space="preserve">
+    <value>版が要る</value>
+  </data>
+  <data name="OpenApi_Error429" xml:space="preserve">
+    <value>要求が多すぎる</value>
+  </data>
+  <data name="OpenApi_Error500" xml:space="preserve">
+    <value>サーバーの失敗</value>
+  </data>
+  <data name="OpenApi_RetryAfter" xml:space="preserve">
+    <value>次の要求までに待つ秒数</value>
+  </data>
+  <data name="OpenApi_Decimals" xml:space="preserve">
+    <value>小数は {0} 桁まで</value>
+  </data>
 </root>
