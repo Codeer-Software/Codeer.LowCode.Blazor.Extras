@@ -48,7 +48,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public static RestApiResult Problem(HttpContext http, RecordException e)
         {
             var reason = $"{e.Code}: {e.Message}";
-            if (e.Status == StatusCodes.Status403Forbidden) AuditContext.Current?.Deny(reason);
+            if (e.IsDenied) AuditContext.Current?.Deny(reason);
             else AuditContext.Current?.Fail(reason);
 
             var body = new Dictionary<string, object?>

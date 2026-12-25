@@ -79,7 +79,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
                     known = new RecordException(StatusCodes.Status500InternalServerError, RecordErrorCodes.ServerError, Resources.RestApi_ServerError) { Unreverted = (e as RecordSubmitException)?.Unreverted ?? [] };
                 }
                 var body = new Dictionary<string, object?> { ["error"] = known.Message, ["code"] = known.Unreverted.Count > 0 ? RecordErrorCodes.Unreverted : known.Code };
-                if (known.Status == StatusCodes.Status403Forbidden) body["accessDenied"] = true;
+                if (known.IsDenied) body["accessDenied"] = true;
                 if (known.Errors.Count > 0) body["errors"] = known.Errors;
                 if (known.Unreverted.Count > 0) body["unreverted"] = known.Unreverted.Select(x => new { module = x.ModuleName, id = x.Id, kind = x.Kind.ToString() });
                 return JsonSerializer.Serialize(body, RecordValues.JsonOptions);

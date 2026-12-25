@@ -50,6 +50,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             //保存で版を確かめる行
             public List<(ModuleDesign Module, string Id, string Version)> Checked { get; } = [];
             public bool NeedsEditingData { get; set; }
+            //誤りに、権限が無くて断ったものがある
+            public bool IsDenied { get; set; }
             public bool HasChanges => Submit.Add.Count + Submit.Update.Count + Submit.Delete.Count > 0;
         }
 
@@ -134,7 +136,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         static void ThrowIfInvalid(Plan plan)
         {
-            if (plan.Errors.Count > 0) throw RecordException.FromErrors(plan.Errors);
+            if (plan.Errors.Count > 0) throw RecordException.FromErrors(plan.Errors, plan.IsDenied);
         }
 
         //同じレコードへの操作を 1 つの batch に 2 つ書くと、後の操作の版が必ず食い違う
@@ -171,6 +173,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var type = field == null ? null : FieldRules.ValueType(field);
             if (field == null || type == null || !FieldRules.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || FieldRules.IsSystem(field.Name) && field is not IdFieldDesign)
                 throw RecordException.Invalid("key.field", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_InvalidKey, module.Name, operation.KeyField));
+
+            //読む権限の無い項目は、値の型を見る前に断る
+            if (module.Fields.OfType<PermissionFieldDesign>().Any()) await io.AuthorizationChecker.CheckFieldUserReadAsync(module.Name, field.Name);
 
             object? value;
             try
@@ -277,6 +282,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 var at = Join(path, field.Name);
                 if (!data.Fields.ContainsKey(field.Name) && plan.Errors.All(e => e.Path != at) || JsonNodes.Parent(module, field) is { } json && IsWritten(fields, json.Name)) continue;
                 if (await metadata.CanShowAsync(module, field.Name)) continue;
+                plan.IsDenied = true;
                 plan.Errors.RemoveAll(e => e.Path == at);
                 var row = path.Length == 0 ? "fields" : path;
                 if (plan.Errors.All(e => e.Path != row)) plan.Errors.Add(new RecordError(row, RecordErrorCodes.NotAllowed, Resources.RestApi_HiddenFieldNeeded));
@@ -392,10 +398,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             {
                 var at = Join(path, field.Name);
                 var submitted = plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count;
+                var errors = plan.Errors.Count;
                 if (field is ModuleFieldDesign embedded) await ApplyEmbeddedAsync(plan, embedded, data, current, editing, value, at);
                 else await ApplyListAsync(plan, module, ChildRecords.Of(design, field)!, data, current, parent, editing, value, at);
                 //子の行の書き込みには一覧の項目が載らず、保存では項目の書き込み権限が当たらないので、ここで本体に判定させる
-                if ((submitted != plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count || data.Fields.ContainsKey(field.Name)) && module.Fields.OfType<PermissionFieldDesign>().Any())
+                //(行の誤りがあるときも。誤りの文言から行の設計が分かるため)
+                if ((submitted != plan.Submit.Add.Count + plan.Submit.Update.Count + plan.Submit.Delete.Count || errors != plan.Errors.Count || data.Fields.ContainsKey(field.Name)) && module.Fields.OfType<PermissionFieldDesign>().Any())
                     await io.AuthorizationChecker.CheckFieldUserWriteAsync(module.Name, field.Name);
             }
         }
@@ -404,8 +412,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             //読んだ値の送り返しは変更なし (書けない項目が混ざっていても、読んだレコードをそのまま送れる)
             if (current != null && IsSameAsRead(module, current, name, json)) return;
-            if (field == null || !FieldRules.IsWritable(module, field))
+            //書く権限の無い項目は、値を見る前に断る (値の検査の文言から、候補や範囲が分かるため)
+            var isWritable = field != null && FieldRules.IsWritable(module, field);
+            if (field == null || !isWritable || !await CanWriteAsync(module, field))
             {
+                if (field is JsonFieldDesign && current != null && IsSameNodes(module, current, field, json)) return;
+                plan.IsDenied |= isWritable;
                 plan.Errors.Add(new RecordError(path, RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_ReadOnly, path)));
                 return;
             }
@@ -434,6 +446,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             try { return Equals(RecordValues.RawValue(RecordValues.FromJson(field, json)), RecordValues.RawValue(data)); }
             catch (FormatException) { return false; }
         }
+
+        //JSON の項目に書かれたキーが、どれも今の値と同じか。読む権限の無い項目は false
+        static bool IsSameNodes(ModuleDesign module, ModuleData current, FieldDesignBase field, JsonElement json)
+            => json.ValueKind == JsonValueKind.Object && FieldRules.IsReadable(module, field) && current.Fields.TryGetValue(field.Name, out var data) && ToElement(field, data) is { ValueKind: JsonValueKind.Object } before
+                && json.EnumerateObject().All(e => before.TryGetProperty(e.Name, out var value) && SameJson(e.Value, value));
 
         static JsonElement ToElement(FieldDesignBase field, FieldDataBase? data) => JsonSerializer.SerializeToElement(RecordValues.ToJson(field, data), RecordValues.JsonOptions);
 
@@ -939,7 +956,6 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //システムの項目は、本体の方式どおり入れ直される
         async Task<bool> LosesValueAsync(ModuleDesign module, ModuleData before, ModuleData added)
         {
-            var hasPermission = module.Fields.OfType<PermissionFieldDesign>().Any();
             var unread = new List<string>();
             foreach (var field in module.Fields.Where(e => !e.Name.Contains('.') && !FieldRules.IsSystem(e.Name)))
             {
@@ -954,7 +970,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     if (columns.Any(e => e.IsWriteOnly)) return true;
                     unread.Add(field.Name);
                 }
-                if (!hasPermission || !added.Fields.TryGetValue(field.Name, out var value) || await CanWriteAsync(module, field)) continue;
+                if (!added.Fields.TryGetValue(field.Name, out var value) || await CanWriteAsync(module, field)) continue;
                 if (value is ModuleFieldData or FileFieldData or ListFieldData ? !IsEmpty(value) : RecordValues.RawValue(value) != null) return true;
                 added.Fields.Remove(field.Name);
             }
@@ -976,6 +992,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //行によらず書けるか (足す行は、本体もこれだけを見る)
         async Task<bool> CanWriteAsync(ModuleDesign module, FieldDesignBase field)
         {
+            if (!module.Fields.OfType<PermissionFieldDesign>().Any()) return true;
             if (_canWrite.TryGetValue((module.Name, field.Name), out var canWrite)) return canWrite;
             try
             {
@@ -1045,6 +1062,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                         plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, list.Module.Name, property.Name)));
                         continue;
                     }
+                    if (!await CanWriteAsync(list.Module, field))
+                    {
+                        plan.IsDenied = true;
+                        plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.ReadOnly, string.Format(Resources.RestApi_ReadOnly, Join(at, property.Name))));
+                        continue;
+                    }
                     //行の JSON の項目は行の全部の元の値 (結線の無いキーも残る)。ノードの項目が書かれていれば、本体がその値で上書きする
                     if (field is not JsonFieldDesign) ApplyValue(plan, list.Module, field, child, null, property.Value, Join(at, property.Name));
                     else if (property.Value.ValueKind == JsonValueKind.Object)
@@ -1061,7 +1084,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                         plan.Errors.Add(new RecordError(Join(at, property.Name), RecordErrorCodes.InvalidType, string.Format(Resources.RestApi_InvalidType, Resources.RestApi_TypeObject)));
                 }
                 foreach (var field in list.Module.Fields.Where(e => !e.Name.Contains('.') && FieldRules.IsRequired(e) && FieldRules.IsReadable(list.Module, e, isOwnedRow: true) && IsEmpty(child.Fields.GetValueOrDefault(e.Name))))
-                    if (plan.Errors.All(e => e.Path != Join(at, field.Name))) AddRequired(plan, Join(at, field.Name));
+                {
+                    if (plan.Errors.Any(e => e.Path == Join(at, field.Name))) continue;
+                    if (await CanWriteAsync(list.Module, field)) AddRequired(plan, Join(at, field.Name));
+                    else if (plan.Errors.All(e => e.Path != at)) plan.Errors.Add(new RecordError(at, RecordErrorCodes.NotAllowed, Resources.RestApi_HiddenFieldNeeded));
+                }
                 rows.Children.Add(child);
             }
             if (before != null && Text(before) == Text(rows)) return;
@@ -1218,7 +1245,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var page = await io.GetListAsync(condition, 0);
             if (page.TotalCount > page.Items.Count) return null;
             foreach (var row in page.Items) await FillEmptyAsync(list.Module, row, linked);
-            //Id を読めない行は、キーが空の 1 つにまとまる
+            //Id の無い行は、キーが空の 1 つにまとまる
             return page.Items.GroupBy(ModuleDataValues.GetId).ToDictionary(e => e.Key, e => e.First());
         }
 

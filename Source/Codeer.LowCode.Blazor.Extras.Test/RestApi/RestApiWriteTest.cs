@@ -95,7 +95,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         }
 
         [Test]
-        public async Task できない操作は405_書けない項目は403()
+        public async Task できない操作は405_書けない項目はread_only()
         {
             UserId = "1";
             Assert.That((await CreateAsync("Order", F(new { Nothing = 1, Status = "x" }))).Status, Is.EqualTo(403), "使えないモジュールの項目を、誤りの応答から探れない");
@@ -105,7 +105,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await UpdateAsync("Closed", "1", F(new { Name = "x" }))).Status, Is.EqualTo(405));
             Assert.That((await DeleteAsync("Closed", "1")).Status, Is.EqualTo(405));
             var denied = await CreateAsync("Order", F(new { Title = "a", OwnerId = "2", Memo = "書けない" }));
-            Assert.That((denied.Status, denied.Code), Is.EqualTo((403, "access_denied")), denied.ToString());
+            Assert.That(denied.Errors, Is.EqualTo(new[] { "Memo:read_only" }), denied.ToString());
             Assert.That(LastAudit!.Event.Result, Is.EqualTo(AuditResult.Denied));
             Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Orders"), Is.EqualTo(4));
         }
@@ -714,8 +714,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             order.Fields.Add(new TextFieldDesign { Name = "Creator", DbColumn = "Creator" });
             foreach (var value in new[] { "9", "x", null })
                 Assert.That((await UpdateAsync("Order", "1", F(new { Creator = value }), "*")).Errors, Is.EqualTo(new[] { "Creator:read_only" }));
-            //書く権限の無い (読む権限も無い) 項目への書き込みは、値によらず 403
-            foreach (var value in new[] { "内緒", "x" }) Assert.That((await UpdateAsync("Order", "1", F(new { Memo = value }), "*")).Status, Is.EqualTo(403));
+            //書く権限の無い (読む権限も無い) 項目への書き込みは、値によらず同じ誤り
+            foreach (var value in new[] { "内緒", "x" }) Assert.That((await UpdateAsync("Order", "1", F(new { Memo = value }), "*")).Errors, Is.EqualTo(new[] { "Memo:read_only" }));
         }
 
         [Test]
@@ -967,11 +967,131 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await UpdateAsync("Code", "B", read.Json)).Status, Is.EqualTo(200), "送り返しは変更なし");
             Assert.That(await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'B'"), Is.EqualTo(stored));
             var reply = await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { Name = "新" } } } }));
-            Assert.That(reply.Errors, Is.EqualTo(new[] { "Tags:not_allowed" }), reply.ToString());
+            Assert.That(reply.Errors, Does.Contain("Tags:not_allowed"), reply.ToString());
             Assert.That(await ScalarAsync("SELECT Tags FROM Codes WHERE Code = 'B'"), Is.EqualTo(stored));
 
             await ExecuteAsync("UPDATE AppUsers SET Rank = 30 WHERE Id = '2'");
             Assert.That((await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { Name = "新" } } } }))).Status, Is.EqualTo(200));
+        }
+
+        [Test]
+        public async Task 読めない項目への書き込みは_値によらず応答が同じ()
+        {
+            PermissionFieldDesign Hide(params string[] names)
+            {
+                var rule = new PermissionFieldDesign { Name = "HideRule", TargetFields = [.. names] };
+                rule.ReadCondition.Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+                return rule;
+            }
+            Design.Modules.Find("Order")!.Fields.Add(Hide("Status", "Amount", "Fixed", "Extra", "File", "ReadOnlyItems"));
+            Design.Modules.Find("Order")!.Fields.OfType<TextFieldDesign>().Single(e => e.Name == "Fixed").MaxLength = 3;
+            Design.Modules.Find("Item")!.Fields.Add(Hide("Kind"));
+            Design.Modules.Find("Item")!.Fields.OfType<TextFieldDesign>().Single(e => e.Name == "Kind").MaxLength = 3;
+            Design.Modules.Find("Order")!.Fields.OfType<ListFieldDesign>().Single(e => e.Name == "Items").SearchCondition.Condition = Bind("Order.Value", "Id.Value");
+
+            static string Body(Reply reply)
+            {
+                var json = System.Text.Json.Nodes.JsonNode.Parse(reply.Json.GetRawText())!.AsObject();
+                json.Remove("requestId");
+                return $"{reply.Status} {json.ToJsonString()}";
+            }
+            async Task CheckAsync(string expected, object?[] values, Func<object?, Task<Reply>> write)
+            {
+                var replies = new List<string>();
+                foreach (var value in values)
+                {
+                    var reply = await write(value);
+                    Assert.That(reply.Errors, Is.EqualTo(new[] { expected }), reply.ToString());
+                    replies.Add(Body(reply));
+                }
+                Assert.That(replies.Distinct().Count(), Is.EqualTo(1), string.Join("\n", replies));
+            }
+            var cases = new (string Field, object?[] Values)[]
+            {
+                ("Status", ["10", "無い候補", 5, null, new { @ref = "x" }]), ("Amount", [100, 99999, "数でない", null]), ("Fixed", ["短い", "長すぎる文字", 5, null]),
+                ("Extra", [new { color = "赤" }, new { none = 1 }, "x", null]), ("Color", ["赤", 5]), ("File", [new { fileToken = "x" }, new { fileName = "a.exe", content = "x" }, 5]),
+            };
+            foreach (var (field, values) in cases)
+            {
+                await CheckAsync(field + ":read_only", values, v => UpdateAsync("Order", "1", F(new Dictionary<string, object?> { [field] = v }), "*"));
+                await CheckAsync(field + ":read_only", values, v => CreateAsync("Order", F(new Dictionary<string, object?> { ["Title"] = "a", [field] = v })));
+            }
+            Design.Modules.Find("Item")!.Fields.OfType<TextFieldDesign>().Single(e => e.Name == "Product").IsRequired = false;
+            foreach (var row in new[] { new { id = (string?)"1" }, new { id = (string?)null } })
+                await CheckAsync("Items[0].Kind:read_only", ["A", "長すぎる文字", 5], v => UpdateAsync("Order", "1", F(new { Items = new[] { new { row.id, version = row.id == null ? null : "*", fields = new { Kind = v } } } }), "*"));
+
+            //読めるが書けない項目は、今の値と同じなら通る
+            var rule = Design.Modules.Find("Order")!.Fields.OfType<PermissionFieldDesign>().Single(e => e.Name == "HideRule");
+            (rule.WriteCondition.Condition, rule.ReadCondition.Condition) = (rule.ReadCondition.Condition, null);
+            Assert.That((await UpdateAsync("Order", "1", F(new { Status = "10", Amount = 100.0, Extra = new { color = "赤" }, Color = "赤" }), "*")).Status, Is.EqualTo(200));
+            Assert.That((await UpdateAsync("Order", "1", F(new { Amount = 101, Extra = new { color = "青" } }), "*")).Errors, Is.EqualTo(new[] { "Amount:read_only", "Extra:read_only" }));
+        }
+
+        [Test]
+        public async Task 列に持つ一覧の読めない項目も_値によらず応答が同じ()
+        {
+            await ExecuteAsync("ALTER TABLE Codes ADD COLUMN Tags TEXT");
+            Codeer.LowCode.Blazor.DbAccess.DbAccessor.ClearTableDefinitionCache();
+            var json = new JsonFieldDesign { Name = "Json", DbColumn = "Json" };
+            json.JsonFieldSettings.JsonNodes.AddRange([new() { Key = "no", NodeType = JsonNodeType.Number }]);
+            var rule = new PermissionFieldDesign { Name = "Rule", TargetFields = { "Json" } };
+            rule.ReadCondition.Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+            Design.AddModule(new ModuleDesign { Name = "Tag", Fields = { json, new NumberFieldDesign { Name = "No", DbColumn = "Json/no", Max = 5, IsRequired = true }, rule } });
+            Design.Modules.Find("Code")!.Fields.Add(new ListFieldDesign { Name = "Tags", DbColumn = "Tags", CanCreate = true, CanUpdate = true, CanDelete = true, SearchCondition = new SearchCondition("Tag") });
+            foreach (var value in new object[] { 1, 99, "x" })
+                Assert.That((await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { No = value } } } }))).Errors, Is.EqualTo(new[] { "Tags[0].No:read_only" }));
+            var empty = await UpdateAsync("Code", "B", F(new { Tags = new[] { new { fields = new { } } } }));
+            Assert.That(empty.Errors, Is.EqualTo(new[] { "Tags[0]:not_allowed" }), empty.ToString());
+        }
+
+        [TestCase(ListReplaceMode.All)]
+        [TestCase(ListReplaceMode.UpdateAsDeleteInsert)]
+        public async Task 値を扱えない型の列は_空と確かめられた行だけ作り直す(ListReplaceMode mode)
+        {
+            await PrepareHiddenAsync(mode, "WriteByRow");
+            var item = Design.Modules.Find("Item")!;
+            item.Fields.RemoveAll(e => e.Name is "Note" or "NoteRule");
+            Design.AddModule(Module("Flow", "Codes", new IdFieldDesign { Name = "Id", DbColumn = "Code", IsManualInput = true }));
+            item.Fields.Add(new Designs.ApprovalFlowFieldDesign { Name = "Flow", DbColumn = "Note", FlowModuleName = "Flow" });
+            var body = F(new { Items = new object[] { new { id = "1" }, new { id = "2", fields = new { Qty = 8 } } } });
+            var reply = await UpdateAsync("Order", "1", body, "*");
+            Assert.That(reply.Errors, Does.Contain("Items[1]:not_allowed"), reply.ToString());
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
+
+            //空でも、読めない人には空かどうか分からないので断る
+            await ExecuteAsync("UPDATE Items SET Note = NULL");
+            var rule = new PermissionFieldDesign { Name = "FlowRule", TargetFields = { "Flow" } };
+            rule.ReadCondition.Condition = Match("Product.Value", MatchComparison.Equal, MultiTypeValue.Create("天板"));
+            item.Fields.Add(rule);
+            Assert.That((await UpdateAsync("Order", "1", body, "*")).Errors, Is.EqualTo(new[] { "Items[1]:not_allowed" }));
+            item.Fields.Remove(rule);
+            reply = await UpdateAsync("Order", "1", body, "*");
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            Assert.That(await NotesAsync(), Is.EqualTo("脚8,天板1"));
+        }
+
+        [TestCase("天板")]
+        [TestCase("無い")]
+        [TestCase(null)]
+        public async Task 行のIdを読めなければ完全洗い替えを断る(string? readable)
+        {
+            await PrepareHiddenAsync(ListReplaceMode.All, "WriteByRow");
+            var item = Design.Modules.Find("Item")!;
+            if (readable == null) item.Fields.RemoveAll(e => e.Name is "Id" or "Parts");
+            else
+            {
+                var rule = new PermissionFieldDesign { Name = "IdRule", TargetFields = { "Id" } };
+                rule.ReadCondition.Condition = Match("Product.Value", MatchComparison.Equal, MultiTypeValue.Create(readable));
+                item.Fields.Add(rule);
+            }
+            foreach (var items in new object[] { Array.Empty<object>(), new[] { new { fields = new { Product = "新", Qty = 1 } } } })
+            {
+                var reply = await UpdateAsync("Order", "1", F(new { Items = items }), "*");
+                //Id の権限が行によるなら、Id で並べる読み出しを本体が断る
+                if (readable != null) Assert.That((reply.Status, reply.Code), Is.EqualTo((403, "access_denied")), reply.ToString());
+                else Assert.That(reply.Errors, Is.EqualTo(new[] { "Items:not_allowed" }), reply.ToString());
+            }
+            Assert.That(await NotesAsync(), Is.EqualTo(OriginalNotes));
         }
 
         #endregion

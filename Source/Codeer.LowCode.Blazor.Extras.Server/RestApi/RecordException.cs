@@ -52,6 +52,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>batch の何番目の操作か (0 始まり)。</summary>
         public int? Operation { get; set; }
 
+        /// <summary>権限が無くて断ったか。監査ログの結果を拒否にする (項目の権限は 400 の read_only で返す)。</summary>
+        public bool IsDenied { get; init; } = status == StatusCodes.Status403Forbidden;
+
         /// <summary>取り消されずに残った書き込み (コネクターのデータソース)。</summary>
         public IReadOnlyList<ChangedRecord> Unreverted { get; init; } = [];
 
@@ -74,9 +77,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             => new(StatusCodes.Status400BadRequest, RecordErrorCodes.InvalidRequest, message);
 
         /// <summary>見つかった誤りの全部を 1 つの応答に。版が足りないだけなら 428。</summary>
-        public static RecordException FromErrors(IReadOnlyList<RecordError> errors)
+        public static RecordException FromErrors(IReadOnlyList<RecordError> errors, bool isDenied)
             => errors.All(e => e.Code == RecordErrorCodes.VersionRequired)
                 ? new(StatusCodes.Status428PreconditionRequired, RecordErrorCodes.VersionRequired, Resources.RestApi_VersionRequired, errors)
-                : new(StatusCodes.Status400BadRequest, RecordErrorCodes.ValidationFailed, Resources.RestApi_ValidationFailed, errors);
+                : new(StatusCodes.Status400BadRequest, RecordErrorCodes.ValidationFailed, Resources.RestApi_ValidationFailed, errors) { IsDenied = isDenied };
     }
 }

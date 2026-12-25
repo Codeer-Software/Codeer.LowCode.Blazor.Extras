@@ -148,7 +148,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             async Task<string> DumpAsync() => string.Join("\n", (await QueryAsync($"SELECT * FROM {table} ORDER BY 1")).Select(e => string.Join("|", e.Values)));
             var before = await DumpAsync();
             object rows = module == "Order" ? new[] { new { id = "1", version = "*", fields = new { Qty = 9 } } } : new[] { new { fields = new { Name = "新" } } };
-            var error = (await WriteAsync(module, id, new Dictionary<string, object> { [list] = rows })).GetProperty("errors").EnumerateArray().Single();
+            var error = (await WriteAsync(module, id, new Dictionary<string, object> { [list] = rows })).GetProperty("errors").EnumerateArray().Last();
             Assert.That((error.GetProperty("code").GetString(), error.GetProperty("message").GetString()), Is.EqualTo(("not_allowed", Server.Properties.Resources.RestApi_RecreateLosesValue)));
             Assert.That(await DumpAsync(), Is.EqualTo(before));
         }
