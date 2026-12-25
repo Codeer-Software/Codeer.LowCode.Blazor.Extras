@@ -36,6 +36,7 @@
 | [ProgressField](docs/ProgressField.md) | 進捗率を横バー / 半円メーターで表示する表示専用フィールド。値・色を別フィールドから参照 |
 | [ExcelReportButtonField](docs/ExcelReportButtonField.md) | テンプレート Excel のセル (`$フィールド名.Value`) を自モジュールの値で置き換えて xlsx / PDF でダウンロードするボタン。スクリプト不要 |
 | [ClipboardCopyButtonField](docs/ClipboardCopyButtonField.md) | 押すと文字列をクリップボードにコピーするボタン。コピー元は同じモジュールの TextField の値か固定文字列。スクリプト不要 |
+| [JsonTransferField](docs/JsonTransferField.md) | 置いた画面のデータを JSON でまとめて取り出す・まとめて入れる部品。人はコピー / 貼り付けのボタン、ブラウザを操作するプログラム (AI エージェントなど) はページの中の JavaScript (`window.jsonTransfer`) で使う。設定なし・スクリプト不要 |
 | [BulkFileTransferButtonField](docs/BulkFileTransfer.md#bulkfiletransferbuttonfield-一括ファイル転送ボタン) | 詳細画面に置く一括ダウンロード / 一括更新ボタン。対象は同じ画面の検索フィールドか一覧の条件 |
 | [CsvFileFormatField](docs/BulkFileTransfer.md#csvfileformatfield-csvファイル形式) | 一括ダウンロード / 一括更新のファイル形式を CSV (エンコーディング・区切り文字指定) や固定長にする設定用フィールド (UI なし) |
 | [FileColumnMappingField](docs/BulkFileTransfer.md#filecolumnmappingfield-ファイル列マッピング) | 一括ダウンロード / 一括更新の列構成を相手仕様 (列の並び・列名・固定値・固定長の列幅) にする設定用フィールド (UI なし) |
@@ -269,6 +270,7 @@ ExtrasDesignerInitializer.Setup(DesignerEnvironment);
 - [EnterFocusMoveField - Enterキーでフォーカス移動](docs/EnterFocusMoveField.md)
 - [ExcelReportButtonField - Excel 帳票ボタン](docs/ExcelReportButtonField.md)
 - [ClipboardCopyButtonField - クリップボードコピーボタン](docs/ClipboardCopyButtonField.md)
+- [JsonTransferField - JSON 入出力](docs/JsonTransferField.md)
 - [一括ファイル入出力 (CsvFileFormatField / FileColumnMappingField / FileValueConversionField / BulkFileTransferButtonField)](docs/BulkFileTransfer.md)
 - [FileStorage - ファイルの保存先](docs/FileStorage.md)
 - [認証の全体像 (ログインアカウント契約 / パスワード / 外部 IdP / 二要素認証)](docs/Authentication.md)
