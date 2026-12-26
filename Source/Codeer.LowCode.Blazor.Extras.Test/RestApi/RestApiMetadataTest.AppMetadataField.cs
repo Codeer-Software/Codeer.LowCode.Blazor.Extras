@@ -17,19 +17,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
 {
     /// <summary>
     /// AppMetadataField (ブラウザで作る説明) のテスト。画面へ送られる設計だけから作った内容を、サーバーの API が同じユーザーに返す内容と突き合わせ、
-    /// 見本 (jsonTemplate) を JsonTransferField に入れて保存できることを確かめる。
+    /// JSON の見本を JsonTransferField に入れて保存できることを確かめる。
     /// </summary>
     public partial class RestApiMetadataTest
     {
-        //今開いているページは、本体のページの部品が内部の状態に入れる
-        static void OpenPage(DbClientServices client, string frame, string module)
-        {
-            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var state = typeof(Codeer.LowCode.Blazor.RequestInterfaces.Services).GetProperty("InternalServices", flags)!.GetValue(client.Core)!;
-            state.GetType().GetProperty("PageFrameUrlSegment", flags)!.SetValue(state, frame);
-            state.GetType().GetProperty("ModuleUrlSegment", flags)!.SetValue(state, module);
-        }
-
         async Task<DbClientServices> CreateClientAsync(Action<AppMetadataFieldDesign>? setup = null)
         {
             var field = new AppMetadataFieldDesign { Name = "Meta" };
@@ -54,7 +45,6 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var front = DesignDataTransferLogic.ToDesignData(new MemoryStream(DesignDataTransferLogic.ToBinary(DesignDataTransferLogic.AddResolvedPageFrames(transfer, Design.ResolvePageFrames(new UrlResolver(), null)))));
             var client = new DbClientServices(front, () => OpenIO()) { CurrentUserId = UserId };
             client.CurrentUserData = (await OpenIO().GetListAsync(new SearchCondition { ModuleName = "AppUser", Condition = MultiMatchCondition.And(Match("Id.Value", MatchComparison.Equal, MultiTypeValue.Create(UserId))) }, 0)).Items.Single();
-            OpenPage(client, "Main", "Every");
             return client;
         }
 
@@ -65,16 +55,31 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             return layout;
         }
 
-        //画面を使う相手への説明にだけあるもの: 画面だけのモジュール・レコードを持つかの印・画面での一覧の読み方・見本
+        //画面を使う相手への説明にだけあるもの: 画面だけのモジュール・レコードを持つかの印・画面での一覧の読み方
         static void RemoveScreens(JsonObject module)
         {
-            module.Remove("jsonTemplate");
             Assert.That(module.Remove("hasRecords"));
             foreach (var list in (module["fields"]?.AsArray() ?? []).Select(e => e!["list"]).OfType<JsonObject>())
             {
                 list.Remove("paged");
                 if (list["fields"] != null) list.Remove("module");
             }
+        }
+
+        const string BaseUri = "https://app.example/sub/";
+
+        static async Task<string> FileAsync(DbClientServices client) => await (await MetaAsync(client)).CreateDocumentAsync(BaseUri);
+
+        //ファイルに載っているモジュールの説明と見本 (人と AI が読むものそのまま)
+        static Dictionary<string, (JsonObject Json, JsonObject? Template)> Read(string text)
+        {
+            var modules = new Dictionary<string, (JsonObject, JsonObject?)>();
+            foreach (var section in text.Split("\n## "))
+            {
+                var blocks = section.Split("```json\n").Skip(1).Select(e => JsonNode.Parse(e[..e.IndexOf("\n```")])!.AsObject()).ToList();
+                if (blocks.Count != 0) modules.Add((string)blocks[0]["name"]!, (blocks[0], blocks.ElementAtOrDefault(1)));
+            }
+            return modules;
         }
 
         static async Task<AppMetadataField> MetaAsync(DbClientServices client) => (await client.CreateNewAsync("Bar")).GetField<AppMetadataField>("Meta")!;
@@ -86,24 +91,20 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         {
             UserId = user;
             var client = await CreateClientAsync();
-            var meta = await MetaAsync(client);
-            var server = JsonNode.Parse((await CallAsync((s, h) => s.GetModulesAsync(h), CreateHttp())).Json.GetProperty("modules").GetRawText())!;
-            var list = JsonNode.Parse(await meta.GetModulesAsync())!;
-            Assert.That(list.AsArray().Select(e => (string)e!["name"]!), Does.Contain("Bar"));
-            foreach (var screen in list.AsArray().Where(e => !(bool)e!["hasRecords"]!).ToList()) list.AsArray().Remove(screen);
-            foreach (var module in list.AsArray()) RemoveScreens(module!.AsObject());
-            Assert.That(list.ToJsonString(), Is.EqualTo(server.ToJsonString()));
-            Assert.That(list.AsArray().Count, Is.GreaterThan(10));
-            foreach (var name in list.AsArray().Select(e => (string)e!["name"]!))
+            var text = await FileAsync(client);
+            var modules = Read(text);
+            Assert.That(modules.Keys, Does.Contain("Bar"));
+            var server = (await CallAsync((s, h) => s.GetModulesAsync(h), CreateHttp())).Json.GetProperty("modules").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToList();
+            Assert.That(server.Count, Is.GreaterThan(10));
+            Assert.That(modules.Where(e => (bool)e.Value.Json["hasRecords"]!).Select(e => e.Key), Is.EqualTo(server));
+            foreach (var name in server)
             {
-                var described = JsonNode.Parse((await meta.DescribeAsync(name)).Text!)!.AsObject();
-                RemoveScreens(described);
-                AssertJson((await ModuleAsync(name)).Json, described.ToJsonString(), name);
+                RemoveScreens(modules[name].Json);
+                AssertJson((await ModuleAsync(name)).Json, modules[name].Json.ToJsonString(), name);
             }
             Assert.That(client.ListCalls, Is.Empty, "サーバーに問い合わせない");
-            var text = await meta.GetTextAsync();
             Assert.That(text, Does.Not.Contain("CustomerId").And.Not.Contain("Extra/color").And.Not.Contain("cust\""), "DB の名前は出ない");
-            if (user == "1") Assert.That(await meta.GetGuideAsync() + list.ToJsonString() + (await meta.DescribeAsync("Item")).Text, Does.Not.Contain("受注").And.Not.Contain("\"Order\",\"title\"").And.Not.Contain("\"module\":\"Order\""));
+            if (user == "1") Assert.That(text, Does.Not.Contain("受注").And.Not.Contain("\"module\":\"Order\"").And.Not.Contain("\n## Order"));
         }
 
         [Test]
@@ -129,7 +130,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             {
                 UserId = user;
                 var client = await CreateClientAsync();
-                var described = JsonNode.Parse((await (await MetaAsync(client)).DescribeAsync("Every")).Text!)!.AsObject();
+                var described = Read(await FileAsync(client))["Every"].Json;
                 RemoveScreens(described);
                 AssertJson((await ModuleAsync("Every")).Json, described.ToJsonString(), user);
                 var isReadOnly = described["fields"]!.AsArray().ToDictionary(e => (string)e!["name"]!, e => e!["readOnly"] != null);
@@ -141,9 +142,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         public async Task 見本に値を入れて_JsonTransferFieldに入れ_保存できる()
         {
             var client = await CreateClientAsync();
-            var described = JsonNode.Parse((await (await MetaAsync(client)).DescribeAsync(null)).Text!)!;
-            Assert.That((string)described["name"]!, Is.EqualTo("Every"), "省くと、フィールドを置いたモジュールではなくページのモジュール");
-            var template = described["jsonTemplate"]!.AsObject();
+            var (described, sample) = Read(await FileAsync(client))["Every"];
+            var template = sample!;
             var fields = template["Fields"]!.AsObject();
             var readOnly = described["fields"]!.AsArray().Where(e => e!["readOnly"] != null).Select(e => (string)e!["name"]!).ToList();
             Assert.That(fields.Select(e => e.Key), Is.EquivalentTo(described["fields"]!.AsArray().Select(e => (string)e!["name"]!).Except(readOnly).Except(["Id", "File", "Blob", "Js", "FreeJs", "Rows", "Lines"])));
@@ -192,9 +192,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         public async Task 今ある行は_見本のIdで突き合わせる()
         {
             var client = await CreateClientAsync();
-            OpenPage(client, "main", "order"); //URL の大文字小文字は見ない
-            var described = JsonNode.Parse((await (await MetaAsync(client)).DescribeAsync(null)).Text!)!;
-            var template = described["jsonTemplate"]!.AsObject();
+            var template = Read(await FileAsync(client))["Order"].Template!;
             var items = template["Fields"]!["Items"]!.DeepClone();
             var row = items["Children"]![0]!["Fields"]!.AsObject();
             Assert.That(row.Select(e => e.Key), Is.EqualTo(new[] { "Id", "Product", "Qty" }), "親への結び付き (Order・Kind) と、行の中の一覧は書かない");
@@ -214,44 +212,61 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         }
 
         [Test]
-        public async Task 今のページと_無いモジュール()
+        public async Task ファイルの内容()
         {
-            var client = await CreateClientAsync(e => e.ModuleNames.AddRange(["Customer", "Every"]));
+            var client = await CreateClientAsync(e => e.GuideResource = "guide.md");
+            var every = Design.Modules.Find("Every")!;
             var meta = await MetaAsync(client);
-            async Task<string?> NameAsync() => (await meta.DescribeAsync("")).Text is { } text ? (string?)JsonNode.Parse(text)!["name"] : null;
-            foreach (var (module, expected) in new[] { ("Order", "Order"), ("cust", "Customer"), ("Customer", null), ("", null), ("Nothing", null) })
-            {
-                OpenPage(client, "Main", module);
-                Assert.That(await NameAsync(), Is.EqualTo(expected), module);
-            }
-            OpenPage(client, "Other", "Order");
-            Assert.That(await NameAsync(), Is.Null);
-            foreach (var name in new[] { "Nothing", "$List$Order", "Orders" }) Assert.That((await meta.DescribeAsync(name)).Error, Does.Contain($"'{name}'"));
-
-            Assert.That(JsonNode.Parse(await meta.GetModulesAsync())!.AsArray().Select(e => (string)e!["name"]!), Is.EqualTo(new[] { "Customer", "Every" }), "一覧だけを絞る");
-            Assert.That((await meta.DescribeAsync("Item")).Text, Is.Not.Null, "一覧に無いモジュールも、使えるなら説明する");
-            OpenPage(client, "Main", "Item");
-            Assert.That(await meta.GetTextAsync(), Is.EqualTo(await meta.GetGuideAsync()), "ページが分からなければ、最初の文章だけ");
-
+            var text = await meta.CreateDocumentAsync(BaseUri);
+            TestContext.Out.WriteLine(text);
+            Assert.That(text, Does.Contain("guide.md").And.Contain("https://app.example/sub\n").And.Contain(DateTime.Now.ToString("yyyy-MM-dd")).And.Contain("json-transfer-paste").And.Not.Contain("jsonTransfer.").And.Not.Contain("appMetadata"));
+            Assert.That(text, Does.Contain("| Every | 全部\\|の型 | /Main/Every/{Id} |").And.Contain("| Customer | 顧客 | /Main/cust/{Id} |").And.Contain("| Item |  |  |").And.Not.Contain("Orders"));
+            Assert.That(text.Split('\n').Count(e => e.StartsWith("{\"name\":\"Name\",\"label\":\"名前\"")), Is.EqualTo(1), "項目 1 つが 1 行");
+            client.Resource = _ => new MemoryStream(); //無いファイルに 200 と空を返すサーバー
+            Assert.That(await meta.CreateDocumentAsync(BaseUri), Does.Contain("guide.md"));
+            client.Resource = _ => new MemoryStream("# 業務"u8.ToArray());
+            Assert.That(await meta.CreateDocumentAsync(BaseUri), Does.Contain("\n\n# 業務\n\n---").And.Not.Contain("guide.md"));
             Assert.That((meta.IsModified, meta.GetData()), Is.EqualTo((false, (FieldDataBase?)null)));
         }
 
         [Test]
-        public async Task 最初の文章()
+        public async Task 載せるモジュールを絞ると_行と埋め込みのモジュールも付く()
         {
-            var client = await CreateClientAsync(e => e.GuideResource = "guide.md");
-            var meta = await MetaAsync(client);
-            var guide = await meta.GetGuideAsync();
-            TestContext.Out.WriteLine(guide);
-            Assert.That(guide, Does.Contain("guide.md").And.Contain("jsonTransfer.set").And.Contain("| Every | 全部\\|の型 | /Main/Every/{Id} |").And.Contain("| Customer | 顧客 | /Main/cust/{Id} |"));
-            Assert.That(guide, Does.Not.Contain("| Item |").And.Not.Contain("Orders"));
-            client.Resource = _ => new MemoryStream(); //無いファイルに 200 と空を返すサーバー
-            Assert.That(await meta.GetGuideAsync(), Is.EqualTo(guide));
-            client.Resource = _ => new MemoryStream("# 業務"u8.ToArray());
-            Assert.That(await meta.GetGuideAsync(), Does.StartWith("# 業務\n\n---").And.Not.Contain("guide.md"));
-            var text = await meta.GetTextAsync();
-            Assert.That(text, Does.Contain("(`Every`)").And.Contain("(`Line`)").And.Contain("(`Address`)").And.Contain("jsonTemplate"));
-            TestContext.Out.WriteLine(text.Length);
+            var client = await CreateClientAsync(e => e.ModuleNames.AddRange(["Customer", "Every", "Nothing"]));
+            Assert.That(Read(await FileAsync(client)).Keys, Is.EqualTo(new[] { "Customer", "Every", "Address", "Line", "Note" }));
+        }
+
+        [Test]
+        public async Task 画面のスキーマは_アプリの説明のその画面の分と同じ()
+        {
+            var client = await CreateClientAsync();
+            var all = Read(await FileAsync(client));
+            var module = await client.CreateNewAsync("Order");
+            var text = (await module.GetField<JsonTransferField>("Json")!.CreateSchemaAsync(BaseUri))!;
+            var schema = Read(text);
+            Assert.That(schema.Keys.First(), Is.EqualTo("Order"));
+            Assert.That(schema.Keys, Does.Contain("Item").And.Not.Contain("Every"));
+            foreach (var (name, value) in schema) Assert.That((value.Json.ToJsonString(), value.Template?.ToJsonString()), Is.EqualTo((all[name].Json.ToJsonString(), all[name].Template?.ToJsonString())), name);
+            Assert.That(text, Does.Contain("json-transfer-paste").And.Contain("https://app.example/sub\n"));
+
+            UserId = "1"; //Order を読めない
+            var denied = await CreateClientAsync();
+            Assert.That(await new Codeer.LowCode.Blazor.Extras.Metadata.AppDocument((await MetaAsync(denied)).Services, BaseUri).CreateAsync("Order"), Is.Null);
+        }
+
+        [Test]
+        public async Task 詳細の画面に置いてある押すものを載せる()
+        {
+            var note = Design.Modules.Find("Note")!;
+            note.Fields.AddRange([new SubmitButtonFieldDesign { Name = "Save", Text = "保存|する" }, new ButtonFieldDesign { Name = "Go", Text = "進む" }, new ButtonFieldDesign { Name = "NotPlaced" }, new JsonTransferFieldDesign { Name = "Io" }, new JsonTransferFieldDesign { Name = "CopyOnly", Action = JsonTransferAction.Copy }]);
+            var grid = new GridLayoutDesign();
+            grid.Rows.Add(new GridRow { Columns = new[] { "Save", "Go", "Io", "CopyOnly" }.Select(e => new GridColumn { Layout = new FieldLayoutDesign { FieldName = e } }).ToList() });
+            note.DetailLayouts[""] = new DetailLayoutDesign { Layout = grid };
+            var customer = Design.Modules.Find("Customer")!; //画面を持つモジュール
+            customer.Fields.Add(new SubmitButtonFieldDesign { Name = "Save", Text = "登録" });
+            customer.DetailLayouts[""] = new DetailLayoutDesign { Layout = new GridLayoutDesign { Rows = { new GridRow { Columns = { new GridColumn { Layout = new FieldLayoutDesign { FieldName = "Save" } } } } } } };
+            var text = await FileAsync(await CreateClientAsync());
+            Assert.That(text, Does.Contain("| `[data-module='Customer'] [data-name='Save'] button` | 保存 | 登録 |").And.Contain("| `[data-name='Save'] button` | 保存 | 保存\\|する |").And.Contain("| `[data-name='Go'] button` | ボタン | 進む |").And.Contain("| `[data-name='Io'] button[data-system='json-transfer-paste']` | JSON 貼り付け |  |").And.Not.Contain("[data-name='CopyOnly']").And.Not.Contain("[data-name='NotPlaced']"));
         }
 
         [Test]
@@ -329,12 +344,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 Design.AddModule(module);
             }
             var client = await CreateClientAsync();
-            foreach (var (label, action) in new (string, Func<AppMetadataField, Task<string>>)[] { ("guide 1", e => e.GetGuideAsync()), ("guide 2", e => e.GetGuideAsync()), ("modules", e => e.GetModulesAsync()), ("describe", async e => (await e.DescribeAsync(null)).Text!), ("copy", e => e.GetTextAsync()) })
+            for (var i = 0; i < 2; i++)
             {
-                var meta = await MetaAsync(client);
                 var watch = Stopwatch.StartNew();
-                var text = await action(meta);
-                TestContext.Out.WriteLine($"{label}: {watch.ElapsedMilliseconds} ms / {text.Length} 文字");
+                var text = await FileAsync(client);
+                TestContext.Out.WriteLine($"{i}: {watch.ElapsedMilliseconds} ms / {text.Length} 文字");
+                Assert.That(Read(text).Count, Is.GreaterThan(400));
             }
         }
 

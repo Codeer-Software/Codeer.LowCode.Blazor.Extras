@@ -1,4 +1,6 @@
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
 
 @* JsonTransferField のダイアログの入力欄。別の部品にしているのは、入力のたびに親 (ダイアログ) を描き直すと、ダイアログがフォーカスを外すため *@
 <div class="mb-2">@Message</div>
@@ -17,6 +19,20 @@
 
   protected override void OnInitialized() => Text = InitialText;
 
-  /// <summary>入力欄の要素。</summary>
-  public ElementReference Element => _textArea;
+  //貼り付けのときは、開いたらすぐ貼れるように、フォーカスを入れて全部選ぶ。
+  //ComponentDialog は、親が描き直されるたびにフォーカスを外す (開いた直後にも 1 回起きる・いつ外れるかは決まらない) ので、
+  //入れるだけでなく、開いた直後に外されたら入れ直す (JS の focusText)
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender || ReadOnly) return;
+    try
+    {
+      await using var js = await JSRuntime.InvokeAsync<IJSObjectReference>("import", ExtrasContent.Path("jsontransfer-interop.js"));
+      await js.InvokeVoidAsync("focusText", _textArea);
+    }
+    catch (JSException) { }
+    catch (JSDisconnectedException) { }
+    catch (OperationCanceledException) { }
+    catch (InvalidOperationException) { }
+  }
 }

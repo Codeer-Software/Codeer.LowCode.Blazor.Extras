@@ -20,9 +20,6 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             }
         }
 
-        /// <summary>URL の 2 つの部分 (ページフレームとモジュール) が指すモジュールの名前。本体のページと同じ引き方 (大文字小文字は見ない・ほかのフレームへのリンクは見ない)。無ければ null。</summary>
-        public static string? FindModuleName(IPageFrameDesigns pageFrames, string frameSegment, string moduleSegment) => FindPage(pageFrames, frameSegment, moduleSegment)?.Module;
-
         static ModulePageDesign? FindPage(IPageFrameDesigns pageFrames, string frameSegment, string moduleSegment)
         {
             if (string.IsNullOrEmpty(moduleSegment)) return null;

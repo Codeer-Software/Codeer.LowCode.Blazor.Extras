@@ -282,12 +282,14 @@
       "Name": "Json",
       "TypeFullName": "Codeer.LowCode.Blazor.Extras.Designs.JsonTransferFieldDesign",
       "CopyText": "JSON コピー",
-      "PasteText": "JSON 貼り付け"
+      "PasteText": "JSON 貼り付け",
+      "Action": "All",
+      "SchemaText": "JSON の書き方"
     },
     {
       "Name": "Meta",
       "TypeFullName": "Codeer.LowCode.Blazor.Extras.Designs.AppMetadataFieldDesign",
-      "Text": "AI 用の説明をコピー",
+      "Text": "AI 用の説明をダウンロード",
       "GuideResource": "AppGuide.md"
     }
   ],

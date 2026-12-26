@@ -26,8 +26,9 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         bool _isApplying;
 
         //ボタンの見た目
-        internal bool ShowsCopy => Design.Action != JsonTransferAction.Paste;
-        internal bool ShowsPaste => Design.Action != JsonTransferAction.Copy;
+        internal bool ShowsCopy => Design.Action is JsonTransferAction.Copy or JsonTransferAction.Both or JsonTransferAction.All;
+        internal bool ShowsPaste => Design.Action is JsonTransferAction.Paste or JsonTransferAction.Both or JsonTransferAction.All;
+        internal bool ShowsSchema => Design.Action is JsonTransferAction.Schema or JsonTransferAction.All;
         internal string ButtonCssClass => "btn " + Design.Variant.ToCssClass();
 
         //値を持たないフィールド
@@ -53,11 +54,15 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
             return JsonConverterEx.SerializeObject(data);
         }
 
+        /// <summary>この画面の JSON の書き方 (Markdown)。使えないモジュールなら null。</summary>
+        /// <param name="baseUri">アプリのアドレス</param>
+        internal async Task<string?> CreateSchemaAsync(string baseUri) => Module == null ? null : await new AppDocument(Services, baseUri).CreateAsync(Module.Design.Name);
+
         /// <summary>JSON の内容を画面に反映する (保存はしない)。反映する前に確かめて、合わなければ何も変えずに理由を返す。</summary>
         internal async Task<JsonTransferResult> SetJsonAsync(string? json)
         {
             if (Module == null || Services.AppInfoService.IsDesignMode) return JsonTransferResult.Fail(Properties.Resources.JsonTransfer_NothingApplied);
-            //使えなくしてある間・表示専用の画面・前の反映が終わっていない間は入れない (ページの中の JavaScript から呼ばれたときも同じ)
+            //使えなくしてある間・表示専用の画面・前の反映が終わっていない間は入れない
             if (!CanApply) return JsonTransferResult.Fail(Properties.Resources.JsonTransfer_Disabled);
 
             var data = string.IsNullOrWhiteSpace(json) ? null : JsonConverterEx.DeserializeObject<ModuleData>(json);
@@ -222,6 +227,13 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                 }
 
                 var existing = await owner.LoadOwnedRecordsAsync(name);
+                //取り出したときのままの一覧は入れない。保存していない行は Id で突き合わせられないので、入れると作り直される
+                if (forApply && await IsSameRowsAsync(module, field, fieldData))
+                {
+                    data.Fields.Remove(name);
+                    same++;
+                    continue;
+                }
                 var rows = data.GetOwnedRows(name) ?? [];
                 var rowDesign = modules.Find(own.Condition.ModuleName);
                 var unchanged = new HashSet<Module>();
@@ -258,6 +270,17 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         //値の書き方をこちらで決められない項目 (コネクターの添付。別のレコードの添付を指す値を入れることになる)
         static bool IsExcluded(FieldDesignBase design) => design is IEditHistoryExcludedFieldDesign || FieldRules.IsOpaque(design);
 
+        //今取り出した行のデータと同じか (添付ファイルは比べない。入れる側では先に外してある)
+        async Task<bool> IsSameRowsAsync(Module module, FieldBase field, FieldDataBase fieldData)
+        {
+            var name = field.Design.Name;
+            if (field.GetData() is not { } rows) return false;
+            var current = new ModuleData { Name = module.Design.Name, Fields = { [name] = rows } };
+            await TrimAsync(module, current, forApply: false);
+            RemoveFiles(current);
+            return IsSame(current.Fields.GetValueOrDefault(name), fieldData);
+        }
+
         static bool IsSame(FieldDataBase? current, FieldDataBase data)
             => current != null && JsonConverterEx.SerializeObject(current) == JsonConverterEx.SerializeObject(data);
 
@@ -279,8 +302,8 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         }
     }
 
-    /// <summary>JSON を画面に入れた結果 (ページの中の JavaScript にもこの形で返す)。</summary>
-    public sealed class JsonTransferResult
+    /// <summary>JSON を画面に入れた結果。</summary>
+    internal sealed class JsonTransferResult
     {
         /// <summary>反映できたか。</summary>
         public bool Ok { get; init; }

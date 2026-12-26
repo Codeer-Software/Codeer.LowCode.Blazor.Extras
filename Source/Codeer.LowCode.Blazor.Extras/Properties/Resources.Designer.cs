@@ -5324,15 +5324,6 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Show Button に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadataShowButton {
-            get {
-                return ResourceManager.GetString("AppMetadataShowButton", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Text に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadataText {
@@ -5387,42 +5378,6 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Copy the app description for AI に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_Copy {
-            get {
-                return ResourceManager.GetString("AppMetadata_Copy", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Copied the app description. Paste it into the AI chat. に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_Copied {
-            get {
-                return ResourceManager.GetString("AppMetadata_Copied", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   This page has no module that can be described. Specify a module name. に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_NoCurrentModule {
-            get {
-                return ResourceManager.GetString("AppMetadata_NoCurrentModule", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   There is no module '{0}' that you can use. See appMetadata.modules() for the names. に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_ModuleNotFound {
-            get {
-                return ResourceManager.GetString("AppMetadata_ModuleNotFound", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   (The business guide '{0}' could not be read.) に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_GuideResourceUnreadable {
@@ -5446,15 +5401,6 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         internal static string AppMetadata_ModulesHeader {
             get {
                 return ResourceManager.GetString("AppMetadata_ModulesHeader", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   There are {0} other modules without a page of their own (rows of lists, link targets, and so on). See `appMetadata.modules()`. に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_OtherModules {
-            get {
-                return ResourceManager.GetString("AppMetadata_OtherModules", resourceCulture);
             }
         }
         
@@ -5504,29 +5450,155 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   The page that is open now: {0} (`{1}`) に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_ThisPage {
-            get {
-                return ResourceManager.GetString("AppMetadata_ThisPage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Module used in the page: {0} (`{1}`) に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_RowModule {
-            get {
-                return ResourceManager.GetString("AppMetadata_RowModule", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   # How to use this app (for AI agents) [以下切り詰め] に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Guide {
             get {
                 return ResourceManager.GetString("AppMetadata_Guide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Download the app description for AI に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Download {
+            get {
+                return ResourceManager.GetString("AppMetadata_Download", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Downloaded. Put the file in the folder of your AI agent. Download it again when the app is updated. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Downloaded {
+            get {
+                return ResourceManager.GetString("AppMetadata_Downloaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   App description (for AI agents) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Title {
+            get {
+                return ResourceManager.GetString("AppMetadata_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   How to write the data of {0} (for AI agents) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModuleTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModuleTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   - Address of the app: {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Source {
+            get {
+                return ResourceManager.GetString("AppMetadata_Source", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   ## How to read the fields に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModuleGuide {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModuleGuide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   | Buttons | Kind | Text | に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PartsHeader {
+            get {
+                return ResourceManager.GetString("AppMetadata_PartsHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Save に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PartSave {
+            get {
+                return ResourceManager.GetString("AppMetadata_PartSave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Button に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PartButton {
+            get {
+                return ResourceManager.GetString("AppMetadata_PartButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   JSON template (write values in place of `null` and remove the fields you do not change) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Template {
+            get {
+                return ResourceManager.GetString("AppMetadata_Template", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Download how to write the JSON に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_Schema {
+            get {
+                return ResourceManager.GetString("JsonTransfer_Schema", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The description of the data of this screen cannot be created (you do not have permission to read it). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransfer_SchemaUnavailable {
+            get {
+                return ResourceManager.GetString("JsonTransfer_SchemaUnavailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Schema Button Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferSchemaText {
+            get {
+                return ResourceManager.GetString("JsonTransferSchemaText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Schema Button Icon に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferSchemaIcon {
+            get {
+                return ResourceManager.GetString("JsonTransferSchemaIcon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Schema に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction_Schema {
+            get {
+                return ResourceManager.GetString("JsonTransferAction_Schema", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy, Paste and Schema に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string JsonTransferAction_All {
+            get {
+                return ResourceManager.GetString("JsonTransferAction_All", resourceCulture);
             }
         }
     }

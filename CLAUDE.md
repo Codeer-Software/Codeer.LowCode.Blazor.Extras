@@ -314,38 +314,39 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **テスト**: `Test/AuditLog/` (Logger の記録規則/Strict/BestEffort、File/Database (SQLite) Sink、TableGuard、TestServer でミドルウェア 10 本、bulk_submit の対象と失敗)、外部ログインのコールバックは `Test/Auth/ExternalLoginFlowTest` の Audit_*。MVC はテストクラス内にネストしたコントローラを見つけないのでトップレベルに置く。セットアップは `Test/Setup/AuditLogSetupServiceTest`
 
 #### JsonTransferField - JSON 入出力
-- **状態**: 実装済み (docs/JsonTransferField.md, Extras.Designer FieldDocs/JsonTransferFieldDesign.md)。設定はボタンの見た目だけ (`Action` = Both (既定・2 つのボタン) / Copy / Paste、`CopyText` / `CopyIcon` / `PasteText` / `PasteIcon` = 書いたとおりに出す (★「空なら既定」にしない = アイコンだけ・文字だけにできなくなる。既定は文字が空・アイコンに値 = アイコンだけのボタン。title / aria-label に「JSON コピー」「JSON 貼り付け」)、`Variant` = 本体の `ButtonVariant`・既定 OutlineSecondary)。離して置く・色を別にするときは、Copy と Paste のフィールドを 1 つずつ置く。JS の口は `Action` によらず `get` / `set` の両方 (同じモジュールに名前の違うフィールドが複数登録されていたら、対象の指定なしで最初のものを使う)・値を持たない・サーバーの処理なし (ホストの結線なし)
-- **機能**: 置いたモジュールのデータを JSON で出し入れする。人は 2 つのボタン (コピーはクリップボード・書けなければ `ComponentDialog` の入力欄に出す。貼り付けはいつも `ComponentDialog` の入力欄に貼ってもらう = クリップボードを読みに行くとブラウザが許可を求める・断る)、ブラウザを操作するプログラム (AI エージェント) はページの中の JavaScript `window.jsonTransfer` (`list()` / `get(target?)` / `set(json, target?)` → `{ ok, message }`)
+- **状態**: 実装済み (docs/JsonTransferField.md, Extras.Designer FieldDocs/JsonTransferFieldDesign.md)。設定はボタンの見た目だけ (`Action` = Both (既定・コピーと貼り付け) / Copy / Paste / Schema / All、`CopyText` / `CopyIcon` / `PasteText` / `PasteIcon` / `SchemaText` / `SchemaIcon` = 書いたとおりに出す (★「空なら既定」にしない = アイコンだけ・文字だけにできなくなる。既定は文字が空・アイコンに値 = アイコンだけのボタン。title / aria-label に「JSON コピー」「JSON 貼り付け」)、`Variant` = 本体の `ButtonVariant`・既定 OutlineSecondary)。離して置く・色を別にするときは、ボタン 1 つのフィールドを並べる。値を持たない・サーバーの処理なし (ホストの結線なし)
+- **機能**: 置いたモジュールのデータを JSON で出し入れする。コピーはクリップボード (書けなければ `ComponentDialog` の入力欄に出す)。貼り付けはいつも `ComponentDialog` の入力欄 (クリップボードを読みに行くとブラウザが許可を求める・断る)。★入力欄には今の JSON を全部選んだ状態で入れておく = 貼れば置き換わり、クリップボードを読めない AI もここで今の内容を読める
+- **★ページの中の JavaScript の口は持たない** (0.42.0 の `window.jsonTransfer` は廃止。2026-12-26 ユーザー決定): JS の実行は AI や会社の設定で止められることがある。人も AI も同じボタンを使い、AI には CSS セレクタとボタンの名前を教える
+- **スキーマ** (`CreateSchemaAsync`): その画面のモジュールと、行・埋め込みのモジュールの説明。AppMetadataField と同じ `Metadata/AppDocument` が作る (同じ内容)
 - **JSON の形**: モジュールのデータ (`ModuleData`) そのまま = `JsonConverterEx.SerializeObject(Module.GetData())`。Extras で別の形に直さない (フィールドの型ごとの対応表を持たない = 本体・Extras・カスタムのフィールドが全部そのまま通る。2026-12-25 ユーザー決定)
 - **入れる (`JsonTransferField.SetJsonAsync`)**: 先に確かめて、合わなければ何も変えずに理由を返す (`CanApply` が偽 = `IsEnabled` が false・モジュールが表示専用 (編集履歴の復元と同じ条件)・前の反映の途中 / モジュール名が違う / 項目ごとの null (本体は「空にする」と読み、参照するだけの一覧なら全部の行を消す) / 画面に無いフィールド名・項目のデータの型 (`Design.CreateData()` の型) と違う = `Check` がモジュールの設計と突き合わせる。従属レコードの宣言を辿って行の中まで・場所つきの名前 `Items[0].Qty` で返す。本体は型の違うデータを例外にせず値を空にし、無い名前は黙って飛ばすので、先に見ないと `ok` で返ってしまう) → 添付 (`FileFieldData`) を行の中まで外す → `TrimAsync` (下) → 本体 `Module.ApplyRecordAsync(data, null)` (編集履歴の復元と同じ差し替えの手順。システムの項目・リンク越し・書き込み権限なし・参照するだけの一覧は本体が飛ばす)。保存はしない。反映 0 件は失敗として返す
   - ★本体の規則のままでは困る所は、本体に渡す前にデータから外す。外す所は `TrimAsync` の 1 か所 (理由つきで並べてある。足すときもここ)。レビューのたびに「出した JSON をそのまま入れただけで壊れる」経路が見つかった所なので、変えるときは `出したJSONをそのまま入れても何も変わらない` (変更なし・送信なし・読み出しなし) を先に見る
   - 今の値と同じ項目は外す (`IsSame` = JSON にして比べる。本体の値の項目は同じ値なら `SetDataAsync` が何もしないが、そのガードを持たないフィールドもある)。行が今あるものと同じ一覧 (足す行・外す行・入れる項目が無い) は一覧ごと外す (本体は差し替えの最後に必ず `RefreshOwnedRecordsAsync` を呼び、TagField はそこで変更が無くても `OnDataChanged` を上げる)。同じものだけだった JSON は成功で返す。★今ある行に当てた行のデータからは、同じ値の項目を外さない (`isRow`): 本体は値の項目を先に入れるので、一覧の条件が見ている項目を変えた JSON では連動で一覧が読み直され、行は新しい行として足される。外してあると中身の欠けた行が足される
   - 従属レコードの行のデータは、画面に出ているもの (`IsInLayout`) だけを出し入れする (出すときも入れるときも・行の中まで)。レイアウトに置いていない一覧は行を読み込んでいないので `GetData` が空の一覧を返す。それを入れると本体は行を読んで「JSON に無い行」として全部外す (= 取り出した JSON をそのまま入れただけで子の行が全部削除になる)。出す前には、JSON に出る従属レコード (`GetData()` が `IOwnedRecordsData` のもの) を行の中まで読んでおく (`LoadShownRecordsAsync`。行の中の TagField など。★データを持たない Calendar / Gantt / TaskBoard / MarkerList は読まない = これらの `LoadOwnedRecordsAsync` は無条件に読み直して未保存の変更を捨てる)
   - 全部の行を持っていない一覧 (宣言の `HoldsAllRecords` が false) は入れない (2 ページ目で入れると、今のページの行を全部外して JSON の行を新しい行として足す)。SearchField で絞り込んだ一覧は見分けられない (文書に書いてある)
-  - 新しく足す行 (今ある行と Id で突き合わない行。未保存の行も) の中の行のデータは外す (行のモジュールがまだ無いので、出ているか・埋め込みの付け替えにならないかを確かめられない)。未保存の行は往復で末尾に作り直される
+  - 新しく足す行 (今ある行と Id で突き合わない行。未保存の行も) の中の行のデータは外す (行のモジュールがまだ無いので、出ているか・埋め込みの付け替えにならないかを確かめられない)。取り出したときのままの一覧は入れない (`IsSameRowsAsync`。貼り付けの欄に今の JSON が入っているので、ほかの項目だけ書き換えて入れるのが普通の操作)。一覧を書き換えたときは、未保存の行は末尾に作り直される
   - サーバーだけが書く項目 (`IEditHistoryExcludedFieldDesign` = ApprovalFlowField の参照) は外す (今ある行はフィールドから、新しく足す行は行のモジュールの設計から。編集履歴の復元と同じ。入れると画面の承認の操作が別のフローへ向く)
   - 入れる前に外すもの (`TrimAsync` の forApply): 従属レコードとして宣言されていない行のデータ (DbColumn の無い ModuleField は本体が値として `SetDataAsync` する = 中を確かめられず、中の一覧は今の行を全部消して作り直す。参照するだけの一覧・データオーナーの一覧は本体も飛ばす)、ドット名の従属レコード (リンク越しの一覧。本体は従属レコードを名前で除かない)、親が参照する行 (`IsReferencedByOwner` = ModuleField) の Id (違う Id を書くと本体は参照を付け替える)、書き込み権限のない項目 (本体も飛ばすが、残すとその違いを変更ありに数えて、変わっていない一覧まで差し替えの対象になる)
-  - 取り出す方 (コピーのボタン・`get`) は `IsEnabled` / 表示専用を見ない (書けないレコードを無効にするアプリ設定 `WritePermissionDeniedBehavior.Disabled` でも読める)。入れる方だけ `CanApply`
+  - 取り出す方 (コピーのボタン) は `IsEnabled` / 表示専用を見ない (書けないレコードを無効にするアプリ設定 `WritePermissionDeniedBehavior.Disabled` でも読める)。入れる方だけ `CanApply`
   - `CreateData()` が null なのに従属レコードを宣言するフィールド (Gantt / Calendar / TaskBoard / MarkerList) の行は出し入れしない (`GetData` に出ない・書けば型違いで断る。文書に書いてある)
   - 反映の途中の例外 (連動のスクリプトなど) だけは、途中まで反映したまま理由を返す (`JsonTransfer_Failed`)
   - 一覧の差し替えは一覧の CanCreate / CanUpdate / CanDelete を 1 つずつは見ない (本体の `ApplyRecordAsync` の規則 = 編集履歴の復元と同じ。文書に書いてある。Extras の側で一覧の型を見て断ることはしていない)。データオーナーの一覧は従属レコードの宣言が無いので入らない
   - スクリプトのメンバーは無い (`GetJsonAsync` / `SetJsonAsync` は internal。スクリプトは本体の `this.ToJsonObject()` / `SetJsonObject`)
-- **JS の口 (`wwwroot/jsontransfer-interop.js`)**: 画面の部品が描画の後に `register(モジュール名, フィールド名, dotNetRef)` (名前が変わったら登録し直す)、破棄で `unregister`。★JS の読み込みを待っている間に破棄されることがある = 破棄の側はまだ無い登録を外せないので、登録の側が終わってから片付ける (`_registering` / `_disposed` / `ReleaseAsync`。片付けないと、消えた画面の登録がページに残る)。ダイアログの入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。`window.jsonTransfer` はモジュールの読み込みで 1 回だけ作る。画面に出ていないフィールドは登録されない。貼り付けのダイアログは開いたら入力欄にフォーカスを入れる (`focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
+- **ダイアログ**: 入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。開いたら入力欄が自分でフォーカスを入れて全部選ぶ (親の描画の順に頼らない。`wwwroot/jsontransfer-interop.js` の `focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
 - **ファイル**: `Designs/JsonTransferFieldDesign.cs`, `Fields/JsonTransferField.cs` (`JsonTransferResult` 同居), `Components/JsonTransferFieldComponent.razor`, `Components/JsonTransferTextArea.razor`, `wwwroot/jsontransfer-interop.js`, `Extras.SeleniumDrivers/JsonTransferFieldDriver.cs`。Example: `JsonTransferTest` (サイドバー「JsonTransfer」)。テスト: `Test/Fields/JsonTransferFieldTest`
-- **未確認**: ブラウザでの、貼り付けのダイアログ (`window.jsonTransfer` の `set` / `get` は AppMetadataField の確認で動かした)
 
 #### AppMetadataField - アプリの説明 (AI 用)
-- **状態**: 実装済み (docs/AppMetadataField.md, Extras.Designer FieldDocs/AppMetadataFieldDesign.md)。実ブラウザで確認済み (JS の口・ボタン・ダイアログ・ページ移動・JsonTransferField との組)
-- **機能**: ページの中の JavaScript `window.appMetadata` (`guide()` / `modules()` / `describe(module?)`) と、同じ内容をクリップボードに書くボタン。値を持たない・保存に載らない。サーバーに聞くのは `GuideResource` のファイルだけ
+- **状態**: 実装済み (docs/AppMetadataField.md, Extras.Designer FieldDocs/AppMetadataFieldDesign.md)
+- **運用 (2026-12-26 ユーザー決定)**: 人がボタンでファイル (`app-guide.md`) をダウンロード → 手持ちの AI エージェントのフォルダに置く → AI がブラウザで人の代わりに画面を操作する。アプリが更新されたら取り直す。MCP・API は使わない。ページの中の JavaScript の口・クリップボードへのコピーは持たない
+- **ファイルを作る所**: `Metadata/AppDocument` (JsonTransferField のスキーマと共用)。項目 1 つを 1 行の JSON にする (大きいファイルを AI が検索で読めるように)。先頭にアプリのアドレスと作った日時。値を持たない・保存に載らない。サーバーに聞くのは `GuideResource` のファイルだけ
 - **内容**: サーバーのメタデータ API と同じ `Metadata/AppMetadataBuilder`。権限の判定だけがブラウザ版 (`Metadata/ClientMetadataAccess`)。★モジュールは本体の公開の `HasUserReadPermission` (書き込みは条件を入れ替えた設計で聞く)、項目は、権限の設定と名前だけを写した空のモジュールを本体に作らせて `FieldBase.HasUserReadPermission` / `HasUserWritePermission` を読む (独自の条件判定を書かない)。実際のモジュールは作らない (初期化のスクリプトと一覧の読み出しが動く)。`Services` を新しく作るときに画面の `IUIService` を渡さない (`UIService` は最後の `Services` を覚えるので、画面のダイアログが壊れる)
-- **今のページのモジュール**: 本体のスクリプト用 `NavigationService` の URL の 2 つの部分から `ModulePages.FindModuleName` で引く (フィールドを置いたモジュールではない)
-- **jsonTemplate** (`Metadata/JsonTemplate`): 書ける項目のうち `JsonTransferField.SetJsonAsync` が実際に入れるものだけ。入る・入らないは JsonTransferField の `TrimAsync` と同じ (そちらを変えたらここも)
-- **guide** (`Metadata/AppGuide` + リソース `AppMetadata_Guide`): AI がこれだけで動けるように短く保つ。内部用語・DB の名前を書かない。画面を待つコード (`ready`) は、本文の JsonTransferField が遅れて登録されること・アプリの中の移動で前の画面とレコードが残ること・新しいレコードの Id が `@temporary:` で始まることに合わせてある。変えたら実ブラウザで、直接開く・アプリの中の移動の両方を動かす
+- **JSON の見本** (`Metadata/JsonTemplate`): 書ける項目のうち `JsonTransferField.SetJsonAsync` が実際に入れるものだけ。入る・入らないは JsonTransferField の `TrimAsync` と同じ (そちらを変えたらここも)
+- **操作の手順** (リソース `AppMetadata_Guide` = 画面の開き方と目印・`AppMetadata_ModuleGuide` = 項目の読み方・JSON の入れ方・保存): 本体の目印 (`data-module`・`data-name`・`data-system`) の CSS セレクタと、画面に出る名前の両方で書く (セレクタを使えない AI がある)。短く保ち、内部用語・DB の名前を書かない。本体の目印を変えたらここも。変えたら実ブラウザで手順のとおりに動かす
 - **URL** (`ModulePages.Urls`): 開けるページの無いモジュールは null (API・ブラウザ・MCP・AI チャットで共通。推測の URL を組まない)
-- **ModuleNames** は一覧を絞るだけ (`describe` は答える。守りは権限)
+- **ModuleNames** はファイルを短くするだけ (行・埋め込みのモジュールは自動で付く。守りは権限)
 - **設計チェック**: `GuideResource` の有無は `AppMetadataFieldDesign.ResourceExists` (Extras.Designer の初期化が、デザイナの `IAppInfoService` を結線する。headless でも効く)
-- **速さ**: 説明は呼ばれるまで作らない。400 モジュール (WASM・Debug) で最初の `guide()` が約 8 秒 (本体が設計を初めて読み解く時間)・2 回目 0.4 秒・`describe()` 0.06 秒。一覧を作る間は 20 モジュールごとに描画へ譲る
-- **ファイル**: `Designs/AppMetadataFieldDesign.cs`, `Fields/AppMetadataField.cs`, `Components/AppMetadataFieldComponent.razor`, `wwwroot/appmetadata-interop.js`, `Metadata/{ClientMetadataAccess,JsonTemplate,AppGuide}.cs`, `Extras.SeleniumDrivers/AppMetadataFieldDriver.cs`。Example: ヘッダーの `AppMetadataBar` とサイドバー「AppMetadata (受注)」(`AppMetadataTest`)・`Resources/AppGuide.md`。テスト: `Test/RestApi/RestApiMetadataTest.AppMetadataField.cs` (API が返すものとの突き合わせ・見本を入れて保存)
+- **速さ**: 押されるまで作らない。大きいアプリの最初の 1 回は、本体が設計を初めて読み解く時間が掛かる。20 モジュールごとに描画へ譲る
+- **ファイル**: `Designs/AppMetadataFieldDesign.cs`, `Fields/AppMetadataField.cs`, `Components/AppMetadataFieldComponent.razor`, `Metadata/{ClientMetadataAccess,JsonTemplate,AppDocument}.cs`, `Extras.SeleniumDrivers/AppMetadataFieldDriver.cs`。Example: ヘッダーの `AppMetadataBar` とサイドバー「AppMetadata (受注)」(`AppMetadataTest`)・`Resources/AppGuide.md`。テスト: `Test/RestApi/RestApiMetadataTest.AppMetadataField.cs` (API が返すものとの突き合わせ・見本を入れて保存)
 
 #### EnterFocusMoveField - Enterキーでフォーカス移動
 - **状態**: 実装済み (docs/EnterFocusMoveField.md)

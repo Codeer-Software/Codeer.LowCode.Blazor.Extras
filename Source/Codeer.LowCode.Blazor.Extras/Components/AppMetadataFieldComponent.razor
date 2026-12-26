@@ -1,129 +1,40 @@
 @using Codeer.LowCode.Blazor.Components
-@using Codeer.LowCode.Blazor.Components.Dialog
-@using Codeer.LowCode.Blazor.Components.Dialog.BootstrapButtons
 @using Codeer.LowCode.Blazor.Extras.Fields
 @using Codeer.LowCode.Blazor.Extras.Properties
 @using Microsoft.AspNetCore.Components.Web
-@using Microsoft.JSInterop
+@using System.Text
 @inherits FieldComponentBase<AppMetadataField>
-@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
 
-@* data-app-metadata は、ページの HTML を読んだ AI への手がかり。デザインモードでは形だけ出す (押せない) *@
-<div class="d-inline-flex" style="@Field.GetOwnStyleString()" data-system="app-metadata" data-app-metadata="await window.appMetadata.guide()">
-  @if (Field.Design.ShowButton) {
-    <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || _busy)" @onclick="CopyAsync"
-            title="@Resources.AppMetadata_Copy" aria-label="@Resources.AppMetadata_Copy" data-system="app-metadata-copy">
-      @if (!string.IsNullOrEmpty(Field.Design.Icon)) {
-        <i class="@Field.Design.Icon @(string.IsNullOrEmpty(Field.Design.Text) ? null : "me-2")" aria-hidden="true"></i>
-      }
-      <span>@Field.Design.Text</span>
-    </button>
-  }
-  else if (IsDesignMode) {
-    <span class="text-muted small">AppMetadata</span>
-  }
-  @if (!IsDesignMode && Field.Design.ShowButton) {
-    @* クリップボードに書けなかったときだけ、ここから写してもらう *@
-    <ComponentDialog @ref="_dialog" Title="@Resources.AppMetadataField" Buttons="_dialogButtons">
-      <JsonTransferTextArea Message="@Resources.JsonTransfer_CopyFallback" InitialText="@_dialogText" ReadOnly="true" />
-    </ComponentDialog>
-  }
+@* デザインモードでは形だけ出す (押せない) *@
+<div class="d-inline-flex" style="@Field.GetOwnStyleString()" data-system="app-metadata">
+  <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || _busy)" @onclick="DownloadAsync"
+          title="@Resources.AppMetadata_Download" aria-label="@Resources.AppMetadata_Download" data-system="app-metadata-download">
+    @if (!string.IsNullOrEmpty(Field.Design.Icon)) {
+      <i class="@Field.Design.Icon @(string.IsNullOrEmpty(Field.Design.Text) ? null : "me-2")" aria-hidden="true"></i>
+    }
+    <span>@Field.Design.Text</span>
+  </button>
 </div>
 
 @code {
-  IJSObjectReference? _jsModule;
-  DotNetObjectReference<AppMetadataFieldComponent>? _dotNetRef;
-  int? _registeredId;
-  bool _registering;
-  bool _disposed;
   bool _busy;
-
-  ComponentDialog? _dialog;
-  readonly DialogButton[] _dialogButtons = [new PrimaryButton(Resources.JsonTransfer_Close, true)];
-  string _dialogText = string.Empty;
 
   bool IsDesignMode => Field.Services.AppInfoService.IsDesignMode;
 
-  //ページの中の JavaScript の口 (window.appMetadata) に登録する。説明は呼ばれるまで作らない
-  protected override async Task OnAfterRenderAsync(bool firstRender)
-  {
-    await base.OnAfterRenderAsync(firstRender);
-    if (IsDesignMode || _registeredId != null || _registering || _disposed) return;
-
-    _registering = true;
-    try
-    {
-      _jsModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", ExtrasContent.Path("appmetadata-interop.js"));
-      _dotNetRef ??= DotNetObjectReference.Create(this);
-      if (!_disposed) _registeredId = await _jsModule.InvokeAsync<int>("register", _dotNetRef);
-    }
-    catch (JSException) { }
-    catch (JSDisconnectedException) { }
-    catch (OperationCanceledException) { }
-    finally
-    {
-      _registering = false;
-      //読み込みを待っている間に破棄されたら、ここで片付ける (破棄の側は、まだ無かったものを片付けられていない)
-      if (_disposed) await ReleaseAsync();
-    }
-  }
-
-  //ページの中の JavaScript (window.appMetadata) から。戻り値は [内容, 断った理由] (どちらかが null)
-  [JSInvokable]
-  public async Task<string?[]> Guide() => [await Field.GetGuideAsync(), null];
-
-  [JSInvokable]
-  public async Task<string?[]> Modules() => [await Field.GetModulesAsync(), null];
-
-  [JSInvokable]
-  public async Task<string?[]> Describe(string? module)
-  {
-    var result = await Field.DescribeAsync(module);
-    return [result.Text, result.Error];
-  }
-
-  async Task CopyAsync()
+  async Task DownloadAsync()
   {
     if (IsDesignMode || _busy) return;
     _busy = true;
     try
     {
-      var text = await Field.GetTextAsync();
-      if (await new ScriptObjects.Clipboard { Services = Field.Services }.CopyAsync(text))
-      {
-        await Field.Services.UIService.NotifySuccess(Resources.AppMetadata_Copied);
-        return;
-      }
-      if (_dialog == null) return;
-      _dialogText = text;
-      StateHasChanged();
-      await _dialog.ShowDialogAsync();
+      var text = await Field.CreateDocumentAsync(NavigationManager.BaseUri);
+      if (await Field.Services.UIService.DownloadFile(new MemoryStream(Encoding.UTF8.GetBytes(text)), "app-guide.md"))
+        await Field.Services.UIService.NotifySuccess(Resources.AppMetadata_Downloaded);
     }
     finally
     {
       _busy = false;
     }
-  }
-
-  async Task ReleaseAsync()
-  {
-    var module = _jsModule;
-    _jsModule = null;
-    if (module != null)
-    {
-      try { if (_registeredId != null) await module.InvokeVoidAsync("unregister", _registeredId); } catch { }
-      try { await module.DisposeAsync(); } catch { }
-    }
-    _registeredId = null;
-    _dotNetRef?.Dispose();
-    _dotNetRef = null;
-  }
-
-  public override async ValueTask DisposeAsync()
-  {
-    _disposed = true;
-    //登録の途中なら、登録の側が終わってから片付ける
-    if (!_registering) await ReleaseAsync();
-    await base.DisposeAsync();
   }
 }
