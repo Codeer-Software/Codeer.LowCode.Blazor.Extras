@@ -52,7 +52,16 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         /// </summary>
         public static (string? List, string? Detail)? Urls(IPageFrameDesigns pageFrames, ModuleDesign module)
         {
-            string? list = null, detail = null;
+            var pages = OpenPages(pageFrames, module).ToList();
+            var (list, detail) = (pages.Select(e => e.List).FirstOrDefault(e => e != null), pages.Select(e => e.Detail).FirstOrDefault(e => e != null));
+            return list == null && detail == null ? null : (list, detail);
+        }
+
+        /// <summary>
+        /// モジュールを開けるページの全部。Link = メニューなどに置いてある設定、Opened = 開いたときに使われるページの設定 (違うことがある)。
+        /// </summary>
+        public static IEnumerable<(PageFrameDesign Frame, ModulePageDesign Link, ModulePageDesign Opened, string? List, string? Detail)> OpenPages(IPageFrameDesigns pageFrames, ModuleDesign module)
+        {
             foreach (var (frame, page) in Pages(pageFrames, module))
             {
                 var frameName = string.IsNullOrEmpty(page.PageFrame) ? frame.Name : page.PageFrame;
@@ -61,16 +70,18 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 if (FindPage(pageFrames, frameName, segment) is not { } opened || opened.Module != module.Name) continue;
                 var url = "/" + frameName + "/" + segment;
                 var showsList = ShowsList(opened, module);
-                if (showsList) list ??= url;
-                if (opened.ModulePageType == ModulePageType.List) continue;
-                if (FieldRules.IdField(module) != null) detail ??= url + "/{Id}";
-                else if (!showsList) detail ??= url;
+                string? detail = null;
+                if (opened.ModulePageType != ModulePageType.List)
+                {
+                    if (FieldRules.IdField(module) != null) detail = url + "/{Id}";
+                    else if (!showsList) detail = url;
+                }
+                yield return (frame, page, opened, showsList ? url : null, detail);
             }
-            return list == null && detail == null ? null : (list, detail);
         }
 
         //Id の無い URL で一覧が出るか (出なければ詳細)。本体のページと同じ判定
-        static bool ShowsList(ModulePageDesign page, ModuleDesign module) => page.ModulePageType switch
+        public static bool ShowsList(ModulePageDesign page, ModuleDesign module) => page.ModulePageType switch
         {
             ModulePageType.ListToDetail or ModulePageType.List => true,
             ModulePageType.Auto => page.ListPageDesign.ListFieldDesign is not ListFieldDesign list

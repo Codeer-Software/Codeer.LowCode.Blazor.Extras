@@ -92,7 +92,7 @@
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.TextFieldDesign"
     },
     {
-      "Text": "「JSON 貼り付け」の入力欄には、今の画面のデータの JSON が入っています。人も AI も、書き換えるか貼り付けて入れます。",
+      "Text": "「JSON 貼り付け」の入力欄には、今の画面のデータの JSON が入っています。書き換えるか貼り付けて入れます。",
       "Icon": "",
       "IsHtml": false,
       "Style": "Default",

@@ -80,6 +80,28 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             return (await GetAccessAsync(module)).CanRead ? await access.CanReadAsync(module, field) : await access.CanWriteAsync(module, field);
         }
 
+        /// <summary>画面に置いた項目 (リンク越しの項目は、リンクを辿った先の項目) と、それを持つモジュール。無い・現在のユーザーに説明しない項目なら null。</summary>
+        public async Task<(ModuleDesign Module, FieldDesignBase Field)?> FindPlacedAsync(ModuleDesign module, string name)
+        {
+            //リンク越しの項目も、置いたモジュールの権限の設定は名前の全体で効く
+            if (!await CanShowAsync(module, name)) return null;
+            var path = name.Split('.');
+            for (var i = 0; ; i++)
+            {
+                if (module.Fields.FirstOrDefault(e => e.Name == path[i]) is not { } field || !await CanShowAsync(module, field.Name)) return null;
+                if (i == path.Length - 1) return (module, field);
+                var target = field switch
+                {
+                    LinkFieldDesign link => link.SearchCondition.ModuleName,
+                    SelectFieldDesign select => select.SearchCondition.ModuleName,
+                    ModuleFieldDesign embedded => embedded.ModuleName,
+                    _ => ChildRecords.Of(design, field)?.Module.Name,
+                };
+                if (await FindVisibleAsync(target) is not { } next || !(await GetAccessAsync(next)).CanRead) return null;
+                module = next;
+            }
+        }
+
         //説明する項目の名前だけ。1 つも無ければ null
         async Task<List<string>?> NamesAsync(ModuleDesign module, IEnumerable<string> names)
         {
@@ -268,7 +290,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
 
         static readonly BooleanFieldDesign _boolean = new();
 
-        static string TypeName(FieldDesignBase field) => field switch
+        /// <summary>1 つの値を持つ項目の型の名前。</summary>
+        public static string TypeName(FieldDesignBase field) => field switch
         {
             IdFieldDesign => FieldTypes.Id,
             SelectFieldDesign => FieldTypes.Select,

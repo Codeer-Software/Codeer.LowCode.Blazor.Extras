@@ -86,7 +86,7 @@
     try
     {
       //クリップボードは読みに行かない (ブラウザが許可を求める・断る)。入力欄に利用者が自分で貼る。
-      //今の JSON を全部選んだ状態で入れておく: 貼れば置き換わり、クリップボードを読めない AI もここで今の内容を読める
+      //今の JSON を全部選んだ状態で入れておく: 貼れば置き換わり、クリップボードを読めなくてもここで今の内容を読める
       var button = await ShowTextDialogAsync(Resources.JsonTransfer_PasteMessage, await Field.GetJsonAsync(), false,
         [new PrimaryButton(Resources.JsonTransfer_Paste), new SecondaryButton(Resources.JsonTransfer_Cancel)]);
       if (button != Resources.JsonTransfer_Paste) return;

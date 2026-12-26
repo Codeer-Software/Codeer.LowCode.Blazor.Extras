@@ -9,11 +9,11 @@ using Codeer.LowCode.Blazor.Repository.Design;
 namespace Codeer.LowCode.Blazor.Extras.Designs
 {
     /// <summary>
-    /// アプリの説明 (モジュールの一覧・項目の意味・入れられる値・データの JSON の見本・画面の操作のしかた) を、1 つのファイルでダウンロードするボタン。リソースのフォルダを指定すると、その中身と合わせた zip になる。
-    /// 利用者は、ブラウザを操作する AI エージェントのフォルダにそのファイルを置いて使う。
+    /// アプリ全体のメタデータ (画面の一覧・画面ごとの項目の並び・項目のスキーマ・画面の操作のしかた) を、まとめてダウンロードするボタン。
+    /// ファイルはモジュールごとに分かれていて、1 つの zip になる。リソースのフォルダを指定すると、その中身も入る。
     /// どこに置いても内容は同じ。値を持たないフィールド。
     /// </summary>
-    [ToolboxIcon(PackIconMaterialKind = "RobotOutline")]
+    [ToolboxIcon(PackIconMaterialKind = "FileDocumentOutline")]
     [Designer(DisplayName = "$AppMetadataField")]
     [IgnoreBaseProperties(nameof(IgnoreModification), nameof(OnValidateInput))]
     public class AppMetadataFieldDesign() : FieldDesignBase(typeof(AppMetadataFieldDesign).FullName!)
@@ -36,17 +36,17 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
 
         /// <summary>ボタンのアイコン。空ならアイコンを出さない。</summary>
         [Designer(Index = 2, CandidateType = CandidateType.Icon, DisplayName = "$AppMetadataIcon")]
-        public string Icon { get; set; } = "bi bi-robot";
+        public string Icon { get; set; } = "bi bi-file-earmark-zip";
 
         /// <summary>ボタンの色と形 (本体のボタンと同じ)。</summary>
         [Designer(Index = 3, DisplayName = "$AppMetadataVariant")]
         public ButtonVariant Variant { get; set; } = ButtonVariant.OutlineSecondary;
 
-        /// <summary>業務の説明 (Resources の Markdown のファイル)。ファイルの先頭にそのまま載る。</summary>
+        /// <summary>業務の説明 (Resources の Markdown のファイル)。app-metadata.md の先頭にそのまま載る。</summary>
         [Designer(Index = 4, CandidateType = CandidateType.Resource, DisplayName = "$AppMetadataGuideResource")]
         public string GuideResource { get; set; } = string.Empty;
 
-        /// <summary>一緒に入れるフォルダ (Resources からの相対パス。サブフォルダの中も入る)。AI への指示・業務の資料・見本など。空なら説明のファイルだけ。</summary>
+        /// <summary>一緒に入れるフォルダ (Resources からの相対パス。サブフォルダの中も入る)。業務の資料・手順書・見本など。空ならメタデータのファイルだけ。</summary>
         [Designer(Index = 5, DisplayName = "$AppMetadataResourceFolder")]
         public string ResourceFolder { get; set; } = string.Empty;
 

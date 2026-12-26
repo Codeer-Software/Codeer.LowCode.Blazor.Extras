@@ -9,9 +9,8 @@ using System.Text.Json.Nodes;
 namespace Codeer.LowCode.Blazor.Extras.Metadata
 {
     /// <summary>
-    /// ブラウザを操作する AI に渡す説明のファイル (Markdown)。ブラウザが持っている設計と現在のユーザーの権限から作る (サーバーに聞かない)。
-    /// アプリの全部 (AppMetadataField) と、1 つの画面の分 (JsonTransferField のスキーマ) があり、モジュールの説明の形は同じ。
-    /// 操作のしかたは、画面の目印 (CSS セレクタ) とボタンの名前で書く。
+    /// アプリのメタデータの文書 (Markdown)。ブラウザが持っている設計と現在のユーザーの権限から作る (サーバーに聞かない)。
+    /// アプリの全部 (AppMetadataField。大きくなるのでモジュールごとのファイルに分ける) と、1 つの画面の分 (JsonTransferField のスキーマ) があり、モジュールの説明の形は同じ。
     /// </summary>
     internal sealed class AppDocument(Codeer.LowCode.Blazor.RequestInterfaces.Services services, string baseUri)
     {
@@ -19,25 +18,50 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
 
         DesignData Design => services.AppInfoService.GetDesignData();
 
-        /// <summary>アプリの説明。</summary>
+        /// <summary>アプリの全部。先頭が入口のファイル。</summary>
         /// <param name="business">業務の説明 (設計者が書いた Markdown)</param>
         /// <param name="moduleNames">載せるモジュール。空なら、使えるものの全部。一覧の行・埋め込みのモジュールは、書いていなくても載せる</param>
-        /// <param name="files">この説明と一緒に渡すファイルの名前</param>
-        public async Task<string> CreateAsync(string? business, IReadOnlyList<string> moduleNames, IReadOnlyList<string> files)
+        /// <param name="files">一緒に渡すファイルの名前</param>
+        public async Task<List<(string Name, string Text)>> CreateFilesAsync(string? business, IReadOnlyList<string> moduleNames, IReadOnlyList<string> files)
         {
             var builder = CreateBuilder();
+            var screens = new ScreenDocument(Design, builder);
             var names = (moduleNames.Count != 0 ? moduleNames : Design.Modules.GetModuleNames()).Distinct().ToList();
-            var modules = await DescribeAsync(builder, names);
+            var modules = await DescribeAsync(builder, screens, names);
+
+            var list = new List<(string Name, string Text)> { (GuideName, CreateGuide()) };
+            for (var i = 0; i < modules.Count; i++)
+            {
+                if (i % 20 == 19) await Task.Delay(1); //画面の描画に譲る
+                var part = new StringBuilder();
+                await AppendModuleAsync(part, builder, screens, modules[i], "#");
+                list.Add(($"{ModuleFolder}/{modules[i].Name}.md", part.ToString()));
+            }
 
             var text = new StringBuilder();
             text.Append("# ").Append(Properties.Resources.AppMetadata_Title).Append("\n\n");
             AppendSource(text);
             if (!string.IsNullOrWhiteSpace(business)) text.Append(business.ReplaceLineEndings("\n").Trim()).Append("\n\n---\n\n");
+            Append(text, string.Format(Properties.Resources.AppMetadata_Contents, GuideName, ModuleFolder));
+            //同じ名前なら、作った方が入る
+            files = files.Except(list.Select(e => e.Name).Append(EntryName), StringComparer.OrdinalIgnoreCase).ToList();
             if (files.Count != 0) Append(text, string.Format(Properties.Resources.AppMetadata_Files, string.Join("\n", files.Select(e => $"- `{e}`"))));
+            screens.AppendPages(text, modules);
+            AppendList(text, modules);
+            list.Insert(0, (EntryName, text.ToString()));
+            return list;
+        }
+
+        const string EntryName = "app-metadata.md";
+        const string GuideName = "operation-guide.md";
+        const string ModuleFolder = "modules";
+
+        static string CreateGuide()
+        {
+            var text = new StringBuilder();
+            text.Append("# ").Append(Properties.Resources.AppMetadata_GuideTitle).Append("\n\n");
             Append(text, Properties.Resources.AppMetadata_Guide);
             Append(text, Properties.Resources.AppMetadata_ModuleGuide);
-            AppendList(text, modules);
-            foreach (var module in modules) await AppendModuleAsync(text, builder, module);
             return text.ToString();
         }
 
@@ -45,14 +69,15 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         public async Task<string?> CreateAsync(string moduleName)
         {
             var builder = CreateBuilder();
-            var modules = await DescribeAsync(builder, [moduleName]);
+            var screens = new ScreenDocument(Design, builder);
+            var modules = await DescribeAsync(builder, screens, [moduleName]);
             if (modules.FirstOrDefault()?.Name != moduleName) return null;
 
             var text = new StringBuilder();
             text.Append("# ").Append(string.Format(Properties.Resources.AppMetadata_ModuleTitle, modules[0].Title ?? moduleName)).Append("\n\n");
             AppendSource(text);
             Append(text, Properties.Resources.AppMetadata_ModuleGuide);
-            foreach (var module in modules) await AppendModuleAsync(text, builder, module);
+            foreach (var module in modules) await AppendModuleAsync(text, builder, screens, module, "##");
             return text.ToString();
         }
 
@@ -63,7 +88,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         void AppendSource(StringBuilder text) => Append(text, string.Format(Properties.Resources.AppMetadata_Source, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), baseUri.TrimEnd('/'))); //モジュールの url は / で始まる
 
         //名前の順に説明を集める。後ろに、一覧の行・埋め込みに使うモジュールを足す
-        async Task<List<ModuleMetadata>> DescribeAsync(AppMetadataBuilder builder, List<string> names)
+        static async Task<List<ModuleMetadata>> DescribeAsync(AppMetadataBuilder builder, ScreenDocument screens, List<string> names)
         {
             var list = new List<ModuleMetadata>();
             var known = names.ToHashSet();
@@ -73,7 +98,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 if (i % 20 == 19) await Task.Delay(1);
                 if (await builder.DescribeAsync(names[i]) is not { } module) continue;
                 list.Add(module);
-                names.AddRange((module.Fields ?? []).Select(e => e.List is { Fields: null } rows ? rows.Module : e.Module).OfType<string>().Where(known.Add));
+                names.AddRange((module.Fields ?? []).Select(e => e.List is { Fields: null } rows ? rows.Module : e.Module).OfType<string>().Concat(await screens.FindShownModulesAsync(module.Name)).Where(known.Add));
             }
             return list;
         }
@@ -82,16 +107,19 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         {
             text.Append("## ").Append(Properties.Resources.AppMetadata_ModulesTitle).Append("\n\n");
             text.Append(Properties.Resources.AppMetadata_ModulesHeader).Append("\n|---|---|---|---|\n");
-            foreach (var module in modules) text.Append($"| {Cell(module.Name)} | {Cell(module.Title)} | {Cell(module.Url?.List ?? module.Url?.Detail)} | {Operations(module)} |\n");
+            foreach (var module in modules) text.Append($"| [{Cell(module.Name)}]({ModuleFolder}/{module.Name}.md) | {Cell(module.Title)} | {Cell(module.Url?.List ?? module.Url?.Detail)} | {Operations(module)} |\n");
             text.Append('\n');
         }
 
-        async Task AppendModuleAsync(StringBuilder text, AppMetadataBuilder builder, ModuleMetadata module)
+        async Task AppendModuleAsync(StringBuilder text, AppMetadataBuilder builder, ScreenDocument screens, ModuleMetadata module, string heading)
         {
-            text.Append("## ").Append(module.Name);
+            text.Append(heading).Append(' ').Append(module.Name);
             if (module.Title != null) text.Append(" (").Append(module.Title.ReplaceLineEndings(" ")).Append(')');
             text.Append("\n\n");
 
+            heading += "#";
+            await screens.AppendAsync(text, module, heading);
+            text.Append(heading).Append(' ').Append(Properties.Resources.AppMetadata_FieldsTitle).Append("\n\n");
             var json = JsonSerializer.SerializeToNode(module, _options)!.AsObject();
             AppendJson(text, json, "fields");
 
@@ -99,14 +127,15 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             if (parts.Count != 0)
             {
                 //ヘッダーなどに同じ名前のものがあっても、この画面の方を指すように
-                var page = module.Url?.Detail != null ? $"[data-module='{module.Name}'] " : string.Empty;
+                var pages = screens.FindPageItems(Design.Modules.Find(module.Name)!);
+                text.Append(heading).Append(' ').Append(Properties.Resources.AppMetadata_PartsTitle).Append("\n\n");
                 text.Append(Properties.Resources.AppMetadata_PartsHeader).Append("\n|---|---|---|\n");
-                foreach (var (name, button, kind, label) in parts) text.Append($"| `{page}[data-name='{name}'] {button}` | {kind} | {Cell(label)} |\n");
+                foreach (var (name, button, kind, label) in parts) text.Append($"| `{(pages.TryGetValue(name, out var page) ? page + " " : null)}[data-name='{name}'] {button}` | {kind} | {Cell(label)} |\n");
                 text.Append('\n');
             }
             if (await JsonTemplate.CreateAsync(Design, builder, module) is { } template)
             {
-                text.Append(Properties.Resources.AppMetadata_Template).Append("\n\n");
+                text.Append(heading).Append(' ').Append(Properties.Resources.AppMetadata_Template).Append("\n\n");
                 AppendJson(text, template, "Fields");
             }
         }

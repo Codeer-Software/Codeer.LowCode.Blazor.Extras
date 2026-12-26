@@ -11,7 +11,7 @@ using System.Text;
 namespace Codeer.LowCode.Blazor.Extras.Fields
 {
     /// <summary>
-    /// アプリの説明のファイルを作る (<see cref="AppDocument"/>)。サーバーに聞くのは、業務の説明のファイルと、一緒に入れるフォルダの中身だけ。
+    /// アプリのメタデータのファイルを作る (<see cref="AppDocument"/>)。サーバーに聞くのは、業務の説明のファイルと、一緒に入れるフォルダの中身だけ。
     /// </summary>
     public class AppMetadataField(AppMetadataFieldDesign design) : FieldBase<AppMetadataFieldDesign>(design)
     {
@@ -29,48 +29,45 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         [ScriptHide]
         public override Task InitializeDataAsync(FieldDataBase? fieldDataBase) => Task.CompletedTask;
 
-        const string DocumentName = "app-guide.md";
-
-        /// <summary>
-        /// ダウンロードするファイル。アプリの説明 (Markdown) だけか、一緒に入れるフォルダがあれば、その中身と合わせた zip。
-        /// フォルダを読めなければ null (足りないまま渡さない)。
-        /// </summary>
+        /// <summary>ダウンロードするファイル (zip)。アプリのメタデータと、一緒に入れるフォルダの中身。フォルダを読めなければ null (足りないまま渡さない)。</summary>
         /// <param name="baseUri">アプリのアドレス</param>
         internal async Task<(string Name, MemoryStream Content)?> CreateFileAsync(string baseUri)
         {
-            if (string.IsNullOrEmpty(Design.ResourceFolder)) return (DocumentName, new MemoryStream(Encoding.UTF8.GetBytes(await CreateDocumentAsync(baseUri, []))));
-
-            if (await ReadFolderAsync() is not { } files) return null;
-            files.Insert(0, (DocumentName, Encoding.UTF8.GetBytes(await CreateDocumentAsync(baseUri, files.Select(e => e.Name).ToList()))));
+            List<(string Name, byte[] Content)> added = [];
+            if (!string.IsNullOrEmpty(Design.ResourceFolder))
+            {
+                if (await ReadFolderAsync() is not { } files) return null;
+                added = files;
+            }
+            var documents = await new AppDocument(Services, baseUri).CreateFilesAsync(await ReadBusinessGuideAsync(), Design.ModuleNames, added.Select(e => e.Name).ToList());
             var content = new MemoryStream();
             using (var zip = new ZipArchive(content, ZipArchiveMode.Create, leaveOpen: true))
             {
-                foreach (var file in files)
+                //同じ名前なら、作った方を入れる
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in documents.Select(e => (e.Name, Content: Encoding.UTF8.GetBytes(e.Text))).Concat(added))
                 {
+                    if (!names.Add(file.Name)) continue;
                     using var entry = zip.CreateEntry(file.Name).Open();
                     entry.Write(file.Content);
                 }
             }
             content.Position = 0;
-            return ("app-guide.zip", content);
+            return ("app-metadata.zip", content);
         }
 
-        async Task<string> CreateDocumentAsync(string baseUri, IReadOnlyList<string> files)
-            => await new AppDocument(Services, baseUri).CreateAsync(await ReadBusinessGuideAsync(), Design.ModuleNames, files);
-
-        //一緒に入れるフォルダの中身 (名前はフォルダからの相対パス)。無い・読めないなら null
+        //一緒に入れるフォルダの中身 (名前は、フォルダの名前から始まる相対パス)。無い・読めないなら null
         async Task<List<(string Name, byte[] Content)>?> ReadFolderAsync()
         {
             var folder = Design.ResourceFolder.Replace('\\', '/').Trim('/');
+            var root = folder[(folder.LastIndexOf('/') + 1)..];
             try
             {
                 if (await Services.AppInfoService.GetResourcePathsAsync(folder) is not { Count: > 0 } paths) return null;
                 var files = new List<(string Name, byte[] Content)>();
                 foreach (var path in paths)
                 {
-                    var name = path[folder.Length..].TrimStart('/');
-                    //同じ名前なら、作った説明の方を入れる
-                    if (string.Equals(name, DocumentName, StringComparison.OrdinalIgnoreCase)) continue;
+                    var name = root + "/" + path[folder.Length..].TrimStart('/');
                     using var stream = await Services.AppInfoService.GetResourceAsync(path);
                     if (stream == null) return null;
                     files.Add((name, stream.ToArray()));

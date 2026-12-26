@@ -2209,7 +2209,7 @@
     <value>バリアント</value>
   </data>
   <data name="AppMetadataField" xml:space="preserve">
-    <value>アプリの説明 (AI 用)</value>
+    <value>アプリのメタデータ</value>
   </data>
   <data name="AppMetadataText" xml:space="preserve">
     <value>文字</value>
@@ -2254,59 +2254,106 @@
     <value>削除</value>
   </data>
   <data name="AppMetadata_Guide" xml:space="preserve">
-    <value>このファイルは、ブラウザで画面を操作する AI のためのものです。最初に全部を読む必要はありません。使うモジュールの所 (`## モジュール名`) を探して読みます。
+    <value>## 今出ている画面を見分ける
+
+画面のどの部分が、どのモジュールのものかは、要素の目印で分かります。分かったら、`modules/モジュール名.md` の、その節を見ます。
+
+| 画面にある要素 | モジュール | 見る節 |
+|---|---|---|
+| `[data-module='…']` | 属性の値 | 1 件の画面 (どのレイアウトかは「開くアドレス」) |
+| `[list-module='…']` | 属性の値 | 検索欄 (`[data-system='search-field']` の中) と、一覧の列 (`[data-system='list-field']` の中) |
+| `[data-system='module-dialog']` (ダイアログ・横から出るパネル) | `data-module-design` の値 | 1 件の画面 (名前の付いたレイアウトのこともある。出ている項目で見分ける) |
+| `.modal.show` の中に `[data-system='ok-button']` (リンクの相手を選ぶ画面) | 開いたリンクの項目の `→` | 一覧の列と、検索欄 |
+| 項目 `[data-name='…']` の中に出ている一覧・埋め込み・検索欄 | その項目の `→` | `→` にあるレイアウト |
+| `[data-system='module-popup']` (その場に出る小さい画面) | `data-module-design` の値 | 1 件の画面 (同じ) |
+| `[data-system='topbar']`・`[data-system='sidebar']` (幅の狭い画面では、サイドバーは `[data-system='mobile_topbar']` の中) | `app-metadata.md` の画面の一覧にある | 1 件の画面 |
+| `[data-system='message-box']` (確認・知らせ) | 無い | 文は `.modal-body`、ボタンは `.modal-footer button` |
+| `[data-system='component-dialog']` (JSON 貼り付けなど、部品の画面) | 無い | 題は `.modal-title`、ボタンは `.modal-footer button` |
+
+- ダイアログが出ている間は、後ろの画面は操作できない (要素は残っている)。重なっているときは、いちばん手前のものを先に終わらせる
+- ダイアログを閉じるのは、`.modal-footer button` (横から出るパネルは `.panel-footer button`) か、右上の `button.btn-close`
 
 ## 画面を開く
 
-モジュールは、画面とデータの単位です。画面のアドレスは、先頭に書いたアプリのアドレスに、モジュールの `url` をつないだものです。
+モジュールは、画面とデータの単位です。画面のアドレスは、`app-metadata.md` にあるアプリのアドレスに、モジュールの `url` をつないだものです。
 
 - `url.list` は一覧、`url.detail` は 1 件の画面 (無い方は、その画面が無い)。`{Id}` にレコードの Id を入れる (URL エンコードする)。新しいレコードは `-`
 - Id が分からないときは、一覧の画面で探す。1 件を開くリンクのある行では、リンクの末尾が Id。リンクの無い行は、行の中のボタンなどで開くと、開いた画面のアドレスの末尾が Id。件数が多いときは、検索欄で絞るかページを送る
 
 ## 画面の目印
 
-要素は、次の CSS セレクタで指せます。セレクタを使えないときは、画面に出ている名前 (項目の `label`・ボタンの文字) で探します。文字の無いボタンは、`aria-label` か `title` に名前があることがあります。
+画面の要素は、画面に出ている名前 (項目の `label`・ボタンの文字) で見分けます。文字の無いボタンは、`aria-label` か `title` に名前があることがあります。CSS セレクタで指すときは、次のものを使えます。
 
 | 対象 | CSS セレクタ |
 |---|---|
 | 1 件の画面 | `[data-module='モジュール名']` (出るまで待つ) |
 | 項目の入力欄 | `[data-module='モジュール名'] [data-name='項目名']` の中の `input` / `select` / `textarea` |
-| 画面の中の一覧の行 | `[data-name='一覧の項目名']` の中の `tbody tr`。表の形でない一覧は `.detail-container > .detail` か `.tile-container > .tile`。行の項目は、その中の `[data-name='項目名']` |
+| 画面の中の一覧の行 | `[data-name='一覧の項目名']` の中の `tbody tr`。表の形でない一覧は `.detail-container &gt; .detail` か `.tile-container &gt; .tile`。行の項目は、その中の `[data-name='項目名']` |
 | 画面の中の一覧に行を足す・外す | `[data-name='一覧の項目名']` の中の `button[data-system='create']`・`button[data-system='delete']` |
 | 一覧の画面の表・検索欄・新規作成 | `[data-system='list-field']`・`[data-system='search-field']`・`a[data-system='create']` |
 | 入力の誤り | `.invalid-feedback` |
-| 知らせの画面 | `[data-system='message-box']` |
 
 - 同じ名前の項目が、ヘッダーや一覧の行の中にもあることがある。画面の項目は、`[data-module='モジュール名']` の中で、一覧の外にある方
-- 表の一覧では、1 件が 2 つ以上の `tr` になることも、小計の `tr` が混ざることもある。行の数は、下の JSON で確かめる</value>
+- 表の一覧では、1 件が 2 つ以上の `tr` になることも、小計の `tr` が混ざることもある。行の数は、下の JSON で確かめる
+
+## 一覧で探す
+
+一覧の画面の検索欄は、閉じていることがあります。
+
+1. `[data-system='search-field'] button[data-system='expander']` があって `aria-expanded` が `false` なら、押して開く
+2. 検索欄の項目に値を入れて、`[data-system='search']` を押す。条件を消すのは `[data-system='clear']`。項目の横の選択は、合わせ方 (含む・等しいなど)
+3. 結果は `[data-system='list-field']` の中の表に出る。ページを送るのは `.pagination a.page-link` (`›` が次)
+
+項目の中の検索欄と一覧も同じです (`[data-name='検索の項目名']`・`[data-name='一覧の項目名']` の中)。
+
+## リンクの相手を選ぶ
+
+1. リンクの項目の中の、虫めがねのボタン (`[data-name='項目名'] button:has(.bi-search)`) を押す。アプリによっては、別のダイアログが出る
+2. 開いた `.modal.show` の中で、必要なら検索する (上と同じ)
+3. 選ぶ行 (`.modal.show [data-system='list-field'] tbody tr`) を押して、`.modal.show [data-system='ok-button']` を押す。やめるのは `[data-system='cancel-button']`</value>
   </data>
   <data name="AppMetadata_Download" xml:space="preserve">
-    <value>AI 用のアプリの説明をダウンロード</value>
+    <value>アプリのメタデータをダウンロード</value>
   </data>
   <data name="AppMetadata_Downloaded" xml:space="preserve">
-    <value>ダウンロードしました。AI エージェントのフォルダに置いて使います。アプリが更新されたら、取り直してください。</value>
+    <value>ダウンロードしました。zip を展開して使います。アプリが更新されたら、取り直してください。</value>
   </data>
   <data name="AppMetadata_Title" xml:space="preserve">
-    <value>アプリの説明 (AI エージェント用)</value>
+    <value>アプリのメタデータ</value>
   </data>
   <data name="AppMetadata_ModuleTitle" xml:space="preserve">
-    <value>{0} のデータの書き方 (AI エージェント用)</value>
+    <value>{0} の画面と項目</value>
   </data>
   <data name="AppMetadata_Source" xml:space="preserve">
     <value>- アプリのアドレス: {1}
-- 作った日時: {0}。アプリが更新されると古くなる。画面と合わないときは、同じボタンで取り直してもらう
+- 作った日時: {0}。アプリが更新されると古くなるので、画面と合わないときは取り直す
 - ダウンロードした人が使えるものだけが載っている</value>
   </data>
   <data name="AppMetadata_ModuleGuide" xml:space="preserve">
-    <value>## 項目の説明の読み方
+    <value>## 画面の説明の読み方
+
+「1 件の画面」「一覧の列」「検索欄」は、画面に並んでいる順に書いてあります。1 行が画面の 1 行で、` ｜ ` が横の区切りです。タブと折りたたみの中は字下げしてあります。
+
+- 「タブ「…」」の中の項目は、そのタブを選ぶまで画面に無い。`[data-system='tab'] a.nav-link` のうち、文字がタブの名前のものを押す
+- 「折りたたみ「…」」が閉じているときは (`button[data-system='expander']` の `aria-expanded` が `false`)、押して開く
+- 「画面の上の帯」「画面の下の帯」の中の項目は、`CSS:` の行ではなく、そこに書いてある場所の中にある (`main &gt; header [data-name='項目名']` など)。ダイアログに出たときも同じ。ほかの画面の中に出たときは、その中にある
+- 1 つの項目は `` `項目名` 画面に出る文字 [種類] ``。`項目名` は、モジュールの「項目」にある名前と同じ
+- `画面だけ` はレコードとして保存されない項目、`読み取り専用` はその画面では書けない項目
+- `` `リンクの項目名.項目名` `` は、リンク先のレコードの項目
+- `→` は、その中に出るモジュールとレイアウト (検索欄の `→` は、結果を出す一覧。リンクの `→` は、相手を選ぶ画面に出るもの)
+- `CSS:` の行は、その節の項目を指す CSS セレクタ。`項目名` を、下に並んでいる名前に置き換える。ほかの画面の中に出ているときは、`[data-name='一覧や埋め込みの項目名'] [data-name='項目名']`
+- 見出しの最後に `` `名前` `` があるのは、名前の付いたレイアウト。どのアドレスで使うかは「開くアドレス」にある。そこに無いものは、ほかの画面の中やダイアログで使われる
+- 画面は、利用者や状態に応じて項目を隠したり読み取り専用にしたりすることがあり、それはここには出ない
+
+## 項目の説明の読み方
 
 書いていないものは「無い・違う」という意味です。
 
 - `label` は画面に出る名前、`required` は空にできない、`readOnly` は書けない、`createOnly` は新しいレコードのときだけ書ける、`conditional` は書けるかがレコードの内容で変わる
 - `candidates` は入れられる値の全部。書くのは `value` の方
 - `link` の項目に書くのは、相手のモジュール (`link.module`) のレコードの `link.valueField` の値
-- `list` は行の一覧。行の項目は、`list.module` のモジュールの所にある
-- 載っているのは、レコードとして保存される項目だけ。画面だけの項目は、画面で確かめる
+- `list` は行の一覧。行の項目は、`list.module` のモジュールの説明にある
+- 載っているのは、レコードとして保存される項目だけ。画面だけの項目は、画面の説明の方にある
 
 ## データを JSON で入れる
 
@@ -2325,7 +2372,7 @@
   - 今ある行は、2 の JSON にある `Id` と、変える項目だけを書く。書かない項目は変わらない (変えない行は `Id` だけ)
   - 新しい行は `Id` を消す
 - 画面だけの項目は、2 の JSON に出ているものを同じ形で書けば入る。画面に見えない項目 (管理用のもの) は書かない
-- 画面に無い・隠れている・読み取り専用になっている項目は、頼まれない限り書かない。画面は利用者や状態に応じて項目を隠すことがあり、それはこの説明には出ない
+- 画面に無い・隠れている・読み取り専用になっている項目は書かない
 - 添付ファイルと、`type` が `other` の項目は JSON では入らない。画面で入れる
 - Id も JSON では入らない。`idInput` が `manual` のモジュールの新しいレコードでは、画面の Id の入力欄に入れる (書いても無視される)
 
@@ -2378,16 +2425,11 @@
   <data name="JsonTransferAction_All" xml:space="preserve">
     <value>コピーと貼り付けとスキーマ</value>
   </data>
-  <data name="AppMetadata_DownloadedZip" xml:space="preserve">
-    <value>ダウンロードしました。展開して、中身を AI エージェントのフォルダに置いて使います。アプリが更新されたら、取り直して入れ替えてください。</value>
-  </data>
   <data name="AppMetadata_FolderUnreadable" xml:space="preserve">
     <value>リソースのフォルダ '{0}' を読めないので、ダウンロードできません。フォルダにファイルが無いか、アプリのサーバーがフォルダの読み出しに対応していません。</value>
   </data>
   <data name="AppMetadata_Files" xml:space="preserve">
-    <value>## 一緒に入っているファイル
-
-このフォルダには、このアプリでの仕事のための資料も入っています。頼まれたことに関係するものを読みます。
+    <value>## 一緒に入っている資料
 
 {0}</value>
   </data>
@@ -2396,5 +2438,110 @@
   </data>
   <data name="AppMetadataCheck_ResourceFolderNotFound" xml:space="preserve">
     <value>リソースのフォルダ '{0}' にファイルがありません。</value>
+  </data>
+  <data name="AppMetadata_Contents" xml:space="preserve">
+    <value>## ファイルの構成
+
+| ファイル | 内容 |
+|---|---|
+| このファイル | 画面の一覧とモジュールの一覧 |
+| `{1}/モジュール名.md` | モジュールごとの、画面 (何がどの順に並んでいるか) と項目 (型・必須・候補・リンク先など) |
+| `{0}` | 説明の読み方と、画面の操作のしかた (画面の開き方・データの入れ方・保存) |</value>
+  </data>
+  <data name="AppMetadata_GuideTitle" xml:space="preserve">
+    <value>説明の読み方と、画面の操作のしかた</value>
+  </data>
+  <data name="AppMetadata_PagesTitle" xml:space="preserve">
+    <value>画面の一覧</value>
+  </data>
+  <data name="AppMetadata_PagesHeader" xml:space="preserve">
+    <value>| 場所 | メニューの名前 | 開くアドレス | 画面 | モジュール |</value>
+  </data>
+  <data name="AppMetadata_PlaceTop" xml:space="preserve">
+    <value>トップページ</value>
+  </data>
+  <data name="AppMetadata_PlaceHeader" xml:space="preserve">
+    <value>ヘッダー</value>
+  </data>
+  <data name="AppMetadata_PlaceLeft" xml:space="preserve">
+    <value>左のサイドバー</value>
+  </data>
+  <data name="AppMetadata_PlaceRight" xml:space="preserve">
+    <value>右のサイドバー</value>
+  </data>
+  <data name="AppMetadata_PlaceOther" xml:space="preserve">
+    <value>(メニューに無い)</value>
+  </data>
+  <data name="AppMetadata_FrameModule" xml:space="preserve">
+    <value>{0}に出るモジュール: {1}</value>
+  </data>
+  <data name="AppMetadata_ScreenList" xml:space="preserve">
+    <value>一覧</value>
+  </data>
+  <data name="AppMetadata_ScreenDetail" xml:space="preserve">
+    <value>1 件の画面</value>
+  </data>
+  <data name="AppMetadata_ListColumns" xml:space="preserve">
+    <value>一覧の列</value>
+  </data>
+  <data name="AppMetadata_SearchFields" xml:space="preserve">
+    <value>検索欄</value>
+  </data>
+  <data name="AppMetadata_ModulePagesTitle" xml:space="preserve">
+    <value>開くアドレス</value>
+  </data>
+  <data name="AppMetadata_ModulePagesHeader" xml:space="preserve">
+    <value>| アドレス | 画面 | 使うレイアウト | 画面のボタン |</value>
+  </data>
+  <data name="AppMetadata_PageCreate" xml:space="preserve">
+    <value>新規作成</value>
+  </data>
+  <data name="AppMetadata_PageDownload" xml:space="preserve">
+    <value>まとめてダウンロード</value>
+  </data>
+  <data name="AppMetadata_PageUpload" xml:space="preserve">
+    <value>まとめてアップロード</value>
+  </data>
+  <data name="AppMetadata_Tab" xml:space="preserve">
+    <value>タブ「{0}」</value>
+  </data>
+  <data name="AppMetadata_Expander" xml:space="preserve">
+    <value>折りたたみ「{0}」</value>
+  </data>
+  <data name="AppMetadata_NotSaved" xml:space="preserve">
+    <value>画面だけ</value>
+  </data>
+  <data name="AppMetadata_ViewOnly" xml:space="preserve">
+    <value>読み取り専用</value>
+  </data>
+  <data name="AppMetadata_FieldsTitle" xml:space="preserve">
+    <value>項目</value>
+  </data>
+  <data name="AppMetadata_PartsTitle" xml:space="preserve">
+    <value>押すもの</value>
+  </data>
+  <data name="AppMetadata_SelectorItem" xml:space="preserve">
+    <value>項目名</value>
+  </data>
+  <data name="AppMetadata_SelectorPage" xml:space="preserve">
+    <value>1 件の画面</value>
+  </data>
+  <data name="AppMetadata_SelectorListPage" xml:space="preserve">
+    <value>一覧の画面</value>
+  </data>
+  <data name="AppMetadata_SelectorDialog" xml:space="preserve">
+    <value>ダイアログ</value>
+  </data>
+  <data name="AppMetadata_SelectorSearch" xml:space="preserve">
+    <value>検索</value>
+  </data>
+  <data name="AppMetadata_SelectorClear" xml:space="preserve">
+    <value>条件を消す</value>
+  </data>
+  <data name="AppMetadata_BandTop" xml:space="preserve">
+    <value>画面の上の帯 (`{0}` の中)</value>
+  </data>
+  <data name="AppMetadata_BandBottom" xml:space="preserve">
+    <value>画面の下の帯 (`{0}` の中)</value>
   </data>
 </root>

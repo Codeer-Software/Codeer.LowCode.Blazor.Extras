@@ -56,7 +56,7 @@ var tools = new ModuleDataMcpTools(openScope, design, options,
 ```
 
 合計 8000 文字までなら全文が `GetInstructions()` に入り、超えると一覧と抜粋になる。どちらでも `read_document` で読める。
-接続した人の全員に同じものを渡すので、見せてはいけないことは書かない。[AppMetadataField](AppMetadataField.md) の `GuideResource` に同じフォルダのファイルを指定すると、画面を操作する AI にも同じ説明が渡る。
+接続した人の全員に同じものを渡すので、見せてはいけないことは書かない。[AppMetadataField](AppMetadataField.md) の `GuideResource` に同じフォルダのファイルを指定すると、ダウンロードするメタデータにも同じ説明が入る。
 
 ### 権限と、画面の制御
 

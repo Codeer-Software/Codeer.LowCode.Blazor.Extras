@@ -34,7 +34,7 @@
         return;
       }
       if (await Field.Services.UIService.DownloadFile(file.Content, file.Name))
-        await Field.Services.UIService.NotifySuccess(string.IsNullOrEmpty(Field.Design.ResourceFolder) ? Resources.AppMetadata_Downloaded : Resources.AppMetadata_DownloadedZip);
+        await Field.Services.UIService.NotifySuccess(Resources.AppMetadata_Downloaded);
     }
     finally
     {

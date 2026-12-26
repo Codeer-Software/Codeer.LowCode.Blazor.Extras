@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Codeer.LowCode.Blazor.Extras.Metadata
 {
-    //メタデータの JSON の形 (camelCase)。利用者のプログラムと AI が読むので、名前と意味は変えない。
+    //メタデータの JSON の形 (camelCase)。利用者のプログラムが読むので、名前と意味は変えない。
     //false と null は書かない (できる・できないだけは、どちらでも書く)
 
     /// <summary>モジュールの説明。レコードの fields に出る項目・書ける項目と、その制約。</summary>

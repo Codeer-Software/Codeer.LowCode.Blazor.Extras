@@ -2209,7 +2209,7 @@ Recipients: {1}</value>
     <value>Variant</value>
   </data>
   <data name="AppMetadataField" xml:space="preserve">
-    <value>App Description (for AI)</value>
+    <value>App Metadata</value>
   </data>
   <data name="AppMetadataText" xml:space="preserve">
     <value>Text</value>
@@ -2254,59 +2254,106 @@ Recipients: {1}</value>
     <value>Delete</value>
   </data>
   <data name="AppMetadata_Guide" xml:space="preserve">
-    <value>This file is for an AI agent that operates the screens in a browser. You do not have to read all of it first. Find the section of the module you need (`## module name`).
+    <value>## Which screen is shown
+
+The marks on the elements show which module a part of the screen belongs to. Then see that section of `modules/module name.md`.
+
+| Element on the screen | Module | Section to see |
+|---|---|---|
+| `[data-module='…']` | Value of the attribute | Record screen ("Addresses" shows which layout) |
+| `[list-module='…']` | Value of the attribute | Search fields (in `[data-system='search-field']`) and List columns (in `[data-system='list-field']`) |
+| `[data-system='module-dialog']` (a dialog, or a panel from the side) | Value of `data-module-design` | Record screen (it may be a named layout; tell by the fields shown) |
+| `.modal.show` that contains `[data-system='ok-button']` (choose the linked record) | `→` of the link field that opened it | List columns and Search fields |
+| A list, an embedded module or search fields in a field `[data-name='…']` | `→` of the field | The layout at `→` |
+| `[data-system='module-popup']` (a small screen shown on the spot) | Value of `data-module-design` | Record screen (the same) |
+| `[data-system='topbar']`, `[data-system='sidebar']` (on a narrow screen, the sidebar is in `[data-system='mobile_topbar']`) | Written in the list of screens in `app-metadata.md` | Record screen |
+| `[data-system='message-box']` (a confirmation or a message) | None | The text is `.modal-body` and the buttons are `.modal-footer button` |
+| `[data-system='component-dialog']` (a dialog of a part, such as pasting JSON) | None | The title is `.modal-title` and the buttons are `.modal-footer button` |
+
+- While a dialog is shown, the screen behind it cannot be operated (its elements remain). If dialogs overlap, finish the front one first
+- Close a dialog with `.modal-footer button` (`.panel-footer button` for a panel from the side) or `button.btn-close` at the upper right
 
 ## Open a screen
 
-A module is a unit of screen and data. The address of a screen is the address of the app (written at the top) followed by the `url` of the module.
+A module is a unit of screen and data. The address of a screen is the address of the app (written in `app-metadata.md`) followed by the `url` of the module.
 
 - `url.list` is the list and `url.detail` is the screen of one record (a missing one means there is no such screen). Put the Id of the record in `{Id}` (URL encoded). A new record is `-`
 - If you do not know the Id, look for the record in the list. If the row has a link that opens the record, the end of the link is the Id. Otherwise open it with a button in the row; the end of the address of the opened screen is the Id. If there are many records, narrow them with the search fields or go through the pages
 
 ## How to find elements
 
-Use these CSS selectors. If you cannot use selectors, look for the names on the screen (the `label` of a field, the text of a button). A button without text may have its name in `aria-label` or `title`.
+Elements are identified by the names on the screen (the `label` of a field, the text of a button). A button without text may have its name in `aria-label` or `title`. To point to them with CSS selectors, use the following.
 
 | Target | CSS selector |
 |---|---|
 | Screen of one record | `[data-module='module name']` (wait until it appears) |
 | Input of a field | `input` / `select` / `textarea` in `[data-module='module name'] [data-name='field name']` |
-| Rows of a list in the screen | `tbody tr` in `[data-name='name of the list field']`. In a list that is not a table, `.detail-container > .detail` or `.tile-container > .tile`. A field of the row is `[data-name='field name']` in it |
+| Rows of a list in the screen | `tbody tr` in `[data-name='name of the list field']`. In a list that is not a table, `.detail-container &gt; .detail` or `.tile-container &gt; .tile`. A field of the row is `[data-name='field name']` in it |
 | Add / remove a row of a list in the screen | `button[data-system='create']` / `button[data-system='delete']` in `[data-name='name of the list field']` |
 | Table, search fields and create link of a list screen | `[data-system='list-field']`, `[data-system='search-field']`, `a[data-system='create']` |
 | Input error | `.invalid-feedback` |
-| Message box | `[data-system='message-box']` |
 
 - A field with the same name may also be in the header or in the rows of a list. The field of the screen is the one in `[data-module='module name']` and outside the lists
-- In a table, one record may be two or more `tr`, and there may be `tr` of subtotals. Check the number of rows in the JSON described below</value>
+- In a table, one record may be two or more `tr`, and there may be `tr` of subtotals. Check the number of rows in the JSON described below
+
+## Search in a list
+
+The search fields of a list screen may be closed.
+
+1. If `[data-system='search-field'] button[data-system='expander']` exists and its `aria-expanded` is `false`, press it to open
+2. Enter values in the search fields and press `[data-system='search']`. `[data-system='clear']` clears the conditions. The selection next to a field is how to match (contains, equals and so on)
+3. The result is shown in the table in `[data-system='list-field']`. `.pagination a.page-link` goes through the pages (`›` is the next)
+
+Search fields and lists in fields are the same (in `[data-name='name of the search field']` and `[data-name='name of the list field']`).
+
+## Choose the linked record
+
+1. Press the magnifier button in the link field (`[data-name='field name'] button:has(.bi-search)`). Some apps show another dialog
+2. Search in the opened `.modal.show` if necessary (the same as above)
+3. Press the row to choose (`.modal.show [data-system='list-field'] tbody tr`) and press `.modal.show [data-system='ok-button']`. `[data-system='cancel-button']` cancels</value>
   </data>
   <data name="AppMetadata_Download" xml:space="preserve">
-    <value>Download the app description for AI</value>
+    <value>Download the app metadata</value>
   </data>
   <data name="AppMetadata_Downloaded" xml:space="preserve">
-    <value>Downloaded. Put the file in the folder of your AI agent. Download it again when the app is updated.</value>
+    <value>Downloaded. Extract the zip file to use it. Download it again when the app is updated.</value>
   </data>
   <data name="AppMetadata_Title" xml:space="preserve">
-    <value>App description (for AI agents)</value>
+    <value>App metadata</value>
   </data>
   <data name="AppMetadata_ModuleTitle" xml:space="preserve">
-    <value>How to write the data of {0} (for AI agents)</value>
+    <value>Screens and fields of {0}</value>
   </data>
   <data name="AppMetadata_Source" xml:space="preserve">
     <value>- Address of the app: {1}
-- Created: {0}. It becomes old when the app is updated. If it does not match the screen, ask the user to download it again with the same button
+- Created: {0}. It becomes old when the app is updated. Download it again if it does not match the screens
 - It contains only what the person who downloaded it can use</value>
   </data>
   <data name="AppMetadata_ModuleGuide" xml:space="preserve">
-    <value>## How to read the fields
+    <value>## How to read the screens
+
+"Record screen", "List columns" and "Search fields" are written in the order on the screen. One line is one row of the screen, and ` ｜ ` separates the items side by side. The inside of tabs and expanders is indented.
+
+- The items in a tab are not on the screen until the tab is selected. Press the one of `[data-system='tab'] a.nav-link` whose text is the name of the tab
+- If an expander is closed (`aria-expanded` of `button[data-system='expander']` is `false`), press it to open
+- The items in "Top band of the screen" and "Bottom band of the screen" are not in the `CSS:` line but in the place written there (such as `main &gt; header [data-name='field name']`). It is the same when shown in a dialog. When shown in another screen, they are in it
+- An item is `` `field name` text on the screen [kind] ``. The `field name` is the same as in "Fields" of the module
+- `screen only` is a field that is not saved in the record, and `read-only` cannot be written on that screen
+- `` `link field.field` `` is a field of the linked record
+- `→` is the module and the layout shown in it (for search fields, the list that shows the results; for a link, what is shown when choosing the linked record)
+- The `CSS:` line is the CSS selectors that point to the items of the section. Replace `field name` with a name listed below it. When it is shown in another screen, use `[data-name='name of the list or embedded field'] [data-name='field name']`
+- A heading that ends with a `` `name` `` is a named layout. "Addresses" shows which address uses it. One that is not there is used in another screen or a dialog
+- The screen may hide fields or make them read-only depending on the user or the state, and it is not shown here
+
+## How to read the fields
 
 Anything not written means "none" or "no".
 
 - `label` is the name on the screen, `required` cannot be empty, `readOnly` cannot be written, `createOnly` can be written only in a new record, `conditional` means it depends on the record whether it can be written
 - `candidates` are all the values that can be entered. Write the `value`
 - In a `link` field, write the value of `link.valueField` of a record of the other module (`link.module`)
-- `list` is a list of rows. The fields of the rows are in the section of the module `list.module`
-- Only fields saved in the record are listed. Check the screen for fields that exist only on the screen
+- `list` is a list of rows. The fields of the rows are in the description of the module `list.module`
+- Only fields saved in the record are listed. Fields that exist only on the screen are in the description of the screens
 
 ## Enter data as JSON
 
@@ -2325,7 +2372,7 @@ Make the JSON by writing values into the "JSON template" of the module.
   - For an existing row, write the `Id` from the JSON in step 2 and the fields you change. Other fields do not change (only `Id` for a row you do not change)
   - For a new row, remove `Id`
 - Fields that exist only on the screen can be entered in the same form as in the JSON in step 2. Do not write fields you cannot see on the screen (they are for internal use)
-- Do not write fields that are not on the screen, hidden or read-only there unless you are asked to. The screen may hide fields depending on the user or the state, and this description does not show it
+- Do not write fields that are not on the screen, hidden or read-only there
 - Attachments and fields whose `type` is `other` cannot be entered as JSON. Enter them on the screen
 - The Id cannot be entered as JSON either. For a new record of a module whose `idInput` is `manual`, enter it in the Id input on the screen (it is ignored in the JSON)
 
@@ -2378,16 +2425,11 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
   <data name="JsonTransferAction_All" xml:space="preserve">
     <value>Copy, Paste and Schema</value>
   </data>
-  <data name="AppMetadata_DownloadedZip" xml:space="preserve">
-    <value>Downloaded. Extract it and put the contents in the folder of your AI agent. Download it again and replace the contents when the app is updated.</value>
-  </data>
   <data name="AppMetadata_FolderUnreadable" xml:space="preserve">
     <value>Cannot download because the resource folder '{0}' cannot be read. The folder has no files, or the server of the app does not support reading folders.</value>
   </data>
   <data name="AppMetadata_Files" xml:space="preserve">
-    <value>## Files in this folder
-
-This folder also has documents for the work with this app. Read the ones related to what you are asked to do.
+    <value>## Other documents included
 
 {0}</value>
   </data>
@@ -2396,5 +2438,110 @@ This folder also has documents for the work with this app. Read the ones related
   </data>
   <data name="AppMetadataCheck_ResourceFolderNotFound" xml:space="preserve">
     <value>The resource folder '{0}' has no files.</value>
+  </data>
+  <data name="AppMetadata_Contents" xml:space="preserve">
+    <value>## Files
+
+| File | Contents |
+|---|---|
+| This file | The list of screens and the list of modules |
+| `{1}/module name.md` | For each module, the screens (what is placed, in what order) and the fields (type, required, candidates, links and so on) |
+| `{0}` | How to read the descriptions, and how to operate the screens (open a screen, enter data, save) |</value>
+  </data>
+  <data name="AppMetadata_GuideTitle" xml:space="preserve">
+    <value>How to read the descriptions and operate the screens</value>
+  </data>
+  <data name="AppMetadata_PagesTitle" xml:space="preserve">
+    <value>Screens</value>
+  </data>
+  <data name="AppMetadata_PagesHeader" xml:space="preserve">
+    <value>| Place | Menu | Address | Screen | Module |</value>
+  </data>
+  <data name="AppMetadata_PlaceTop" xml:space="preserve">
+    <value>Top page</value>
+  </data>
+  <data name="AppMetadata_PlaceHeader" xml:space="preserve">
+    <value>Header</value>
+  </data>
+  <data name="AppMetadata_PlaceLeft" xml:space="preserve">
+    <value>Left sidebar</value>
+  </data>
+  <data name="AppMetadata_PlaceRight" xml:space="preserve">
+    <value>Right sidebar</value>
+  </data>
+  <data name="AppMetadata_PlaceOther" xml:space="preserve">
+    <value>(not in the menu)</value>
+  </data>
+  <data name="AppMetadata_FrameModule" xml:space="preserve">
+    <value>Module shown in {0}: {1}</value>
+  </data>
+  <data name="AppMetadata_ScreenList" xml:space="preserve">
+    <value>List</value>
+  </data>
+  <data name="AppMetadata_ScreenDetail" xml:space="preserve">
+    <value>Record screen</value>
+  </data>
+  <data name="AppMetadata_ListColumns" xml:space="preserve">
+    <value>List columns</value>
+  </data>
+  <data name="AppMetadata_SearchFields" xml:space="preserve">
+    <value>Search fields</value>
+  </data>
+  <data name="AppMetadata_ModulePagesTitle" xml:space="preserve">
+    <value>Addresses</value>
+  </data>
+  <data name="AppMetadata_ModulePagesHeader" xml:space="preserve">
+    <value>| Address | Screen | Layouts used | Buttons of the page |</value>
+  </data>
+  <data name="AppMetadata_PageCreate" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="AppMetadata_PageDownload" xml:space="preserve">
+    <value>Bulk download</value>
+  </data>
+  <data name="AppMetadata_PageUpload" xml:space="preserve">
+    <value>Bulk upload</value>
+  </data>
+  <data name="AppMetadata_Tab" xml:space="preserve">
+    <value>Tab "{0}"</value>
+  </data>
+  <data name="AppMetadata_Expander" xml:space="preserve">
+    <value>Expander "{0}"</value>
+  </data>
+  <data name="AppMetadata_NotSaved" xml:space="preserve">
+    <value>screen only</value>
+  </data>
+  <data name="AppMetadata_ViewOnly" xml:space="preserve">
+    <value>read-only</value>
+  </data>
+  <data name="AppMetadata_FieldsTitle" xml:space="preserve">
+    <value>Fields</value>
+  </data>
+  <data name="AppMetadata_PartsTitle" xml:space="preserve">
+    <value>Buttons</value>
+  </data>
+  <data name="AppMetadata_SelectorItem" xml:space="preserve">
+    <value>field name</value>
+  </data>
+  <data name="AppMetadata_SelectorPage" xml:space="preserve">
+    <value>Record screen</value>
+  </data>
+  <data name="AppMetadata_SelectorListPage" xml:space="preserve">
+    <value>List screen</value>
+  </data>
+  <data name="AppMetadata_SelectorDialog" xml:space="preserve">
+    <value>Dialog</value>
+  </data>
+  <data name="AppMetadata_SelectorSearch" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="AppMetadata_SelectorClear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="AppMetadata_BandTop" xml:space="preserve">
+    <value>Top band of the screen (in `{0}`)</value>
+  </data>
+  <data name="AppMetadata_BandBottom" xml:space="preserve">
+    <value>Bottom band of the screen (in `{0}`)</value>
   </data>
 </root>

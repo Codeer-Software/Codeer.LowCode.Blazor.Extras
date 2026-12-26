@@ -5315,7 +5315,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   App Description (for AI) に類似しているローカライズされた文字列を検索します。
+        ///   App Metadata に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadataField {
             get {
@@ -5360,7 +5360,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Modules to List に類似しているローカライズされた文字列を検索します。
+        ///   Modules to Include に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadataModuleNames {
             get {
@@ -5450,7 +5450,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   # How to use this app (for AI agents) [以下切り詰め] に類似しているローカライズされた文字列を検索します。
+        ///   ## Open a screen に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Guide {
             get {
@@ -5459,7 +5459,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Download the app description for AI に類似しているローカライズされた文字列を検索します。
+        ///   Download the app metadata に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Download {
             get {
@@ -5468,7 +5468,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Downloaded. Put the file in the folder of your AI agent. Download it again when the app is updated. に類似しているローカライズされた文字列を検索します。
+        ///   Downloaded. Extract the zip file to use it. Download it again when the app is updated. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Downloaded {
             get {
@@ -5477,7 +5477,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   App description (for AI agents) に類似しているローカライズされた文字列を検索します。
+        ///   App metadata に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Title {
             get {
@@ -5486,7 +5486,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   How to write the data of {0} (for AI agents) に類似しているローカライズされた文字列を検索します。
+        ///   Screens and fields of {0} に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_ModuleTitle {
             get {
@@ -5504,7 +5504,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   ## How to read the fields に類似しているローカライズされた文字列を検索します。
+        ///   ## How to read the screens に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_ModuleGuide {
             get {
@@ -5603,15 +5603,6 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Downloaded. Extract it and put the contents in the folder of your AI agent. Download it again and replace the contents when the app is updated. に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        internal static string AppMetadata_DownloadedZip {
-            get {
-                return ResourceManager.GetString("AppMetadata_DownloadedZip", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Cannot download because the resource folder '{0}' cannot be read. The folder has no files, or the server of the app does not support reading folders. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_FolderUnreadable {
@@ -5621,7 +5612,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   ## Files in this folder に類似しているローカライズされた文字列を検索します。
+        ///   ## Other documents included に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_Files {
             get {
@@ -5644,6 +5635,302 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         internal static string AppMetadataCheck_ResourceFolderNotFound {
             get {
                 return ResourceManager.GetString("AppMetadataCheck_ResourceFolderNotFound", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   ## Files に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Contents {
+            get {
+                return ResourceManager.GetString("AppMetadata_Contents", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   How to read the descriptions and operate the screens に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_GuideTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_GuideTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Screens に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PagesTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_PagesTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   | Place | Menu | Address | Screen | Module | に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PagesHeader {
+            get {
+                return ResourceManager.GetString("AppMetadata_PagesHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Top page に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PlaceTop {
+            get {
+                return ResourceManager.GetString("AppMetadata_PlaceTop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Header に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PlaceHeader {
+            get {
+                return ResourceManager.GetString("AppMetadata_PlaceHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Left sidebar に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PlaceLeft {
+            get {
+                return ResourceManager.GetString("AppMetadata_PlaceLeft", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Right sidebar に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PlaceRight {
+            get {
+                return ResourceManager.GetString("AppMetadata_PlaceRight", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   (not in the menu) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PlaceOther {
+            get {
+                return ResourceManager.GetString("AppMetadata_PlaceOther", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Module shown in {0}: {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_FrameModule {
+            get {
+                return ResourceManager.GetString("AppMetadata_FrameModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ScreenList {
+            get {
+                return ResourceManager.GetString("AppMetadata_ScreenList", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Record screen に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ScreenDetail {
+            get {
+                return ResourceManager.GetString("AppMetadata_ScreenDetail", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List columns に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ListColumns {
+            get {
+                return ResourceManager.GetString("AppMetadata_ListColumns", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Search fields に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SearchFields {
+            get {
+                return ResourceManager.GetString("AppMetadata_SearchFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Addresses に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModulePagesTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModulePagesTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   | Address | Screen | Layouts used | Buttons of the page | に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModulePagesHeader {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModulePagesHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Create に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PageCreate {
+            get {
+                return ResourceManager.GetString("AppMetadata_PageCreate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Bulk download に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PageDownload {
+            get {
+                return ResourceManager.GetString("AppMetadata_PageDownload", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Bulk upload に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PageUpload {
+            get {
+                return ResourceManager.GetString("AppMetadata_PageUpload", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Tab "{0}" に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Tab {
+            get {
+                return ResourceManager.GetString("AppMetadata_Tab", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Expander "{0}" に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Expander {
+            get {
+                return ResourceManager.GetString("AppMetadata_Expander", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   screen only に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_NotSaved {
+            get {
+                return ResourceManager.GetString("AppMetadata_NotSaved", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   read-only に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ViewOnly {
+            get {
+                return ResourceManager.GetString("AppMetadata_ViewOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_FieldsTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_FieldsTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Buttons に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_PartsTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_PartsTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   field name に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorItem {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Record screen に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorPage {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List screen に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorListPage {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorListPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Dialog に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorDialog {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorDialog", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Search に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorSearch {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorSearch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Clear に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_SelectorClear {
+            get {
+                return ResourceManager.GetString("AppMetadata_SelectorClear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Top band of the screen (in `{0}`) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_BandTop {
+            get {
+                return ResourceManager.GetString("AppMetadata_BandTop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Bottom band of the screen (in `{0}`) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_BandBottom {
+            get {
+                return ResourceManager.GetString("AppMetadata_BandBottom", resourceCulture);
             }
         }
     }
