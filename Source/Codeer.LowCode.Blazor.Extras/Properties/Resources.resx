@@ -2208,4 +2208,168 @@ Recipients: {1}</value>
   <data name="JsonTransferVariant" xml:space="preserve">
     <value>Variant</value>
   </data>
+  <data name="AppMetadataField" xml:space="preserve">
+    <value>App Description (for AI)</value>
+  </data>
+  <data name="AppMetadataShowButton" xml:space="preserve">
+    <value>Show Button</value>
+  </data>
+  <data name="AppMetadataText" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="AppMetadataIcon" xml:space="preserve">
+    <value>Icon</value>
+  </data>
+  <data name="AppMetadataVariant" xml:space="preserve">
+    <value>Variant</value>
+  </data>
+  <data name="AppMetadataGuideResource" xml:space="preserve">
+    <value>Business Guide (Markdown)</value>
+  </data>
+  <data name="AppMetadataModuleNames" xml:space="preserve">
+    <value>Modules to List</value>
+  </data>
+  <data name="AppMetadataCheck_GuideResourceNotFound" xml:space="preserve">
+    <value>The resource '{0}' does not exist.</value>
+  </data>
+  <data name="AppMetadata_Copy" xml:space="preserve">
+    <value>Copy the app description for AI</value>
+  </data>
+  <data name="AppMetadata_Copied" xml:space="preserve">
+    <value>Copied the app description. Paste it into the AI chat.</value>
+  </data>
+  <data name="AppMetadata_NoCurrentModule" xml:space="preserve">
+    <value>This page has no module that can be described. Specify a module name.</value>
+  </data>
+  <data name="AppMetadata_ModuleNotFound" xml:space="preserve">
+    <value>There is no module '{0}' that you can use. See appMetadata.modules() for the names.</value>
+  </data>
+  <data name="AppMetadata_GuideResourceUnreadable" xml:space="preserve">
+    <value>(The business guide '{0}' could not be read.)</value>
+  </data>
+  <data name="AppMetadata_ModulesTitle" xml:space="preserve">
+    <value>Modules</value>
+  </data>
+  <data name="AppMetadata_ModulesHeader" xml:space="preserve">
+    <value>| name | Title | url | Operations |</value>
+  </data>
+  <data name="AppMetadata_OtherModules" xml:space="preserve">
+    <value>There are {0} other modules without a page of their own (rows of lists, link targets, and so on). See `appMetadata.modules()`.</value>
+  </data>
+  <data name="AppMetadata_ScreenOnly" xml:space="preserve">
+    <value>Screen only (no records)</value>
+  </data>
+  <data name="AppMetadata_Read" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="AppMetadata_Create" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="AppMetadata_Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="AppMetadata_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="AppMetadata_ThisPage" xml:space="preserve">
+    <value>The page that is open now: {0} (`{1}`)</value>
+  </data>
+  <data name="AppMetadata_RowModule" xml:space="preserve">
+    <value>Module used in the page: {0} (`{1}`)</value>
+  </data>
+  <data name="AppMetadata_Guide" xml:space="preserve">
+    <value># How to use this app (for AI agents)
+
+Before exploring the screens one by one, use these functions to learn what the fields mean, which values they accept, and the shape of the data. They are JavaScript functions on the page and return a `Promise`.
+
+| Function | Returns |
+|---|---|
+| `await appMetadata.modules()` | The list of modules. A module is a unit of screens and data |
+| `await appMetadata.describe('ModuleName')` | The fields (`fields`) and a JSON sample of the data (`jsonTemplate`). Omit the name for the module of the page that is open now |
+| `await appMetadata.guide()` | This text |
+
+Right after the page is loaded, wait until `window.appMetadata` appears.
+
+## Reading the field descriptions
+
+Anything that is not written means "none" or "no".
+
+- `label` is the name shown on the screen; `required` cannot be empty; `readOnly` cannot be written; `createOnly` can be written only on a new record; `conditional` means that whether it can be written depends on the record
+- `candidates` lists all accepted values. Write the `value`
+- For a field with `link`, write the value of `link.valueField` of a record in the other module (`link.module`)
+- `list` is a list of rows. See `describe(list.module)` for the fields of a row
+
+## Opening a screen
+
+In `url` of a module, `list` is the list and `detail` is the screen of one record (if one is missing, there is no such screen). Put the record Id in `{Id}`. For a new record, use `-`.
+
+```js
+const url = module.url.detail.replace('{Id}', encodeURIComponent(id))   // For the list: module.url.list
+location.href = new URL('.' + url, document.baseURI)
+```
+
+If you do not know the Id, look for the record on the list screen (`jsonTransfer` is not available there).
+
+- If a row has a link that opens the record (in the form of `url.detail`), the last part of the link is the Id. When there are many records, narrow them down with the search inputs on the screen or go through the pages
+- Some lists have no link in the rows. If a button in the row or the like takes you to the screen of the record, the last part of its URL is the Id
+
+## Reading and entering the data of a screen
+
+On a screen that has `window.jsonTransfer`, you can exchange all the data as JSON instead of operating the inputs one by one. On a screen without it, operate the inputs.
+
+After opening a screen, first wait with the following function. The screen takes a moment to appear, and after moving with a link in the app, the previous screen remains for a while.
+
+```js
+async function ready(module, id) {
+  for (let i = 0; i &lt; 50; i++) {
+    try {
+      if (window.jsonTransfer?.list().some(e => e.module === module)) {
+        const now = JSON.parse(await jsonTransfer.get(module))
+        const nowId = now.Fields.Id?.Value ?? ''
+        if (!id || nowId === id || id === '-' &amp;&amp; /^(@|$)/.test(nowId)) return now
+      }
+    } catch { }
+    await new Promise(r => setTimeout(r, 200))
+  }
+  return null
+}
+```
+
+`ready('ModuleName', 'Id of the opened record')` returns the data of the screen. Pass `'-'` as the Id on the screen of a new record, and omit it on a screen without an Id. `null` means it is not available on that screen (there is no `jsonTransfer`, or another screen is open). The function is lost when the page is reloaded; define it again.
+
+```js
+const now = await ready('ModuleName', '12')                   // The current data of the screen
+const data = (await appMetadata.describe('ModuleName')).jsonTemplate
+// In data.Fields, keep only the fields to change and set their Value
+const result = await jsonTransfer.set(data, 'ModuleName')     // { ok, message }. When ok is false, message is the reason
+```
+
+- Remove the fields you do not change from `Fields`. If you keep one whose `Value` is `null`, the field becomes empty
+- When you write a list, write all the rows to keep. Rows that are not written are removed. If you do not change the list, remove the whole list
+  - For an existing row, write the `Id` found in `now` and only the fields to change. Fields that are not written stay as they are (for a row you do not change, only `Id`)
+  - For a new row, remove `Id`
+- For an empty field in `now`, `Value` may be missing or may be `""`
+- `describe` covers only the fields saved as a record. For fields that exist only on the screen, write what appears in `now` in the same form (also on a screen without `jsonTemplate`)
+- Attachments cannot be entered with JSON. Enter them on the screen
+- The Id cannot be entered with JSON either. For a new record of a module whose `idInput` is `manual`, type it into the Id input on the screen (if written in the JSON, it is ignored and `ok` is still `true`)
+
+## Saving
+
+`set` only fills the screen. To save, press the save button on the screen (its text differs from screen to screen; if nothing has changed, pressing it does nothing).
+
+- Failure: for an input error, the reason appears under the field (`.invalid-feedback`). When the server refuses, a message appears on the screen (it may disappear after a while). In both cases nothing is saved, and the URL of a new record still ends with `-`
+- Success: on the screen of a new record, the end of the URL changes from `-` to the assigned Id
+- To make sure, open the screen again with that Id, read it with `ready`, and check that it has the values you entered
+
+## How to write values
+
+| type | How to write |
+|---|---|
+| `number` | A number: `1200` |
+| `boolean` | `true` / `false` |
+| `date` / `time` | `"2026-01-31"` / `"09:30:00"`. In UTC for a `time` field whose `utc` is `true` |
+| `datetime` | `"2026-01-31T09:30:00"`. In UTC for a field whose `utc` is `true` |
+| `datetimeoffset` | `"2026-01-31T09:30:00+09:00"` |
+| Others | A string. `select` / `radio` / `link` also take the string of the value |</value>
+  </data>
 </root>

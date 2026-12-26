@@ -20,7 +20,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
     /// <summary>
     /// メタデータの口 (me・modules・openapi.json) のテスト。型を一通り持つモジュール (Every) で、説明と実際の読み書きが食い違わないことを突き合わせる。
     /// </summary>
-    public class RestApiMetadataTest : RestApiTestBase
+    public partial class RestApiMetadataTest : RestApiTestBase
     {
         [SetUp]
         public async Task SetUp()

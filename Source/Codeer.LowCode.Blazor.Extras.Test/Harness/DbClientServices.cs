@@ -43,7 +43,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Harness
         public string CurrentUserId { get; set; } = "U1";
         public ModuleData? CurrentUserData { get; set; }
         public ScriptRuntimeTypeManager GetScriptRuntimeTypeManager() => _types;
-        public Task<MemoryStream?> GetResourceAsync(string resourcePath) => Task.FromResult<MemoryStream?>(null);
+        public Func<string, MemoryStream?> Resource { get; set; } = _ => null;
+        public Task<MemoryStream?> GetResourceAsync(string resourcePath) => Task.FromResult(Resource(resourcePath));
         public DesignData GetDesignData() => _design;
 
         public async Task<List<Paging<ModuleData>>> GetListAsync(List<GetListRequest> requests)

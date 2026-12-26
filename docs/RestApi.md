@@ -346,7 +346,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 
 | 属性 | 内容 |
 |---|---|
-| `title` / `url` | 画面での呼び名 / 画面の URL (`detail` の `{Id}` にレコードの id を入れる) |
+| `title` / `url` | 画面での呼び名 / 画面の URL (`detail` の `{Id}` にレコードの id を入れる)。画面の無いモジュールには `url` が無い。一覧だけのページなら `detail` が、詳細だけのページなら `list` が無い |
 | `hasRecords` | レコードを持つか。`false` は画面だけのモジュール |
 | `canRead` / `canCreate` / `canUpdate` / `canDelete` | できる操作 (設計と、現在のユーザーの権限) |
 | `conditional` | 更新・削除できるかが、レコードの内容でも変わる |

@@ -5313,5 +5313,221 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
                 return ResourceManager.GetString("JsonTransferVariant", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   App Description (for AI) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataField {
+            get {
+                return ResourceManager.GetString("AppMetadataField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Show Button に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataShowButton {
+            get {
+                return ResourceManager.GetString("AppMetadataShowButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataText {
+            get {
+                return ResourceManager.GetString("AppMetadataText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Icon に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataIcon {
+            get {
+                return ResourceManager.GetString("AppMetadataIcon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Variant に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataVariant {
+            get {
+                return ResourceManager.GetString("AppMetadataVariant", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Business Guide (Markdown) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataGuideResource {
+            get {
+                return ResourceManager.GetString("AppMetadataGuideResource", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Modules to List に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataModuleNames {
+            get {
+                return ResourceManager.GetString("AppMetadataModuleNames", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The resource '{0}' does not exist. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataCheck_GuideResourceNotFound {
+            get {
+                return ResourceManager.GetString("AppMetadataCheck_GuideResourceNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy the app description for AI に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Copy {
+            get {
+                return ResourceManager.GetString("AppMetadata_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copied the app description. Paste it into the AI chat. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Copied {
+            get {
+                return ResourceManager.GetString("AppMetadata_Copied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This page has no module that can be described. Specify a module name. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_NoCurrentModule {
+            get {
+                return ResourceManager.GetString("AppMetadata_NoCurrentModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There is no module '{0}' that you can use. See appMetadata.modules() for the names. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModuleNotFound {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModuleNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   (The business guide '{0}' could not be read.) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_GuideResourceUnreadable {
+            get {
+                return ResourceManager.GetString("AppMetadata_GuideResourceUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Modules に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModulesTitle {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModulesTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   | name | Title | url | Operations | に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ModulesHeader {
+            get {
+                return ResourceManager.GetString("AppMetadata_ModulesHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There are {0} other modules without a page of their own (rows of lists, link targets, and so on). See `appMetadata.modules()`. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_OtherModules {
+            get {
+                return ResourceManager.GetString("AppMetadata_OtherModules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Screen only (no records) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ScreenOnly {
+            get {
+                return ResourceManager.GetString("AppMetadata_ScreenOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Read に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Read {
+            get {
+                return ResourceManager.GetString("AppMetadata_Read", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Create に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Create {
+            get {
+                return ResourceManager.GetString("AppMetadata_Create", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Update {
+            get {
+                return ResourceManager.GetString("AppMetadata_Update", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Delete {
+            get {
+                return ResourceManager.GetString("AppMetadata_Delete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The page that is open now: {0} (`{1}`) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_ThisPage {
+            get {
+                return ResourceManager.GetString("AppMetadata_ThisPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Module used in the page: {0} (`{1}`) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_RowModule {
+            get {
+                return ResourceManager.GetString("AppMetadata_RowModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   # How to use this app (for AI agents) [以下切り詰め] に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Guide {
+            get {
+                return ResourceManager.GetString("AppMetadata_Guide", resourceCulture);
+            }
+        }
     }
 }

@@ -34,7 +34,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         /// <summary>モジュールの説明。無い・使えないなら null。</summary>
         public async Task<ModuleMetadata?> DescribeAsync(string name, bool withFields = true)
         {
-            var module = design.Modules.Find(name);
+            //$ で始まるのは、本体が一覧ページを出すために画面の中で作るモジュール
+            var module = name.StartsWith('$') ? null : design.Modules.Find(name);
             if (module == null) return null;
             var can = await GetAccessAsync(module);
             if (!can.IsVisible) return null;

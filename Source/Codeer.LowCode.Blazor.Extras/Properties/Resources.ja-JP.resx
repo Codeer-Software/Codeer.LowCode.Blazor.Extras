@@ -2208,4 +2208,168 @@
   <data name="JsonTransferVariant" xml:space="preserve">
     <value>バリアント</value>
   </data>
+  <data name="AppMetadataField" xml:space="preserve">
+    <value>アプリの説明 (AI 用)</value>
+  </data>
+  <data name="AppMetadataShowButton" xml:space="preserve">
+    <value>ボタンを出す</value>
+  </data>
+  <data name="AppMetadataText" xml:space="preserve">
+    <value>文字</value>
+  </data>
+  <data name="AppMetadataIcon" xml:space="preserve">
+    <value>アイコン</value>
+  </data>
+  <data name="AppMetadataVariant" xml:space="preserve">
+    <value>バリアント</value>
+  </data>
+  <data name="AppMetadataGuideResource" xml:space="preserve">
+    <value>業務の説明 (Markdown)</value>
+  </data>
+  <data name="AppMetadataModuleNames" xml:space="preserve">
+    <value>一覧に出すモジュール</value>
+  </data>
+  <data name="AppMetadataCheck_GuideResourceNotFound" xml:space="preserve">
+    <value>リソース '{0}' がありません。</value>
+  </data>
+  <data name="AppMetadata_Copy" xml:space="preserve">
+    <value>AI 用のアプリの説明をコピー</value>
+  </data>
+  <data name="AppMetadata_Copied" xml:space="preserve">
+    <value>アプリの説明をコピーしました。AI のチャットに貼り付けて使います。</value>
+  </data>
+  <data name="AppMetadata_NoCurrentModule" xml:space="preserve">
+    <value>今のページには、説明できるモジュールがありません。モジュール名を指定してください。</value>
+  </data>
+  <data name="AppMetadata_ModuleNotFound" xml:space="preserve">
+    <value>使えるモジュールに '{0}' はありません。名前は appMetadata.modules() で確かめられます。</value>
+  </data>
+  <data name="AppMetadata_GuideResourceUnreadable" xml:space="preserve">
+    <value>(業務の説明 '{0}' を読めませんでした)</value>
+  </data>
+  <data name="AppMetadata_ModulesTitle" xml:space="preserve">
+    <value>モジュールの一覧</value>
+  </data>
+  <data name="AppMetadata_ModulesHeader" xml:space="preserve">
+    <value>| name | 画面での呼び名 | url | できること |</value>
+  </data>
+  <data name="AppMetadata_OtherModules" xml:space="preserve">
+    <value>ほかに、自分のページを持たないモジュール (一覧の行・リンクの相手など) が {0} 個あります。`appMetadata.modules()` で見られます。</value>
+  </data>
+  <data name="AppMetadata_ScreenOnly" xml:space="preserve">
+    <value>画面だけ (レコードは無い)</value>
+  </data>
+  <data name="AppMetadata_Read" xml:space="preserve">
+    <value>読む</value>
+  </data>
+  <data name="AppMetadata_Create" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="AppMetadata_Update" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="AppMetadata_Delete" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="AppMetadata_ThisPage" xml:space="preserve">
+    <value>今開いているページ: {0} (`{1}`)</value>
+  </data>
+  <data name="AppMetadata_RowModule" xml:space="preserve">
+    <value>ページの中で使うモジュール: {0} (`{1}`)</value>
+  </data>
+  <data name="AppMetadata_Guide" xml:space="preserve">
+    <value># このアプリの使い方 (AI 向け)
+
+画面を 1 つずつ開いて調べる前に、ここにある関数で、項目の意味・入れられる値・データの形を確かめます。どれもページの中の JavaScript で使い、`Promise` を返します。
+
+| 関数 | 返すもの |
+|---|---|
+| `await appMetadata.modules()` | モジュールの一覧。モジュールは画面とデータの単位 |
+| `await appMetadata.describe('モジュール名')` | 項目の説明 (`fields`) と、データの JSON の見本 (`jsonTemplate`)。名前を省くと、今開いているページのモジュール |
+| `await appMetadata.guide()` | この文章 |
+
+ページを読み込んだ直後は、`window.appMetadata` が現れるまで待ちます。
+
+## 項目の説明の読み方
+
+書いていないものは「無い・違う」という意味です。
+
+- `label` は画面に出る名前、`required` は空にできない、`readOnly` は書けない、`createOnly` は新しいレコードのときだけ書ける、`conditional` は書けるかがレコードの内容で変わる
+- `candidates` は入れられる値の全部。書くのは `value` の方
+- `link` の項目に書くのは、相手のモジュール (`link.module`) のレコードの `link.valueField` の値
+- `list` は行の一覧。行の項目は `describe(list.module)` で見る
+
+## 画面を開く
+
+モジュールの `url` の `list` は一覧、`detail` は 1 件の画面です (無い方は、その画面が無い)。`{Id}` にレコードの Id を入れます。新しいレコードは `-` です。
+
+```js
+const url = module.url.detail.replace('{Id}', encodeURIComponent(id))   // 一覧は module.url.list
+location.href = new URL('.' + url, document.baseURI)
+```
+
+Id が分からないときは、一覧の画面で探します (一覧に `jsonTransfer` は無い)。
+
+- 行に、その 1 件を開くリンク (`url.detail` の形) があれば、リンクの末尾が Id。件数が多いときは、画面の検索欄で絞るか、ページを送る
+- 行にリンクの無い一覧もある。行の中のボタンなどで 1 件の画面に移るなら、移った先の URL の末尾が Id
+
+## 画面のデータを読む・入れる
+
+`window.jsonTransfer` がある画面では、入力欄を 1 つずつ操作せずに、JSON でまとめて受け渡せます。無い画面では、画面の入力欄を操作します。
+
+画面を開いた後は、まず次の関数で待ちます。画面が出るまで少し掛かり、アプリの中のリンクで移ったときは、前の画面のものがしばらく残っているためです。
+
+```js
+async function ready(module, id) {
+  for (let i = 0; i &lt; 50; i++) {
+    try {
+      if (window.jsonTransfer?.list().some(e => e.module === module)) {
+        const now = JSON.parse(await jsonTransfer.get(module))
+        const nowId = now.Fields.Id?.Value ?? ''
+        if (!id || nowId === id || id === '-' &amp;&amp; /^(@|$)/.test(nowId)) return now
+      }
+    } catch { }
+    await new Promise(r => setTimeout(r, 200))
+  }
+  return null
+}
+```
+
+`ready('モジュール名', '開いたレコードの Id')` は、その画面のデータを返します。新しいレコードの画面では Id に `'-'` を渡し、Id の無い画面では省きます。`null` なら、その画面では使えません (`jsonTransfer` が無いか、違う画面が開いている)。ページを読み込み直すと関数は消えるので、書き直します。
+
+```js
+const now = await ready('モジュール名', '12')                   // 今の画面のデータ
+const data = (await appMetadata.describe('モジュール名')).jsonTemplate
+// data.Fields の、変える項目だけを残して Value を入れる
+const result = await jsonTransfer.set(data, 'モジュール名')     // { ok, message }。ok が false なら message が理由
+```
+
+- 変えない項目は `Fields` から消す。残すと、`Value` が `null` のものは空になる
+- 一覧を書くときは、残す行を全部書く。書かない行は外れる。一覧を変えないなら、一覧ごと消す
+  - 今ある行は、`now` にある `Id` と、変える項目だけを書く。書かない項目は変わらない (変えない行は `Id` だけ)
+  - 新しい行は `Id` を消す
+- `now` の空の項目は、`Value` が無いことも `""` のこともある
+- `describe` に載るのは、レコードとして保存される項目だけ。画面だけの項目は、`now` に出ているものを同じ形で書けば入る (`jsonTemplate` が無い画面も同じ)
+- 添付ファイルは JSON では入らない。画面で入れる
+- Id も JSON では入らない。`idInput` が `manual` のモジュールの新しいレコードでは、画面の Id の入力欄に入れる (書いても無視され、`ok` は `true` になる)
+
+## 保存する
+
+`set` は画面に入れるだけです。保存は、画面の保存のボタンを押します (ボタンの文字は画面によって違う。変更が無ければ、押しても何も起きない)。
+
+- 失敗: 入力の誤りは、その項目の下に理由が出る (`.invalid-feedback`)。サーバーで断られたときは、画面にメッセージが出る (しばらくすると消えることがある)。どちらも保存されておらず、新しいレコードの URL の末尾は `-` のまま
+- 成功: 新しいレコードの画面では、URL の末尾が `-` から、付いた Id に変わる
+- 確かめるには、その Id で画面を開き直し、`ready` で読んで、入れた値になっているかを見る
+
+## 値の書き方
+
+| type | 書き方 |
+|---|---|
+| `number` | 数値 `1200` |
+| `boolean` | `true` / `false` |
+| `date` / `time` | `"2026-01-31"` / `"09:30:00"`。`utc` が `true` の `time` は UTC の時刻 |
+| `datetime` | `"2026-01-31T09:30:00"`。`utc` が `true` の項目は UTC の日時 |
+| `datetimeoffset` | `"2026-01-31T09:30:00+09:00"` |
+| それ以外 | 文字。`select` / `radio` / `link` も値の文字 |</value>
+  </data>
 </root>

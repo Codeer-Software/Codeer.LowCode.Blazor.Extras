@@ -51,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                     .Where(n => !string.IsNullOrEmpty(n) && (isVisible == null || design.Modules.Find(n) is { } target && isVisible(target))).Distinct().ToList();
                 if (links.Count > 0) sb.Append("; リンク先: ").Append(string.Join(", ", links));
                 var urls = ModulePages.Urls(design.PageFrames, module);
-                if (urls != null) sb.Append("; URL ").Append(urls.Value.List);
+                if (urls != null) sb.Append("; URL ").Append(urls.Value.List ?? urls.Value.Detail);
                 sb.AppendLine();
             }
             return sb.ToString();
@@ -125,8 +125,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             if (urls != null)
             {
                 var idColumn = (module.Fields.FirstOrDefault(f => f.Name == SystemFieldNames.Id) as DbValueFieldDesignBase)?.DbColumn;
-                sb.Append("画面 URL: 一覧 ").Append(urls.Value.List).Append(" / 詳細 ").Append(urls.Value.Detail);
-                if (showDbNames && !string.IsNullOrEmpty(idColumn)) sb.Append(" ({Id} は列 ").Append(idColumn).Append(" の値)");
+                sb.Append("画面 URL: ").Append(string.Join(" / ", new[] { ("一覧", urls.Value.List), ("詳細", urls.Value.Detail) }.Where(e => e.Item2 != null).Select(e => e.Item1 + " " + e.Item2)));
+                if (showDbNames && !string.IsNullOrEmpty(idColumn) && urls.Value.Detail != null) sb.Append(" ({Id} は列 ").Append(idColumn).Append(" の値)");
                 sb.AppendLine();
             }
             if (metadata is { HasRecords: true }) AppendOperations(sb, metadata);

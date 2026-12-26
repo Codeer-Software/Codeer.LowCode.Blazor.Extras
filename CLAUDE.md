@@ -332,7 +332,20 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
   - スクリプトのメンバーは無い (`GetJsonAsync` / `SetJsonAsync` は internal。スクリプトは本体の `this.ToJsonObject()` / `SetJsonObject`)
 - **JS の口 (`wwwroot/jsontransfer-interop.js`)**: 画面の部品が描画の後に `register(モジュール名, フィールド名, dotNetRef)` (名前が変わったら登録し直す)、破棄で `unregister`。★JS の読み込みを待っている間に破棄されることがある = 破棄の側はまだ無い登録を外せないので、登録の側が終わってから片付ける (`_registering` / `_disposed` / `ReleaseAsync`。片付けないと、消えた画面の登録がページに残る)。ダイアログの入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。`window.jsonTransfer` はモジュールの読み込みで 1 回だけ作る。画面に出ていないフィールドは登録されない。貼り付けのダイアログは開いたら入力欄にフォーカスを入れる (`focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
 - **ファイル**: `Designs/JsonTransferFieldDesign.cs`, `Fields/JsonTransferField.cs` (`JsonTransferResult` 同居), `Components/JsonTransferFieldComponent.razor`, `Components/JsonTransferTextArea.razor`, `wwwroot/jsontransfer-interop.js`, `Extras.SeleniumDrivers/JsonTransferFieldDriver.cs`。Example: `JsonTransferTest` (サイドバー「JsonTransfer」)。テスト: `Test/Fields/JsonTransferFieldTest`
-- **未確認**: ブラウザでの通し (ボタン・ダイアログ・`window.jsonTransfer`)
+- **未確認**: ブラウザでの、貼り付けのダイアログ (`window.jsonTransfer` の `set` / `get` は AppMetadataField の確認で動かした)
+
+#### AppMetadataField - アプリの説明 (AI 用)
+- **状態**: 実装済み (docs/AppMetadataField.md, Extras.Designer FieldDocs/AppMetadataFieldDesign.md)。実ブラウザで確認済み (JS の口・ボタン・ダイアログ・ページ移動・JsonTransferField との組)
+- **機能**: ページの中の JavaScript `window.appMetadata` (`guide()` / `modules()` / `describe(module?)`) と、同じ内容をクリップボードに書くボタン。値を持たない・保存に載らない。サーバーに聞くのは `GuideResource` のファイルだけ
+- **内容**: サーバーのメタデータ API と同じ `Metadata/AppMetadataBuilder`。権限の判定だけがブラウザ版 (`Metadata/ClientMetadataAccess`)。★モジュールは本体の公開の `HasUserReadPermission` (書き込みは条件を入れ替えた設計で聞く)、項目は、権限の設定と名前だけを写した空のモジュールを本体に作らせて `FieldBase.HasUserReadPermission` / `HasUserWritePermission` を読む (独自の条件判定を書かない)。実際のモジュールは作らない (初期化のスクリプトと一覧の読み出しが動く)。`Services` を新しく作るときに画面の `IUIService` を渡さない (`UIService` は最後の `Services` を覚えるので、画面のダイアログが壊れる)
+- **今のページのモジュール**: 本体のスクリプト用 `NavigationService` の URL の 2 つの部分から `ModulePages.FindModuleName` で引く (フィールドを置いたモジュールではない)
+- **jsonTemplate** (`Metadata/JsonTemplate`): 書ける項目のうち `JsonTransferField.SetJsonAsync` が実際に入れるものだけ。入る・入らないは JsonTransferField の `TrimAsync` と同じ (そちらを変えたらここも)
+- **guide** (`Metadata/AppGuide` + リソース `AppMetadata_Guide`): AI がこれだけで動けるように短く保つ。内部用語・DB の名前を書かない。画面を待つコード (`ready`) は、本文の JsonTransferField が遅れて登録されること・アプリの中の移動で前の画面とレコードが残ること・新しいレコードの Id が `@temporary:` で始まることに合わせてある。変えたら実ブラウザで、直接開く・アプリの中の移動の両方を動かす
+- **URL** (`ModulePages.Urls`): 開けるページの無いモジュールは null (API・ブラウザ・MCP・AI チャットで共通。推測の URL を組まない)
+- **ModuleNames** は一覧を絞るだけ (`describe` は答える。守りは権限)
+- **設計チェック**: `GuideResource` の有無は `AppMetadataFieldDesign.ResourceExists` (Extras.Designer の初期化が、デザイナの `IAppInfoService` を結線する。headless でも効く)
+- **速さ**: 説明は呼ばれるまで作らない。400 モジュール (WASM・Debug) で最初の `guide()` が約 8 秒 (本体が設計を初めて読み解く時間)・2 回目 0.4 秒・`describe()` 0.06 秒。一覧を作る間は 20 モジュールごとに描画へ譲る
+- **ファイル**: `Designs/AppMetadataFieldDesign.cs`, `Fields/AppMetadataField.cs`, `Components/AppMetadataFieldComponent.razor`, `wwwroot/appmetadata-interop.js`, `Metadata/{ClientMetadataAccess,JsonTemplate,AppGuide}.cs`, `Extras.SeleniumDrivers/AppMetadataFieldDriver.cs`。Example: ヘッダーの `AppMetadataBar` とサイドバー「AppMetadata (受注)」(`AppMetadataTest`)・`Resources/AppGuide.md`。テスト: `Test/RestApi/RestApiMetadataTest.AppMetadataField.cs` (API が返すものとの突き合わせ・見本を入れて保存)
 
 #### EnterFocusMoveField - Enterキーでフォーカス移動
 - **状態**: 実装済み (docs/EnterFocusMoveField.md)

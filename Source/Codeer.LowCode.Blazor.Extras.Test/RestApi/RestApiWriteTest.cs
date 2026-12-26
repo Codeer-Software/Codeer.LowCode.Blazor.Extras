@@ -195,7 +195,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var updated = await UpdateAsync("Stamp", "1", F(new { Name = "あ2" }, version));
             Assert.That(updated.Status, Is.EqualTo(200), updated.ToString());
             Assert.That((await UpdateAsync("Stamp", "1", F(new { Name = "あ3" }, version))).Status, Is.EqualTo(409));
-            Assert.That((await UpdateAsync("Stamp", "1", F(new { Name = "あ3" }, updated.Version))).Status, Is.EqualTo(200));
+            var again = await UpdateAsync("Stamp", "1", F(new { Name = "あ3" }, updated.Version));
+            Assert.That(again.Status, Is.EqualTo(200), $"{updated.Version} {again}");
         }
 
         [Test]

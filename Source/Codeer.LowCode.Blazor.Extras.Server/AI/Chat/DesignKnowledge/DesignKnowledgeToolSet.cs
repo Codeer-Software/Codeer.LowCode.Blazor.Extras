@@ -72,12 +72,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                     {
                         sb.AppendLine("- describe_module には表と DB 列、候補値 (コード=名称)、リンク (どの表とどのキーで結ぶか)、論理削除、スクリプトが出ます。SQL はこれに基づいて書き、これで表と列が分かるなら DB スキーマ (get_schema) は読まないでください。");
                         sb.AppendLine("- 論理削除の列がある表は、削除済みの行を除いて集計してください。");
-                        sb.AppendLine("- 個々の行 (伝票や案件など) を挙げるときは、describe_module の「画面 URL」を使って詳細ページへの Markdown リンクを付けてください (例: [開く](/Main/Order/123))。{Id} には SQL で一緒に取った Id 列の値を入れます。集計値だけの答えにはリンクは要りません。");
+                        sb.AppendLine("- 個々の行 (伝票や案件など) を挙げるときは、describe_module の「画面 URL」を使って詳細ページへの Markdown リンクを付けてください (例: [開く](/Main/Order/123))。{Id} には SQL で一緒に取った Id 列の値を入れます。「画面 URL」に詳細の無いモジュールは 1 件の画面が無いので、リンクを付けません。集計値だけの答えにはリンクは要りません。");
                     }
                     else
                     {
                         sb.AppendLine("- describe_module にはフィールド (名前・表示名・型)、入れられる値 (必須・文字数・範囲・候補値 (コード=名称))、書けない項目、リンク (どのモジュールのどの項目を指すか)、スクリプトが出ます。");
-                        sb.AppendLine("- 個々の行 (伝票や案件など) を挙げるときは、describe_module の「画面 URL」を使って詳細ページへの Markdown リンクを付けてください (例: [開く](/Main/Order/123))。{Id} にはレコードの Id を入れます。集計値だけの答えにはリンクは要りません。");
+                        sb.AppendLine("- 個々の行 (伝票や案件など) を挙げるときは、describe_module の「画面 URL」を使って詳細ページへの Markdown リンクを付けてください (例: [開く](/Main/Order/123))。{Id} にはレコードの Id を入れます。「画面 URL」に詳細の無いモジュールは 1 件の画面が無いので、リンクを付けません。集計値だけの答えにはリンクは要りません。");
                     }
                 }
                 var documents = SafeDocuments(context);

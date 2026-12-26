@@ -68,7 +68,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch
                     sb.Append(" (文章にしているフィールド: ").Append(string.Join(", ", SemanticSearchText.SourceFields(module, field).Select(n => FieldLabel(module, n)))).AppendLine(")");
                 }
                 sb.AppendLine("- 「似た事例は」「〜のような問い合わせ」「〜について書かれた記録」のように内容や意味で探す質問は、SQL の LIKE ではなく search_records を使ってください。件数や合計などの集計は SQL です。");
-                sb.AppendLine("- search_records の結果には Id・詳細ページの URL・文章が付きます。行を挙げるときは URL で Markdown リンクを付け、score が低いものは「近いものは見つからなかった」と正直に伝えてください。");
+                sb.AppendLine("- search_records の結果には Id・詳細ページの URL・文章が付きます。行を挙げるときは URL で Markdown リンクを付け (URL が null なら開ける画面が無いので付けない)、score が低いものは「近いものは見つからなかった」と正直に伝えてください。");
             }
             //語そのもの (品番・人名) で探すときは文章の列に LIKE (全項目とリンクの表示名を含む 1 列なので、項目を当てずっぽうに選んだり JOIN を書いたりしなくてよい)。
             //これは埋め込みもベクトル検索も使わないので、意味検索できないモジュール (対応しない DB・プロバイダ無し) にも案内する
@@ -124,7 +124,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.SemanticSearch
                     {
                         id = x.Id,
                         score = Math.Round(x.Score, 3),
-                        url = urls?.Detail.Replace("{Id}", x.Id),
+                        url = urls?.Detail?.Replace("{Id}", x.Id),
                         text = x.Text.Length > _maxTextChars ? x.Text[.._maxTextChars] + "…" : x.Text,
                     })
                     .ToList();

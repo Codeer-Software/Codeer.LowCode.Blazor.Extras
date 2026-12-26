@@ -108,7 +108,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             "INSERT INTO Parts VALUES (1, 1, 'ねじ')",
             "CREATE TABLE Addresses (Id INTEGER PRIMARY KEY AUTOINCREMENT, City TEXT)",
             "CREATE TABLE Stamps (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT, Stamp DATETIME, Deleted INTEGER DEFAULT 0)",
-            "CREATE TRIGGER StampsVersion AFTER UPDATE ON Stamps BEGIN UPDATE Stamps SET Stamp = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE Id = NEW.Id; END",
+            //末尾の 1: SQLite は日時を文字で比べるので、ミリ秒の末尾が 0 だと、本体が渡す値 (末尾の 0 を書かない) と合わない
+            "CREATE TRIGGER StampsVersion AFTER UPDATE ON Stamps BEGIN UPDATE Stamps SET Stamp = strftime('%Y-%m-%d %H:%M:%f', 'now') || '1' WHERE Id = NEW.Id; END",
             "INSERT INTO Stamps VALUES (1, 'あ', '2026-01-01 00:00:00.123', 0), (2, 'い', '2026-01-01 00:00:00', 1)",
             "CREATE TABLE Codes (Code TEXT PRIMARY KEY, Name TEXT, Email TEXT UNIQUE)",
             "INSERT INTO Codes VALUES ('A/1', 'えー', 'a@example.com'), ('B', 'びー', 'b@example.com')",

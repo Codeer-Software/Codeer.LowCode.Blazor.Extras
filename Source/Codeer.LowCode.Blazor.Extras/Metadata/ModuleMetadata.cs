@@ -48,8 +48,10 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         public const string None = "none";
     }
 
-    /// <summary>画面の URL (アプリのルートから)。Detail の {Id} にレコードの Id を入れる。</summary>
-    internal sealed record PageUrlMetadata(string List, string Detail);
+    /// <summary>画面の URL (アプリのルートから)。開ける画面の無いモジュールには無い。List / Detail は、一覧 / 1 件の画面が開けるときだけ。Detail の {Id} にレコードの Id を入れる (Id の無いモジュールの画面には {Id} が無い)。</summary>
+    internal sealed record PageUrlMetadata(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? List,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail);
 
     /// <summary>項目の説明。</summary>
     internal sealed class FieldMetadata

@@ -45,7 +45,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             d.AddModule(other);
             //Main フレームのサイドバーに Inquiry (セグメント inquiries) → URL は /Main/inquiries/{Id}
             var frame = new PageFrameDesign { Name = "Main", IsApplicationRoot = true };
-            frame.Left.Links.Add(new PageLink { Title = "問い合わせ", Module = "Inquiry", ModuleUrlSegment = "inquiries", ModulePageType = ModulePageType.List });
+            frame.Left.Links.Add(new PageLink { Title = "問い合わせ", Module = "Inquiry", ModuleUrlSegment = "inquiries", ModulePageType = ModulePageType.ListToDetail });
             ((IEditablePageFrameDesign)d.PageFrames).Add(frame);
             return d;
         }
