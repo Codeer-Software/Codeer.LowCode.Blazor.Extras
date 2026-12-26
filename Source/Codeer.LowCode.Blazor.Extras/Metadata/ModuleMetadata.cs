@@ -15,8 +15,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PageUrlMetadata? Url { get; init; }
 
-        /// <summary>レコードを持つか (false = 画面だけのモジュール)。</summary>
-        public bool HasRecords { get; init; }
+        /// <summary>レコードを持つか (false = 画面だけのモジュール)。レコードを読み書きする口への説明では、どれも持つので書かない。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? HasRecords { get; init; }
 
         public bool CanRead { get; init; }
         public bool CanCreate { get; init; }
@@ -127,7 +127,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         public bool CanUpdate { get; init; }
         public bool CanDelete { get; init; }
 
-        /// <summary>画面ではページごとに読む一覧。</summary>
+        /// <summary>画面ではページごとに読む一覧 (画面を使う相手への説明だけ)。</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Paged { get; init; }
 
         /// <summary>書いた行が、一覧の全部になる (書かない行は消える)。</summary>
@@ -163,5 +163,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         public const string Module = "module";
         public const string List = "list";
         public const string TextSearch = "textsearch";
+
+        /// <summary>値の書き方が決まっていない項目 (<see cref="FieldRules.IsOpaque"/>)。</summary>
+        public const string Other = "other";
     }
 }

@@ -171,7 +171,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             var field = operation.KeyField.Contains('.') ? null : module.Fields.FirstOrDefault(e => e.Name == operation.KeyField);
             var type = field == null ? null : FieldRules.ValueType(field);
-            if (field == null || type == null || !FieldRules.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || FieldRules.IsSystem(field.Name) && field is not IdFieldDesign)
+            if (field == null || type == null || !FieldRules.HasColumn(field) || field is JsonFieldDesign or PasswordFieldDesign || FieldRules.IsOpaque(field) || FieldRules.IsSystem(field.Name) && field is not IdFieldDesign)
                 throw RecordException.Invalid("key.field", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_InvalidKey, module.Name, operation.KeyField));
 
             //読む権限の無い項目は、値の型を見る前に断る
@@ -276,7 +276,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         //書かれていない項目 (必須・一覧の条件で入る値) のうち、現在のユーザーに見えないものは、保存すると本体が名前つきで断る。名前を出さない誤りにして先に断る
         async Task HideNamesAsync(Plan plan, ModuleDesign module, ModuleData data, JsonElement fields, string path, string? keyField)
         {
-            var metadata = new AppMetadataBuilder(design, design.PageFrames, new MetadataAccess(io.AuthorizationChecker));
+            //列に JSON で持つ行のモジュールはレコードを持たないことがあるので、画面だけのモジュールも含めて判定する
+            var metadata = new AppMetadataBuilder(design, design.PageFrames, new MetadataAccess(io.AuthorizationChecker), includesScreens: true);
             foreach (var field in module.Fields.Where(e => !FieldRules.IsSystem(e.Name) && e.Name != keyField && !IsWritten(fields, e.Name)))
             {
                 var at = Join(path, field.Name);
@@ -959,7 +960,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var unread = new List<string>();
             foreach (var field in module.Fields.Where(e => !e.Name.Contains('.') && !FieldRules.IsSystem(e.Name)))
             {
-                if (IsCurrentField(field))
+                if (IsCurrentField(field) && !FieldRules.IsOpaque(field))
                 {
                     //読めなくて落とされた項目 (空の項目は FillEmptyAsync が足してある)
                     if (!before.Fields.ContainsKey(field.Name)) return true;

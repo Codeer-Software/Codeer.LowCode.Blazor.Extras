@@ -1,5 +1,6 @@
 using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using OpenIddict.Abstractions;
+using Codeer.LowCode.Blazor.Extras.Server.AI.Chat;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Codeer.LowCode.Blazor.Extras.Server.Mcp;
@@ -61,6 +62,35 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var tool = tools.Single(e => e.Name == "create_record");
             var written = (string)(await tool.InvokeAsync(new AIFunctionArguments { ["moduleName"] = "Customer", ["fields"] = fields }))!;
             Assert.That(JsonDocument.Parse(written).RootElement.GetProperty("code").GetString(), Is.EqualTo("invalid_request"));
+        }
+
+        [Test]
+        public async Task 業務の説明は_使い方の説明と道具の両方で渡す()
+        {
+            ModuleDataMcpTools Create(Func<IReadOnlyList<AIChatDocument>>? documents) => new(_ => Task.FromResult(new ModuleDataAccessScope(OpenIO())), () => Design, _options, documents: documents);
+            var http = CreateHttp("/mcp", claims: [new Claim(OpenIddictConstants.Claims.Private.Scope, "data.read")]);
+            var text = "金額は明細の合計";
+            var tools = Create(() => [new AIChatDocument("業務の説明", text)]);
+            Assert.That(tools.GetInstructions(), Does.Contain(text).And.Contain("モジュール = データの単位"));
+            var read = tools.CreateTools(http).Single(e => e.Name == "read_document");
+            Assert.That((read.IsReadOnly, read.Description.Contains("業務の説明"), read.Title), Is.EqualTo((true, true, Server.Properties.Resources.Mcp_Title_read_document)));
+            Assert.That(await read.InvokeAsync(new AIFunctionArguments { ["name"] = "業務の説明" }), Is.EqualTo(text));
+            text = "変えた説明";
+            Assert.That(tools.GetInstructions(), Does.Contain(text), "都度読む");
+
+            foreach (var none in new[] { Create(null), Create(() => []) })
+                Assert.That(none.CreateTools(http).Select(e => e.Name), Has.None.EqualTo("read_document").And.Contain("list_modules"));
+        }
+
+        [Test]
+        public async Task 画面だけのモジュールは一覧に出ない()
+        {
+            Design.AddModule(new ModuleDesign { Name = "Dashboard", Fields = { new ButtonFieldDesign { Name = "Go" } } });
+            var tools = Tools("data.read");
+            var list = (string)(await tools.Single(e => e.Name == "list_modules").InvokeAsync(new AIFunctionArguments()))!;
+            Assert.That(list, Does.Contain("- Customer").And.Not.Contain("Dashboard").And.Not.Contain("画面"));
+            var module = (string)(await tools.Single(e => e.Name == "describe_module").InvokeAsync(new AIFunctionArguments { ["moduleName"] = "Dashboard" }))!;
+            Assert.That(module, Does.Contain("はありません"));
         }
 
         [Test]

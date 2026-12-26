@@ -33,12 +33,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
     /// var tools = new ModuleDataMcpTools(
     ///     userId => { var ds = new DataService(userId); return Task.FromResult(new ModuleDataAccessScope(ds.ModuleDataIO, ds, ds.DbAccess)); },
     ///     () => AppDesign.Store.GetDesignData(),
-    ///     new ModuleDataAccessOptions());
+    ///     new ModuleDataAccessOptions(),
+    ///     documents: () => AIChatDocument.ReadResources(designFileDirectory, "Guide"));   //業務の説明 (デザインの Resources のフォルダ)
     /// //リクエストごと: tools.CreateTools(httpContext) の各道具を McpServerTool.Create に渡し、Title・IsReadOnly・IsDestructive を McpServerToolCreateOptions に写す
     /// </code>
     /// </summary>
     public sealed class ModuleDataMcpTools
     {
+        //文書は 1 組だけなので、文書のフォルダの名前は使わない (空にすると文書なしになる)
+        const string DocumentFolder = "mcp";
+
         readonly IAIChatToolSet[] _toolSets;
         readonly RecordWriteTools _writeTools;
         readonly ILogger? _logger;
@@ -53,9 +57,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
         /// そのユーザーのブラウザが受け取るものと同じ範囲になる。null なら <paramref name="design"/> から DB の名前を除いて見せる
         /// </param>
         /// <param name="isUniqueViolation">例外が一意制約の違反かを見分ける関数 (<see cref="RestApiOptions.IsUniqueViolation"/> と同じもの)</param>
+        /// <param name="documents">
+        /// 業務の説明の取り方 (設計から分からない決まり。用語の意味・状態の進め方・計算して入れる項目など)。都度呼ぶ。短ければ全文が使い方の説明 (<see cref="GetInstructions"/>) に入り、道具 read_document でも読める。
+        /// 接続した人の全員に同じものを渡す。null なら文書なし
+        /// </param>
         public ModuleDataMcpTools(Func<string, Task<ModuleDataAccessScope>> openScope, Func<DesignData?> design, ModuleDataAccessOptions options,
             ILoggerFactory? loggerFactory = null, SemanticSearchService? semanticSearch = null, Func<ModuleData?, DesignData?>? designForFront = null,
-            Func<Exception, bool>? isUniqueViolation = null)
+            Func<Exception, bool>? isUniqueViolation = null, Func<IReadOnlyList<AIChatDocument>>? documents = null)
         {
             _logger = loggerFactory?.CreateLogger<ModuleDataMcpTools>();
             var readTools = new ModuleDataAccessToolSet(openScope, design, options, semanticSearch == null ? null : semanticSearch.GetProvider);
@@ -66,20 +74,21 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
                 await using var scope = await openScope(context.Request.UserName);
                 return await describe(new MetadataAccess(scope.ModuleDataIO.AuthorizationChecker));
             };
+            Func<string, IReadOnlyList<AIChatDocument>>? readDocuments = documents == null ? null : _ => documents();
             _toolSets =
             [
                 designForFront == null
-                    ? new DesignKnowledgeToolSet(design, documents: null, showDbNames: false, withAccess: withAccess)
+                    ? new DesignKnowledgeToolSet(design, readDocuments, showDbNames: false, withAccess: withAccess, includesScreens: false)
                     : new DesignKnowledgeToolSet(async context =>
                     {
                         await using var scope = await openScope(context.Request.UserName);
                         return designForFront(await scope.ModuleDataIO.AuthorizationChecker.GetCurrentUserAsync());
-                    }, documents: null, showDbNames: false, withAccess: withAccess),
+                    }, readDocuments, showDbNames: false, withAccess: withAccess, includesScreens: false),
                 readTools,
             ];
         }
 
-        /// <summary>道具の使い方の説明 (MCP のサーバーの instructions に入れる)。</summary>
+        /// <summary>道具の使い方と業務の説明 (MCP のサーバーの instructions に入れる)。業務の説明は変わるので、接続ごとに取る。</summary>
         public string GetInstructions()
         {
             var context = CreateContext(string.Empty, CancellationToken.None);
@@ -145,7 +154,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
         }
 
         AIChatToolContext CreateContext(string userId, CancellationToken cancellationToken)
-            => new(new AIChatAgentRequest { UserName = userId, ConversationId = "mcp" }, NoProgress.Instance, cancellationToken, _logger);
+            => new(new AIChatAgentRequest { UserName = userId, ConversationId = "mcp", DocumentFolder = DocumentFolder }, NoProgress.Instance, cancellationToken, _logger);
 
         sealed class NoProgress : IAIChatProgress
         {

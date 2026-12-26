@@ -242,6 +242,39 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
             Assert.That(module.IsModified, Is.False);
         }
 
+        /// <summary>コネクターの添付と同じ宣言の項目。値の書き方をこちらで決められない。</summary>
+        public class ConnectorFileFieldDesign : TextFieldDesign, IConfirmCopyFieldDesign
+        {
+            bool IConfirmCopyFieldDesign.NeedCopy => false;
+        }
+
+        [Test]
+        public async Task 値の書き方を決められない項目は入れない()
+        {
+            var (module, field) = await CreateAsync(e =>
+            {
+                var modules = e.Core.AppInfoService.GetDesignData().Modules;
+                foreach (var name in new[] { "Order", "OrderItem" }) modules.Find(name)!.Fields.Add(new ConnectorFileFieldDesign { Name = "Linked", DbColumn = "linked" });
+            });
+            var old = Item("10", "X2", 1);
+            old.Fields["Linked"] = new TextFieldData { Value = "other" };
+            var added = Item("", "Z", 3);
+            added.Fields.Remove("Id");
+            added.Fields["Linked"] = new TextFieldData { Value = "other" };
+
+            var result = await field.SetJsonAsync(Json(Fields(
+                ("Title", new TextFieldData { Value = "B" }),
+                ("Linked", new TextFieldData { Value = "other" }),
+                ("Items", new ListFieldData { Children = [old, Item("11", "Y", 2), added] }))));
+
+            Assert.That(result.Ok, Is.True, result.Message);
+            Assert.That(module.GetField<TextField>("Title")!.Value, Is.EqualTo("B"));
+            Assert.That(module.GetField<TextField>("Linked")!.Value, Is.Null.Or.Empty);
+            var rows = module.GetField<ListField>("Items")!.Rows;
+            Assert.That(rows.Select(e => e.GetField<TextField>("Name")!.Value), Is.EqualTo(new[] { "X2", "Y", "Z" }));
+            Assert.That(rows.Select(e => e.GetField<TextField>("Linked")!.Value), Has.All.Null.Or.All.Empty);
+        }
+
         [Test]
         public async Task 添付ファイルは入れない()
         {

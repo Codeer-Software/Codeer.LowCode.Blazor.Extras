@@ -6,7 +6,8 @@
 ## 考え方
 
 - **権限は画面と同じ**: 読み書きは全部、要求した人の `ModuleDataIO` を通る。モジュール・行・項目の権限、論理削除、最大件数、楽観ロック、保存時の処理 (ExecuteSql・添付・意味検索の索引・編集履歴・監査ログ) が画面の保存と同じに働く。
-  API 用の権限の設定は無い。スクリプトの画面のイベント (`OnDataChanged` など) は動かない
+  API 用の権限の設定は無い。スクリプトの画面のイベント (`OnDataChanged` など) は動かない。
+  スクリプトで隠す・読み取り専用にする制御も効かない。守りたい項目は、モジュールの権限か PermissionField で絞る
 - **モジュールがそのまま資源になる**: モジュール名と項目名 (フィールド名) で指す。列の名前は出ない
 - **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ。読んだレコードの一部を直して丸ごと送り返せば、直した所だけが変わる
 - 公開する型は `RestApiService` と `RestApiOptions` だけ。ルートと認証はホストの Controller が持つ ([結線](#ホストの結線))
@@ -324,7 +325,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 
 ```json
 {
-  "name": "Order", "title": "受注", "url": { "list": "/Order", "detail": "/Order/{Id}" }, "hasRecords": true,
+  "name": "Order", "title": "受注", "url": { "list": "/Order", "detail": "/Order/{Id}" },
   "canRead": true, "canCreate": true, "canUpdate": true, "canDelete": true, "idInput": "auto", "versioned": true,
   "fields": [
     { "name": "Id", "type": "id", "readOnly": true, "search": true },
@@ -337,7 +338,8 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 }
 ```
 
-- **その人に見えるものだけ**: 使えないモジュールは 404 で、リンク先や一覧の相手としても名前は出ない。レコードによらず読めない項目は出ない。DB の表と列の名前・スクリプトも出ない
+- **レコードを持つモジュールだけ**: この API で読み書きできるものの説明なので、画面だけのモジュールは出ない (404)
+- **その人が使えるものだけ**: 使えないモジュールは 404 で、リンク先や一覧の相手としても出ない。レコードによらず読めない項目は出ない。DB の表と列の名前・スクリプトも出ない
 - `fields` の項目は、レコードの応答の `fields` と同じ (加えて `Id` と、`readable` が `false` の項目)
 - 追加だけできて読めないモジュール (`canRead` が `false`) では、書ける項目だけが出る
 - 当てはまらない属性は省かれる (`false` と無しは同じ)
@@ -346,8 +348,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 
 | 属性 | 内容 |
 |---|---|
-| `title` / `url` | 画面での呼び名 / 画面の URL (`detail` の `{Id}` にレコードの id を入れる)。画面の無いモジュールには `url` が無い。一覧だけのページなら `detail` が、詳細だけのページなら `list` が無い |
-| `hasRecords` | レコードを持つか。`false` は画面だけのモジュール |
+| `title` / `url` | 業務での呼び名 / レコードを画面で開く URL (`detail` の `{Id}` にレコードの id を入れる)。画面の無いモジュールには `url` が無い。一覧だけのページなら `detail` が、詳細だけのページなら `list` が無い |
 | `canRead` / `canCreate` / `canUpdate` / `canDelete` | できる操作 (設計と、現在のユーザーの権限) |
 | `conditional` | 更新・削除できるかが、レコードの内容でも変わる |
 | `idInput` | Id の決まり方。`auto` = 採番 / `manual` = 追加するときに `fields` の `Id` に書く / `composite` = `idFields` の値をつなぐ (読めない項目の名前は省かれる) / `none` = Id が無い |
@@ -358,7 +359,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 
 | 属性 | 内容 |
 |---|---|
-| `type` | `id` `text` `html` `markdown` `color` `number` `boolean` `date` `time` `datetime` `datetimeoffset` `select` `radio` `link` `password` `json` `file` `list` `module` `textsearch` |
+| `type` | `id` `text` `html` `markdown` `color` `number` `boolean` `date` `time` `datetime` `datetimeoffset` `select` `radio` `link` `password` `json` `file` `list` `module` `textsearch` `other` (値の書き方が決まっていない項目。コネクターの添付など。値は読めるが書けない) |
 | `label` | 画面での名前 |
 | `required` | 空にできない (追加では必ず書く) |
 | `readOnly` / `createOnly` | 書けない / 追加のときだけ書ける |
@@ -369,7 +370,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 | `utc` | 日時と時刻を UTC で持つ |
 | `candidates` | 入れられる値の全部 (`value` を書く) |
 | `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る。読めない項目の名前は省かれる |
-| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`paged` (画面ではページに分かれる)、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
+| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
 | `module` | 埋め込んだレコードのモジュール |
 | `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く / `false` = 先にアップロードする) |
 | `keys` | JSON の項目に書けるキーと、同じ値を持つ項目 |

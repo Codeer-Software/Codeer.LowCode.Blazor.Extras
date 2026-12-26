@@ -1,6 +1,7 @@
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Json;
 using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -188,8 +189,7 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                 if (fieldData is not IOwnedRecordsData)
                 {
                     if (!forApply || OwnedRecordsExtensions.IsSystemOrLinkedField(name)) continue;
-                    //サーバーだけが書く項目 (承認フローの参照など。編集履歴の復元でも入れない)
-                    if (field.Design is IEditHistoryExcludedFieldDesign) data.Fields.Remove(name);
+                    if (IsExcluded(field.Design)) data.Fields.Remove(name);
                     //今の値と同じ項目は入れない (本体の値の項目は同じ値なら何もしないが、そうでないフィールドもある。同じ項目だけの JSON を成功で返すのにも使う)
                     else if (IsSame(field.GetData(), fieldData))
                     {
@@ -238,9 +238,9 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                     else if (forApply)
                     {
                         //新しく足す行: 中の行のデータ (行の中の一覧・埋め込み) は入れない。行がまだ無いので、出ているか・付け替えにならないかを確かめられない。
-                        //サーバーだけが書く項目も入れない
+                        //入れない種類の項目も外す
                         foreach (var key in row.Fields.Where(e => e.Value is IOwnedRecordsData
-                            || rowDesign?.Fields.FirstOrDefault(f => f.Name == e.Key) is IEditHistoryExcludedFieldDesign).Select(e => e.Key).ToList()) row.Fields.Remove(key);
+                            || rowDesign?.Fields.FirstOrDefault(f => f.Name == e.Key) is { } design && IsExcluded(design)).Select(e => e.Key).ToList()) row.Fields.Remove(key);
                     }
                 }
                 //行が今あるものと同じ (足す行・外す行・入れる項目が無い) なら、一覧ごと入れない (本体は行を差し替えた後に、変更が無くても再表示を呼ぶ。タグはそこで変更の連動を動かす)
@@ -253,6 +253,10 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
             }
             return (same, changed);
         }
+
+        //入れない種類の項目: サーバーだけが書く項目 (承認フローの参照など。編集履歴の復元でも入れない) と、
+        //値の書き方をこちらで決められない項目 (コネクターの添付。別のレコードの添付を指す値を入れることになる)
+        static bool IsExcluded(FieldDesignBase design) => design is IEditHistoryExcludedFieldDesign || FieldRules.IsOpaque(design);
 
         static bool IsSame(FieldDataBase? current, FieldDataBase data)
             => current != null && JsonConverterEx.SerializeObject(current) == JsonConverterEx.SerializeObject(data);

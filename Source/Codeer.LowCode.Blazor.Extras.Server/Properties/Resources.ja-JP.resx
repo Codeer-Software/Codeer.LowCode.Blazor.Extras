@@ -153,6 +153,9 @@
   <data name="Mcp_Title_list_modules" xml:space="preserve">
     <value>モジュールの一覧</value>
   </data>
+  <data name="Mcp_Title_read_document" xml:space="preserve">
+    <value>補足文書を読む</value>
+  </data>
   <data name="Mcp_Title_search_records" xml:space="preserve">
     <value>意味で探す</value>
   </data>

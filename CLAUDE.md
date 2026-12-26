@@ -386,6 +386,7 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 #### MCP サーバー (フィールドなし。Extras.Server `Mcp/` と `Auth/OAuth/`)
 - **状態**: 実装済み・未公開 (docs/McpServer.md)。Cookie のホストだけ
 - **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(HttpContext)` が接続したユーザーの権限で動く道具 (`ModuleDataMcpTool` = `AIFunction` + Title / IsReadOnly / IsDestructive の印) を返す (結果は文字列のまま返す。JSON の文字列として包むと引用符とエスケープが付く)。書く道具 (`RecordWriteTools`) は data.write のスコープがある接続にだけ入れ、中身はレコード API の `RecordWriter`。Controller を通らないので監査は道具の呼び出しごとに自分で二段に書く (`AuditLog/AuditOperation` = ミドルウェアと共用)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function, options)` で道具にする)
+- **業務の説明**: `documents` (AI チャットの補足文書と同じ `AIChatDocument`) → `GetInstructions` に全文か抜粋 + 道具 `read_document`
 - **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
   - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける
   - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
@@ -408,6 +409,9 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **メタデータ** (`GET me` / `modules` / `modules/{module}` / `openapi.json`): 部品は Extras の `Metadata/` (internal。ブラウザでも使うのでサーバーの型に依存しない)
   - `FieldRules` (項目の区分・値の型・制約) / `ChildRecords` / `JsonNodes` は、読み書き (`RecordValues` / `RecordReader` / `RecordWriter`) とメタデータの両方が使う。判定を足すときはここに足す (片方だけに書くと、説明と実際の動きが食い違う)
   - `AppMetadataBuilder` が説明を作る。権限は `IMetadataAccess` に聞く (サーバーの実装 `MetadataAccess` = 本体の `AuthorizationChecker`)。使えないモジュールは、リンク先・一覧の相手としても名前を出さない。項目の権限は、当たる PermissionField の組ごとに 1 度だけ聞く (本体の判定が重い。対象の決め方は本体の internal の `GetTargetFieldNames` なので、1 項目ずつ聞いた答えと同じになることをテストで突き合わせる)
+  - ★`includesScreens`: レコード API と MCP は false = レコードを持つモジュールと、読み書きできる項目だけ (画面だけのモジュール・ボタン・保存されない項目・`hasRecords`・`list.paged` は出さない)。画面の説明を載せるのは AppMetadataField とアプリの中の AI チャットだけ。`url` はレコードを開くリンクとして、どこにも載せる
+  - 絞るのは「その人に使えるものだけを説明する」ためで、秘密を守る仕組みではない (設計はブラウザに送られている)
+  - 値の書き方をこちらで決められない項目 (`FieldRules.IsOpaque` = 値の項目で `IConfirmCopyFieldDesign.NeedCopy` が false。コネクターの添付) は `other`・読むだけ
   - `OpenApiBuilder` は設計を見ず、説明だけから文書を作る。スキーマは名前で参照するので、モジュールが互いを指していても止まる
   - ETag は応答の内容のハッシュ (設計・権限・言語のどれが変わっても変わる)
   - AI の道具 (`DesignDescriber`) も、権限考慮版では同じ説明から制約を書く

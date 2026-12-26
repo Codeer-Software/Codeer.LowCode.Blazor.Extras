@@ -50,7 +50,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             foreach (var module in modules) _modules[module.Name] = module;
             AddCommonPaths(modules.Any(e => e.CanCreate || e.CanUpdate || e.CanDelete));
-            foreach (var module in modules.Where(e => e.HasRecords)) AddModulePaths(module);
+            foreach (var module in modules) AddModulePaths(module);
             foreach (var (name, schema) in CommonSchemas()) _schemas[name] = schema;
 
             while (_queue.TryDequeue(out var item))
@@ -692,11 +692,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
               },
               "api.ModuleList": { "type": "object", "required": ["modules"], "properties": { "modules": { "type": "array", "items": { "$ref": "#/components/schemas/api.Module" } } } },
               "api.Module": {
-                "type": "object", "required": ["name", "hasRecords", "canRead", "canCreate", "canUpdate", "canDelete", "idInput", "versioned"],
+                "type": "object", "required": ["name", "canRead", "canCreate", "canUpdate", "canDelete", "idInput", "versioned"],
                 "properties": {
                   "name": { "type": "string" }, "title": { "type": "string" },
                   "url": { "type": "object", "properties": { "list": { "type": "string" }, "detail": { "type": "string" } } },
-                  "hasRecords": { "type": "boolean" }, "canRead": { "type": "boolean" }, "canCreate": { "type": "boolean" }, "canUpdate": { "type": "boolean" }, "canDelete": { "type": "boolean" },
+                  "canRead": { "type": "boolean" }, "canCreate": { "type": "boolean" }, "canUpdate": { "type": "boolean" }, "canDelete": { "type": "boolean" },
                   "conditional": { "type": "boolean" },
                   "idInput": { "enum": ["auto", "manual", "composite", "none"] }, "idFields": { "type": "array", "items": { "type": "string" } },
                   "versioned": { "type": "boolean" }, "maxReadCount": { "type": "integer" },
@@ -712,7 +712,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   "candidates": { "type": "array", "items": { "type": "object", "required": ["value", "text"], "properties": { "value": { "type": "string" }, "text": { "type": "string" } } } },
                   "link": { "type": "object", "required": ["module"], "properties": { "module": { "type": "string" }, "valueField": { "type": "string" }, "displayField": { "type": "string" } } },
                   "list": { "type": "object", "required": ["canCreate", "canUpdate", "canDelete"], "properties": {
-                    "module": { "type": "string" }, "canCreate": { "type": "boolean" }, "canUpdate": { "type": "boolean" }, "canDelete": { "type": "boolean" }, "paged": { "type": "boolean" }, "wholeReplace": { "type": "boolean" },
+                    "module": { "type": "string" }, "canCreate": { "type": "boolean" }, "canUpdate": { "type": "boolean" }, "canDelete": { "type": "boolean" }, "wholeReplace": { "type": "boolean" },
                     "presetFields": { "type": "array", "items": { "type": "string" } }, "fields": { "type": "array", "items": { "$ref": "#/components/schemas/api.Field" } }
                   } },
                   "module": { "type": "string" },

@@ -484,6 +484,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
+        ///   Read a document に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_read_document {
+            get {
+                return ResourceManager.GetString("Mcp_Title_read_document", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Search records by meaning に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string Mcp_Title_search_records {

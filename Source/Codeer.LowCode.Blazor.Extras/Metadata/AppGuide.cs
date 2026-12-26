@@ -29,7 +29,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
 
         static string Operations(ModuleMetadata module)
         {
-            if (!module.HasRecords) return Properties.Resources.AppMetadata_ScreenOnly;
+            if (module.HasRecords == false) return Properties.Resources.AppMetadata_ScreenOnly;
             List<string> list = [];
             if (module.CanRead) list.Add(Properties.Resources.AppMetadata_Read);
             if (module.CanCreate) list.Add(Properties.Resources.AppMetadata_Create);

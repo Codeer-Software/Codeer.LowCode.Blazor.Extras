@@ -4,7 +4,9 @@ using Codeer.LowCode.Blazor.Extras.Designs;
 using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
 using Codeer.LowCode.Blazor.Extras.Server.RestApi;
+using Codeer.LowCode.Blazor.OperatingModel;
 using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Json.Schema;
@@ -150,7 +152,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         {
             var module = (await ModuleAsync("Every")).Json;
             Assert.That(module.GetProperty("idInput").GetString(), Is.EqualTo("auto"));
-            Assert.That(Has(module, "versioned") && Has(module, "canCreate") && Has(module, "canUpdate") && Has(module, "canDelete") && Has(module, "canRead") && Has(module, "hasRecords"));
+            Assert.That(Has(module, "versioned") && Has(module, "canCreate") && Has(module, "canUpdate") && Has(module, "canDelete") && Has(module, "canRead"));
             var fields = await FieldsAsync("Every");
             Assert.That(fields.ToDictionary(e => e.Key, e => e.Value.GetProperty("type").GetString()), Is.EquivalentTo(new Dictionary<string, string>
             {
@@ -177,12 +179,70 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             AssertJson(fields["UpperOnly"], """{ "name": "UpperOnly", "type": "text", "readOnly": true, "search": true }""", "UpperOnly");
             AssertJson(fields["RowRule"], """{ "name": "RowRule", "type": "text", "conditional": true, "search": true }""", "RowRule");
             AssertJson(fields["Address"], """{ "name": "Address", "type": "module", "module": "Address" }""", "Address");
-            AssertJson(fields["Lines"], """{ "name": "Lines", "type": "list", "list": { "module": "Line", "canCreate": true, "canUpdate": true, "canDelete": true, "paged": true, "presetFields": [ "EveryId" ] } }""", "Lines");
+            AssertJson(fields["Lines"], """{ "name": "Lines", "type": "list", "list": { "module": "Line", "canCreate": true, "canUpdate": true, "canDelete": true, "presetFields": [ "EveryId" ] } }""", "Lines");
             AssertJson(fields["ReadOnlyLines"], """{ "name": "ReadOnlyLines", "type": "list", "readOnly": true, "list": { "module": "Line", "canCreate": false, "canUpdate": false, "canDelete": false, "presetFields": [ "EveryId" ] } }""", "ReadOnlyLines");
             Assert.That(Has(fields["NotesOfUpper"], "readOnly"), "一覧の項目に書く権限が無い");
             Assert.That(Has(fields["AllNotes"].GetProperty("list"), "wholeReplace"));
             var rows = fields["Rows"].GetProperty("list");
             Assert.That(rows.GetProperty("fields").EnumerateArray().Select(e => e.GetProperty("name").GetString()), Is.EqualTo(new[] { "Json", "Label", "No" }));
+        }
+
+        /// <summary>値の書き方をこちらで決められない項目 (コネクターの添付と同じ宣言)。</summary>
+        public class AttachedFieldDesign() : ValueFieldDesignBase(typeof(AttachedFieldDesign).FullName!), IConfirmCopyFieldDesign
+        {
+            bool IConfirmCopyFieldDesign.NeedCopy => false;
+            [DbColumn(nameof(TextFieldData.Value))]
+            public string DbColumn { get; set; } = string.Empty;
+            public override string GetWebComponentTypeFullName() => string.Empty;
+            public override string GetSearchWebComponentTypeFullName() => string.Empty;
+            public override string GetSearchControlTypeFullName() => string.Empty;
+            public override FieldBase CreateField() => throw new NotSupportedException();
+            public override FieldDataBase? CreateData() => new TextFieldData();
+        }
+
+        [Test]
+        public async Task 書き方の決まっていない項目は_文字の項目と説明せず_書かせない()
+        {
+            Design.Modules.Find("Every")!.Fields.Add(new AttachedFieldDesign { Name = "Attached", DbColumn = "Color2", IsRequired = true });
+            await ExecuteAsync("INSERT INTO Every (Name, Color2, Ver) VALUES ('a', '[{\"fileKey\":\"1\"}]', 1)");
+            AssertJson((await FieldsAsync("Every"))["Attached"], """{ "name": "Attached", "type": "other", "readOnly": true }""", "Attached");
+            var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, new MetadataAccess(OpenIO().AuthorizationChecker), includesScreens: false);
+            Assert.That(text, Does.Contain("- Attached Attached, 書けない"));
+
+            //値は読める。読んだまま送り返すのは変更なし、違う値は断る。追加で書かなくても、必須とは言わない
+            var read = (await GetAsync("Every", "1")).Json;
+            Assert.That(read.GetProperty("fields").GetProperty("Attached").GetString(), Does.Contain("fileKey"));
+            var version = read.GetProperty("version").GetString();
+            var same = JsonSerializer.Serialize(new { version, fields = new { Attached = read.GetProperty("fields").GetProperty("Attached").GetString(), Note = "b" } });
+            Assert.That((await UpdateAsync("Every", "1", same)).Status, Is.EqualTo(200));
+            version = (await GetAsync("Every", "1")).Json.GetProperty("version").GetString();
+            var other = await UpdateAsync("Every", "1", JsonSerializer.Serialize(new { version, fields = new { Attached = "x" } }));
+            Assert.That((other.Status, other.ToString().Contains("read_only")), Is.EqualTo((400, true)), other.ToString());
+            Assert.That((await CreateAsync("Every", """{ "fields": { "Name": "c" } }""")).Status, Is.EqualTo(201));
+            var upsert = await UpsertAsync("Every", "Attached", "x", """{ "fields": { "Name": "d" } }""");
+            Assert.That((upsert.Status, upsert.ToString().Contains("key.field")), Is.EqualTo((400, true)), "キーにもできない: " + upsert);
+            var document = (await OpenApiAsync("Every")).Json;
+            Assert.That(InvalidSchemas(document), Is.Empty);
+        }
+
+        [Test]
+        public async Task 画面だけのものは_レコードを扱う口に出ない()
+        {
+            Design.AddModule(new ModuleDesign { Name = "Dashboard", CanCreate = true, Fields = { Id(), new ButtonFieldDesign { Name = "Go" } } });
+            var names = (await CallAsync((s, h) => s.GetModulesAsync(h), CreateHttp())).Json.GetProperty("modules").EnumerateArray().Select(e => e.GetProperty("name").GetString()).ToList();
+            Assert.That(names, Does.Contain("Every").And.Not.Contain("Dashboard").And.Not.Contain("RowOfJson"));
+            Assert.That((await ModuleAsync("Dashboard")).Code, Is.EqualTo("module_not_found"));
+            Assert.That((await OpenApiAsync("Dashboard")).Code, Is.EqualTo("module_not_found"));
+            Assert.That((await FieldsAsync("Every"))["Rows"].GetProperty("list").TryGetProperty("module", out _), Is.False, "行を親の列に持つ一覧は、行の項目が fields にある");
+
+            var access = new MetadataAccess(OpenIO().AuthorizationChecker);
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Dashboard", 0, access, includesScreens: false), Is.Null);
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Dashboard", 0, access, includesScreens: true), Does.Contain("- Go Button"));
+            var text = (await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access, includesScreens: false))!;
+            foreach (var name in new[] { "Button", "UnusedSecret", "NotStored", "OnlyOnScreen", "NoteLabel", "UpperRule", "Red" }) Assert.That(text, Does.Not.Contain("- " + name + " "), name);
+            //出る項目は、API の説明と同じ
+            var lines = text.ReplaceLineEndings("\n").Split('\n').Where(e => e.StartsWith("- ")).Select(e => e.Split(' ')[1]).ToList();
+            Assert.That(lines, Is.EquivalentTo((await FieldsAsync("Every")).Keys));
         }
 
         [TestCase("2")]
@@ -262,7 +322,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(front.Modules.Find("Every")!.DbTable, Is.EqualTo("*"));
             async Task<string> DescribeAsync(DesignData design)
             {
-                var builder = new AppMetadataBuilder(design, Design.PageFrames, new MetadataAccess(OpenIO().AuthorizationChecker));
+                var builder = new AppMetadataBuilder(design, Design.PageFrames, new MetadataAccess(OpenIO().AuthorizationChecker), includesScreens: false);
                 var modules = new List<ModuleMetadata>();
                 foreach (var module in await builder.ListAsync()) modules.Add((await builder.DescribeAsync(module.Name))!);
                 return JsonSerializer.Serialize(modules, new JsonSerializerOptions { WriteIndented = true });
@@ -371,7 +431,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 }
                 Design.AddModule(module);
                 var access = new MetadataAccess(OpenIO().AuthorizationChecker);
-                var described = (await new AppMetadataBuilder(Design, Design.PageFrames, access).DescribeAsync(module.Name))!.Fields!.ToDictionary(e => e.Name);
+                var described = (await new AppMetadataBuilder(Design, Design.PageFrames, access, includesScreens: false).DescribeAsync(module.Name))!.Fields!.ToDictionary(e => e.Name);
                 foreach (var field in module.Fields.Where(e => e is not PermissionFieldDesign && e.Name != "OptimisticLocking"))
                 {
                     var message = $"{i} {field.Name}: {string.Join(" / ", module.Fields.OfType<PermissionFieldDesign>().Select(e => $"{e.IsExcludeMode} [{string.Join(",", e.TargetFields)}]"))}";
@@ -410,9 +470,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 AssertValid(document, "api.Module", (await ModuleAsync("Every")).Json);
                 Assert.That(document.GetRawText().Contains("\"K1\""), Is.EqualTo(isShown));
                 var access = new MetadataAccess(OpenIO().AuthorizationChecker);
-                var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access);
+                var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access, includesScreens: true);
                 Assert.That(text, Does.Contain(isShown ? "リンク → Code.Name (表示は Name)" : "ByName Link, リンク → Code" + Environment.NewLine));
-                Assert.That((await DesignDescriber.DescribeModuleAsync(Design, "Pair", 0, access))!.Contains("K1"), Is.EqualTo(isShown));
+                Assert.That((await DesignDescriber.DescribeModuleAsync(Design, "Pair", 0, access, includesScreens: true))!.Contains("K1"), Is.EqualTo(isShown));
             }
             await CheckAsync(isShown: false);
 
@@ -432,7 +492,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         public async Task 書けない必須の項目は_AIの説明で必須と書かない()
         {
             Design.Modules.Find("Every")!.Fields.OfType<TextFieldDesign>().Single(e => e.Name == "UpperOnly").IsRequired = true;
-            var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, new MetadataAccess(OpenIO().AuthorizationChecker));
+            var text = await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, new MetadataAccess(OpenIO().AuthorizationChecker), includesScreens: true);
             Assert.That(text, Does.Contain("- UpperOnly Text, 書けない").And.Contain("- Name [名前] Text, 必須"));
         }
 
@@ -496,7 +556,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         public async Task AIの道具の説明にも_書くのに要る事実が出る()
         {
             var access = new MetadataAccess(OpenIO().AuthorizationChecker);
-            var text = (await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access))!;
+            var text = (await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access, includesScreens: true))!;
             var lines = text.ReplaceLineEndings("\n").Split('\n');
             Assert.That(lines, Is.SupersetOf(new[]
             {
@@ -512,15 +572,15 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             //見えない項目の名前は、意味検索の元の項目・リンクの表示の項目としても出ない
             Design.Modules.Find("Every")!.Fields.OfType<SemanticSearchFieldDesign>().Single().SourceFields = ["Name", "Hidden"];
             Design.Modules.Find("Customer")!.Fields.Insert(0, new PermissionFieldDesign { Name = "NameRule", TargetFields = { "Name" }, ReadCondition = { Condition = Match("CurrentUser.Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20)) } });
-            text = (await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access))!;
+            text = (await DesignDescriber.DescribeModuleAsync(Design, "Every", 0, access, includesScreens: true))!;
             Assert.That(text, Does.Contain("文章にした項目 [Name] を").And.Not.Contain("Hidden,").And.Not.Contain("Hidden]"));
             Assert.That(text, Does.Contain("リンク → Customer.Id").And.Not.Contain("表示は Name"));
-            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Nothing", 0, access), Is.Null);
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Nothing", 0, access, includesScreens: true), Is.Null);
 
             UserId = "1";
             access = new MetadataAccess(OpenIO().AuthorizationChecker);
-            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Order", 0, access), Is.Null, "使えないモジュール");
-            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Item", 0, access), Does.Not.Contain("→ Order"));
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Order", 0, access, includesScreens: true), Is.Null, "使えないモジュール");
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Item", 0, access, includesScreens: true), Does.Not.Contain("→ Order"));
         }
 
         //文書の中のスキーマで検査する

@@ -25,6 +25,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
             "書く権限を許可された接続では、create_record / update_record / delete_record でレコードを追加・更新・削除できます (書けるのは、今のユーザーがアプリの画面で書けるものだけです)。\n"
             + "- 書くのはユーザーに頼まれたときだけ。頼まれた内容と違うレコード・項目には触らないこと。\n"
             + "- 書く前に describe_module で項目名・必須・候補値を確かめ、update_record / delete_record の前には get_record で今の内容と version を読みます。\n"
+            + "- 画面での自動計算や連動は、ここでは動きません。describe_module のスクリプトや補足文書に決まり (合計の計算など) があれば、その結果の値も一緒に書きます。\n"
             + "- code が version_conflict なら、ほかの人が先に変えています。読み直し、変わった内容をユーザーに伝えてから続けてください。\n"
             + "- error が返ったら何も保存されていません (unreverted があれば、そのレコードだけは保存されています)。errors の path が誤りの場所です。\n";
 

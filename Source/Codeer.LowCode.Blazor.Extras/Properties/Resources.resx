@@ -2350,7 +2350,8 @@ const result = await jsonTransfer.set(data, 'ModuleName')     // { ok, message }
   - For a new row, remove `Id`
 - For an empty field in `now`, `Value` may be missing or may be `""`
 - `describe` covers only the fields saved as a record. For fields that exist only on the screen, write what appears in `now` in the same form (also on a screen without `jsonTemplate`)
-- Attachments cannot be entered with JSON. Enter them on the screen
+- Unless you are asked to, do not write fields that are missing, hidden, or read-only on the screen. The screen may hide fields depending on the user and the state, and `describe` does not show that
+- Attachments and fields whose `type` is `other` cannot be entered with JSON. Enter them on the screen
 - The Id cannot be entered with JSON either. For a new record of a module whose `idInput` is `manual`, type it into the Id input on the screen (if written in the JSON, it is ignored and `ok` is still `true`)
 
 ## Saving

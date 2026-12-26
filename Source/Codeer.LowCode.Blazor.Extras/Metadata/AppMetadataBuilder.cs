@@ -8,12 +8,14 @@ using Codeer.LowCode.Blazor.Utils;
 namespace Codeer.LowCode.Blazor.Extras.Metadata
 {
     /// <summary>
-    /// 設計から、現在のユーザーに見せてよいアプリの説明 (<see cref="ModuleMetadata"/>) を作る。サーバー (レコード API・MCP) とブラウザが同じものを使う。
+    /// 設計から、現在のユーザーが使えるものの説明 (<see cref="ModuleMetadata"/>) を作る。サーバー (レコード API・MCP) とブラウザが同じものを使う。
     /// DB の名前・スクリプトは出さない (画面へ送られる設計から作っても、サーバーが持つ設計から作っても同じになる)。
-    /// 使えないモジュールは、相手 (リンク先・一覧・埋め込み) としても名前を出さない。行によらず読めない項目は出さない。
+    /// 使えないモジュールは、相手 (リンク先・一覧・埋め込み) としても出さない。行によらず読めない項目は出さない。
+    /// 使えるものだけを説明するためで、秘密を守る仕組みではない (設計そのものは、画面を動かすために利用者のブラウザへ送られている)。守るのは、レコードを読み書きするときの権限の判定。
     /// </summary>
     /// <param name="pageFrames">呼び名と URL の元 (現在のユーザーに解決したもの)</param>
-    internal sealed class AppMetadataBuilder(DesignData design, IPageFrameDesigns pageFrames, IMetadataAccess access)
+    /// <param name="includesScreens">画面を使う相手への説明か。true なら、レコードを持たない画面だけのモジュールと、画面での一覧の読み方も載せる。false なら、レコードを読み書きする口で扱えるものだけになる</param>
+    internal sealed class AppMetadataBuilder(DesignData design, IPageFrameDesigns pageFrames, IMetadataAccess access, bool includesScreens)
     {
         sealed record Access(bool CanRead, bool CanCreate, bool CanUpdate, bool CanDelete)
         {
@@ -45,7 +47,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 Name = module.Name,
                 Title = ModulePages.Title(pageFrames, module),
                 Url = ModulePages.Urls(pageFrames, module) is { } url ? new PageUrlMetadata(url.List, url.Detail) : null,
-                HasRecords = FieldRules.HasRecords(module),
+                HasRecords = includesScreens ? FieldRules.HasRecords(module) : null,
                 CanRead = can.CanRead,
                 CanCreate = can.CanCreate,
                 CanUpdate = can.CanUpdate,
@@ -65,20 +67,20 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         async Task<Access> GetAccessAsync(ModuleDesign module)
         {
             if (_access.TryGetValue(module.Name, out var value)) return value;
-            var canRead = await access.CanReadAsync(module);
+            var canRead = (includesScreens || FieldRules.HasRecords(module)) && await access.CanReadAsync(module);
             var canWrite = FieldRules.HasWritableTable(module) && await access.CanWriteAsync(module);
             //今あるレコードの更新・削除には、読む権限も要る (本体の規則)
             return _access[module.Name] = new Access(canRead, canWrite && FieldRules.CanCreate(module), canRead && canWrite && FieldRules.CanUpdate(module), canRead && canWrite && FieldRules.CanDelete(module));
         }
 
-        /// <summary>現在のユーザーに名前を見せてよい項目か (モジュールは見えているもの)。読めるもの。追加だけできるモジュールでは、書けるもの。</summary>
+        /// <summary>現在のユーザーに説明する項目か (モジュールは使えるもの)。読めるもの。追加だけできるモジュールでは、書けるもの。</summary>
         public async Task<bool> CanShowAsync(ModuleDesign module, string name)
         {
             if (!module.Fields.OfType<PermissionFieldDesign>().Any() || module.Fields.FirstOrDefault(e => e.Name == name) is not { } field) return true;
             return (await GetAccessAsync(module)).CanRead ? await access.CanReadAsync(module, field) : await access.CanWriteAsync(module, field);
         }
 
-        //見せてよい名前だけ。1 つも無ければ null
+        //説明する項目の名前だけ。1 つも無ければ null
         async Task<List<string>?> NamesAsync(ModuleDesign module, IEnumerable<string> names)
         {
             var list = new List<string>();
@@ -185,7 +187,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 CreateOnly = createOnly && canChange,
                 Readable = isReadable || isId ? null : false,
                 Conditional = !isId && (readCondition || canWrite && writeCondition),
-                Search = !isOwnedRow && can.CanRead && !readCondition && FieldRules.HasColumn(field) && FieldRules.ValueType(field) != null && field is not (JsonFieldDesign or PasswordFieldDesign),
+                Search = !isOwnedRow && can.CanRead && !readCondition && FieldRules.HasColumn(field) && FieldRules.ValueType(field) != null && field is not (JsonFieldDesign or PasswordFieldDesign) && !FieldRules.IsOpaque(field),
                 MaxLength = FieldRules.MaxLength(field),
                 Multiline = field is TextFieldDesign { IsMultiline: true } or RichTextFieldDesign or MarkdownFieldDesign,
                 Min = number?.Min,
@@ -235,7 +237,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                 CanCreate = canWrite && records.CanCreate && can.CanCreate,
                 CanUpdate = canWrite && records.CanUpdate && can.CanUpdate,
                 CanDelete = canWrite && records.CanDelete && can.CanDelete,
-                Paged = records.Condition.LimitCount != null && records.Field is not ListFieldDesignBase { IsInMemoryPaging: true },
+                Paged = includesScreens && records.Condition.LimitCount != null && records.Field is not ListFieldDesignBase { IsInMemoryPaging: true },
                 WholeReplace = records.ReplaceMode == ListReplaceMode.All,
                 PresetFields = await NamesAsync(target, records.PresetFields()),
             };
@@ -278,6 +280,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             JsonFieldDesign => FieldTypes.Json,
             PasswordFieldDesign => FieldTypes.Password,
             FileFieldDesign => FieldTypes.File,
+            _ when FieldRules.IsOpaque(field) => FieldTypes.Other,
             //アプリが作った値の項目も、値の型で書き方が決まる
             _ => FieldRules.ValueType(field) switch
             {

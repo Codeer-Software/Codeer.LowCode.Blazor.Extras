@@ -153,6 +153,9 @@
   <data name="Mcp_Title_list_modules" xml:space="preserve">
     <value>List modules</value>
   </data>
+  <data name="Mcp_Title_read_document" xml:space="preserve">
+    <value>Read a document</value>
+  </data>
   <data name="Mcp_Title_search_records" xml:space="preserve">
     <value>Search records by meaning</value>
   </data>

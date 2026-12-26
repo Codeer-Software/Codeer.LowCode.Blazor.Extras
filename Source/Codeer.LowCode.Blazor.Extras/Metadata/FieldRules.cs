@@ -81,9 +81,15 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             => !HiddenNames.Contains(field.Name.Split('.')[^1]) && field is not PasswordFieldDesign
                 && (field is FileFieldDesign || ValueType(field) != null) && (isOwnedRow ? field is JsonFieldDesign || JsonNodes.Parent(module, field) != null : HasColumn(field));
 
+        /// <summary>
+        /// 値の書き方をこちらで決められない項目か: 値の項目なのに、レコードのコピーで値を写さないと宣言しているもの (コネクターの添付など。値は、そのレコードに付いたものを指す内部の形)。
+        /// 値は読めるだけにする (普通の文字として書かせると、添付が壊れる)。
+        /// </summary>
+        public static bool IsOpaque(FieldDesignBase field) => field is ValueFieldDesignBase and IConfirmCopyFieldDesign { NeedCopy: false };
+
         /// <summary>値を書ける項目か (権限は別。一覧と埋め込みは別に扱う)。</summary>
         public static bool IsWritable(ModuleDesign module, FieldDesignBase field)
-            => !field.Name.Contains('.') && IsStored(module, field) && (!IsSystem(field.Name) || IsManualId(field))
+            => !field.Name.Contains('.') && !IsOpaque(field) && IsStored(module, field) && (!IsSystem(field.Name) || IsManualId(field))
                 //JSON の項目に書いたキーは、同じ値を持つ項目に入れて保存する。その項目が 1 つも無ければ、書いても保存されない
                 && (field is not JsonFieldDesign json || json.JsonFieldSettings.JsonNodes.Any(e => JsonNodes.Find(module, json, e.Key) != null));
 

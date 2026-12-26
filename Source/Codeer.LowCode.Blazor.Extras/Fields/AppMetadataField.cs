@@ -95,7 +95,7 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         AppMetadataBuilder CreateBuilder()
         {
             var design = Services.AppInfoService.GetDesignData();
-            return new AppMetadataBuilder(design, design.PageFrames, new ClientMetadataAccess(Services));
+            return new AppMetadataBuilder(design, design.PageFrames, new ClientMetadataAccess(Services), includesScreens: true);
         }
 
         //フィールドを置いたモジュールではなく、ページのモジュール (ヘッダーやサイドバーに置いたときも同じ)

@@ -65,6 +65,18 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             return layout;
         }
 
+        //画面を使う相手への説明にだけあるもの: 画面だけのモジュール・レコードを持つかの印・画面での一覧の読み方・見本
+        static void RemoveScreens(JsonObject module)
+        {
+            module.Remove("jsonTemplate");
+            Assert.That(module.Remove("hasRecords"));
+            foreach (var list in (module["fields"]?.AsArray() ?? []).Select(e => e!["list"]).OfType<JsonObject>())
+            {
+                list.Remove("paged");
+                if (list["fields"] != null) list.Remove("module");
+            }
+        }
+
         static async Task<AppMetadataField> MetaAsync(DbClientServices client) => (await client.CreateNewAsync("Bar")).GetField<AppMetadataField>("Meta")!;
 
         [TestCase("1")]
@@ -77,12 +89,15 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var meta = await MetaAsync(client);
             var server = JsonNode.Parse((await CallAsync((s, h) => s.GetModulesAsync(h), CreateHttp())).Json.GetProperty("modules").GetRawText())!;
             var list = JsonNode.Parse(await meta.GetModulesAsync())!;
+            Assert.That(list.AsArray().Select(e => (string)e!["name"]!), Does.Contain("Bar"));
+            foreach (var screen in list.AsArray().Where(e => !(bool)e!["hasRecords"]!).ToList()) list.AsArray().Remove(screen);
+            foreach (var module in list.AsArray()) RemoveScreens(module!.AsObject());
             Assert.That(list.ToJsonString(), Is.EqualTo(server.ToJsonString()));
             Assert.That(list.AsArray().Count, Is.GreaterThan(10));
             foreach (var name in list.AsArray().Select(e => (string)e!["name"]!))
             {
                 var described = JsonNode.Parse((await meta.DescribeAsync(name)).Text!)!.AsObject();
-                described.Remove("jsonTemplate");
+                RemoveScreens(described);
                 AssertJson((await ModuleAsync(name)).Json, described.ToJsonString(), name);
             }
             Assert.That(client.ListCalls, Is.Empty, "サーバーに問い合わせない");
@@ -115,7 +130,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 UserId = user;
                 var client = await CreateClientAsync();
                 var described = JsonNode.Parse((await (await MetaAsync(client)).DescribeAsync("Every")).Text!)!.AsObject();
-                described.Remove("jsonTemplate");
+                RemoveScreens(described);
                 AssertJson((await ModuleAsync("Every")).Json, described.ToJsonString(), user);
                 var isReadOnly = described["fields"]!.AsArray().ToDictionary(e => (string)e!["name"]!, e => e!["readOnly"] != null);
                 Assert.That((isReadOnly["Size"], isReadOnly["Num"], isReadOnly["Name"], isReadOnly["Html"]), Is.EqualTo(user == "9" ? (false, false, false, false) : (true, true, false, true)));

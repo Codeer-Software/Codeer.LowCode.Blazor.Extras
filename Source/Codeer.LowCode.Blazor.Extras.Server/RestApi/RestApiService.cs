@@ -110,7 +110,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             await _io.AuthorizationChecker.CheckAppAccessAsync();
             var pageFrames = _pageLinkUrlResolver == null ? _design.PageFrames : _design.ResolvePageFrames(_pageLinkUrlResolver, await _io.AuthorizationChecker.GetCurrentUserAsync()).ToPageFrameDesigns();
-            return new AppMetadataBuilder(_design, pageFrames, new MetadataAccess(_io.AuthorizationChecker));
+            return new AppMetadataBuilder(_design, pageFrames, new MetadataAccess(_io.AuthorizationChecker), includesScreens: false);
         }
 
         /// <summary>GET records/{module}: 一覧。クエリ文字列の filter・sort・fields・limit・cursor。</summary>

@@ -22,31 +22,32 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
     {
         /// <summary>現在のユーザーが使えるモジュールの一覧。できる操作が付く。</summary>
         /// <param name="modules">使えるモジュール (<see cref="AppMetadataBuilder.ListAsync"/>)</param>
-        public static string ListModules(DesignData design, IReadOnlyList<ModuleMetadata> modules)
+        /// <param name="includesScreens">画面を使う相手への説明か (<see cref="AppMetadataBuilder"/>)</param>
+        public static string ListModules(DesignData design, IReadOnlyList<ModuleMetadata> modules, bool includesScreens)
         {
             var visible = modules.ToDictionary(e => e.Name);
-            return ListModules(design, showDbNames: false, module => visible.ContainsKey(module.Name), visible);
+            return ListModules(design, showDbNames: false, module => visible.ContainsKey(module.Name), visible, includesScreens);
         }
 
         /// <summary>モジュール一覧 (小さい。プロンプトに常時入れられる量を目指す)。</summary>
         public static string ListModules(DesignData design, bool showDbNames = true, Func<ModuleDesign, bool>? isVisible = null)
-            => ListModules(design, showDbNames, isVisible, null);
+            => ListModules(design, showDbNames, isVisible, null, includesScreens: true);
 
-        static string ListModules(DesignData design, bool showDbNames, Func<ModuleDesign, bool>? isVisible, Dictionary<string, ModuleMetadata>? metadata)
+        static string ListModules(DesignData design, bool showDbNames, Func<ModuleDesign, bool>? isVisible, Dictionary<string, ModuleMetadata>? metadata, bool includesScreens)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("モジュール (アプリの画面 / データの単位) の一覧。詳細は describe_module で取る。");
+            sb.Append("モジュール (").Append(includesScreens ? "アプリの画面 / データの単位" : "データの単位").AppendLine(") の一覧。詳細は describe_module で取る。");
             foreach (var name in design.Modules.GetModuleNames())
             {
                 var module = design.Modules.Find(name);
                 if (module == null || isVisible?.Invoke(module) == false) continue;
                 sb.Append("- ").Append(module.Name);
                 AppendTitle(sb, design, module);
-                if (string.IsNullOrEmpty(module.DbTable))
+                if (includesScreens && string.IsNullOrEmpty(module.DbTable))
                     sb.Append(": 表なし (画面や集計のみ)");
                 else if (showDbNames)
                     sb.Append(": 表 ").Append(module.DbTable).Append(string.IsNullOrEmpty(module.DataSourceName) ? "" : " @ " + module.DataSourceName);
-                if (metadata != null && metadata[module.Name] is { HasRecords: true } described) sb.Append(": ").Append(Operations(described));
+                if (metadata != null && metadata[module.Name] is { HasRecords: not false } described) sb.Append(": ").Append(Operations(described));
                 var links = module.Fields.OfType<LinkFieldDesign>().Select(l => l.SearchCondition.ModuleName)
                     .Where(n => !string.IsNullOrEmpty(n) && (isVisible == null || design.Modules.Find(n) is { } target && isVisible(target))).Distinct().ToList();
                 if (links.Count > 0) sb.Append("; リンク先: ").Append(string.Join(", ", links));
@@ -71,20 +72,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
         }
 
         /// <summary>現在のユーザーから見た 1 モジュールの詳細。読めない項目は出さず、値の制約が付く。見つからない・使えないなら null。</summary>
-        public static async Task<string?> DescribeModuleAsync(DesignData design, string moduleName, int maxScriptChars, IMetadataAccess access)
+        public static async Task<string?> DescribeModuleAsync(DesignData design, string moduleName, int maxScriptChars, IMetadataAccess access, bool includesScreens)
         {
-            var builder = new AppMetadataBuilder(design, design.PageFrames, access);
+            var builder = new AppMetadataBuilder(design, design.PageFrames, access, includesScreens);
             var visible = new HashSet<string>();
             foreach (var name in design.Modules.GetModuleNames())
                 if (design.Modules.Find(name) is { } e && await builder.IsVisibleAsync(e)) visible.Add(name);
             var module = FindModule(design, moduleName, e => visible.Contains(e.Name));
             if (module == null || await builder.DescribeAsync(module.Name) is not { } metadata) return null;
 
-            //値を持つのに説明に無い項目は、読めないか、サーバーだけが使うもの。値を持たない部品 (ボタンなど) は残す
+            //値を持つのに説明に無い項目は、読めないか、サーバーだけが使うもの。値を持たない部品 (ボタンなど) と保存されない項目は、画面を使う相手にだけ書く
             var fields = metadata.Fields!.ToDictionary(e => e.Name);
             var hidden = new HashSet<string>();
             foreach (var field in module.Fields.Where(e => !fields.ContainsKey(e.Name)))
-                if (FieldRules.HasColumn(field) || field is ModuleFieldDesign or IChildRecordsFieldDesign || metadata.CanRead && !await access.CanReadAsync(module, field)) hidden.Add(field.Name);
+                if (!includesScreens || FieldRules.HasColumn(field) || field is ModuleFieldDesign or IChildRecordsFieldDesign || metadata.CanRead && !await access.CanReadAsync(module, field)) hidden.Add(field.Name);
             return DescribeModule(design, module, maxScriptChars, showDbNames: false, e => visible.Contains(e.Name), metadata, e => !hidden.Contains(e.Name));
         }
 
@@ -107,7 +108,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             sb.Append("# モジュール ").Append(module.Name);
             AppendTitle(sb, design, module);
             sb.AppendLine();
-            if (string.IsNullOrEmpty(module.DbTable))
+            //HasRecords が null = レコードを読み書きする口への説明 (レコードを持つモジュールしか出ない)
+            if (metadata is not { HasRecords: null } && string.IsNullOrEmpty(module.DbTable))
                 sb.AppendLine("表: なし (DB に保存しないモジュール)");
             else if (showDbNames)
                 sb.Append("表: ").Append(module.DbTable).Append(string.IsNullOrEmpty(module.DataSourceName) ? "" : " (データソース " + module.DataSourceName + ")").AppendLine();
@@ -129,7 +131,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 if (showDbNames && !string.IsNullOrEmpty(idColumn) && urls.Value.Detail != null) sb.Append(" ({Id} は列 ").Append(idColumn).Append(" の値)");
                 sb.AppendLine();
             }
-            if (metadata is { HasRecords: true }) AppendOperations(sb, metadata);
+            if (metadata is { HasRecords: not false }) AppendOperations(sb, metadata);
 
             sb.AppendLine();
             sb.AppendLine(showDbNames ? "## フィールド (名前 [表示名] 型, DB 列, 補足)" : "## フィールド (名前 [表示名] 型, 補足)");
