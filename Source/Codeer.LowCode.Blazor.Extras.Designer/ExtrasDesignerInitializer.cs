@@ -78,9 +78,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer
             PropertyTypeManager.AddPropertyControl<MentionNotifiers, MentionNotifiersPropertyControl>();
 
             //リソースの有無の設計チェック。プロジェクトのフォルダは設計データからは分からないので、開いているプロジェクトのリソースを読む口 (headless の designcheck でも同じ) に聞く
+            static IAppInfoService? FindApp() => (System.Windows.Application.Current?.TryFindResource("services") as IServiceProvider)?.GetService(typeof(IAppInfoService)) as IAppInfoService;
+            AppMetadataFieldDesign.ResourceFolderExists = folder => FindApp()?.GetResourcePathsAsync(folder).GetAwaiter().GetResult() is not { Count: 0 };
             AppMetadataFieldDesign.ResourceExists = path =>
             {
-                if ((System.Windows.Application.Current?.TryFindResource("services") as IServiceProvider)?.GetService(typeof(IAppInfoService)) is not IAppInfoService app) return true;
+                if (FindApp() is not { } app) return true;
                 using var stream = app.GetResourceAsync(path).GetAwaiter().GetResult();
                 return stream != null;
             };

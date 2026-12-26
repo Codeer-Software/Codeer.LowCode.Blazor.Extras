@@ -6,7 +6,7 @@
 		<Nullable>enable</Nullable>
 		<AddRazorSupportForMvc>true</AddRazorSupportForMvc>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.43.0-mcp9</Version>
+		<Version>0.43.0-mcp10</Version>
 		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
@@ -41,7 +41,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.11" />
+		<PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.12-mcp1" />
 		<PackageReference Include="Markdig" Version="0.37.0" />
 		<PackageReference Include="QRCoder" Version="1.7.0" />
 		<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="8.0.34" />

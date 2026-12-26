@@ -289,7 +289,8 @@
     {
       "Name": "Meta",
       "TypeFullName": "Codeer.LowCode.Blazor.Extras.Designs.AppMetadataFieldDesign",
-      "Text": "AI 用の説明をダウンロード",
+      "Text": "AI 用の一式をダウンロード",
+      "ResourceFolder": "AIKit",
       "GuideResource": "AppGuide.md"
     }
   ],

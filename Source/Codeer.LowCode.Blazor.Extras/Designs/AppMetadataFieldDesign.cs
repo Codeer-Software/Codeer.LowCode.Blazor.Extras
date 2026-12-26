@@ -9,9 +9,9 @@ using Codeer.LowCode.Blazor.Repository.Design;
 namespace Codeer.LowCode.Blazor.Extras.Designs
 {
     /// <summary>
-    /// アプリの説明 (モジュールの一覧・項目の意味・入れられる値・データの JSON の見本・画面の操作のしかた) を、1 つのファイルでダウンロードするボタン。
+    /// アプリの説明 (モジュールの一覧・項目の意味・入れられる値・データの JSON の見本・画面の操作のしかた) を、1 つのファイルでダウンロードするボタン。リソースのフォルダを指定すると、その中身と合わせた zip になる。
     /// 利用者は、ブラウザを操作する AI エージェントのフォルダにそのファイルを置いて使う。
-    /// ページフレームのヘッダーやサイドバーに使うモジュールに 1 つ置けば、どの画面でも使える。値を持たないフィールド。
+    /// どこに置いても内容は同じ。値を持たないフィールド。
     /// </summary>
     [ToolboxIcon(PackIconMaterialKind = "RobotOutline")]
     [Designer(DisplayName = "$AppMetadataField")]
@@ -20,9 +20,13 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
     {
         /// <summary>デザインチェック指摘の番号。DesignCheckCode.Create で発行クラス名と結合して "クラス名:番号" になる。番号は固定 (追加は末尾・欠番は再利用しない)。</summary>
         private const int CodeGuideResourceNotFound = 1;
+        private const int CodeResourceFolderNotFound = 2;
 
         /// <summary>リソースのファイルがあるか (デザイナが入れる。入っていなければ確かめない)。</summary>
         internal static Func<string, bool>? ResourceExists { get; set; }
+
+        /// <summary>リソースのフォルダにファイルがあるか (デザイナが入れる。入っていなければ確かめない)。</summary>
+        internal static Func<string, bool>? ResourceFolderExists { get; set; }
 
         //文字とアイコンは書いたとおりに出す (空なら出さない)。既定はアイコンだけ
 
@@ -42,8 +46,12 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         [Designer(Index = 4, CandidateType = CandidateType.Resource, DisplayName = "$AppMetadataGuideResource")]
         public string GuideResource { get; set; } = string.Empty;
 
+        /// <summary>一緒に入れるフォルダ (Resources からの相対パス。サブフォルダの中も入る)。AI への指示・業務の資料・見本など。空なら説明のファイルだけ。</summary>
+        [Designer(Index = 5, DisplayName = "$AppMetadataResourceFolder")]
+        public string ResourceFolder { get; set; } = string.Empty;
+
         /// <summary>ファイルに載せるモジュール (一覧の行・埋め込みのモジュールは自動で付く)。空なら、利用者が使えるモジュールの全部。</summary>
-        [Designer(Index = 5, DisplayName = "$AppMetadataModuleNames")]
+        [Designer(Index = 6, DisplayName = "$AppMetadataModuleNames")]
         public List<string> ModuleNames { get; set; } = [];
 
         public override string GetWebComponentTypeFullName() => typeof(AppMetadataFieldComponent).FullName!;
@@ -68,6 +76,15 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                     Code = DesignCheckCode.Create(typeof(AppMetadataFieldDesign), CodeGuideResourceNotFound),
                     Location = new() { Module = context.OwnerModule, Field = Name, Member = nameof(GuideResource) },
                     Message = string.Format(Properties.Resources.AppMetadataCheck_GuideResourceNotFound, GuideResource)
+                });
+            }
+            if (!string.IsNullOrEmpty(ResourceFolder) && ResourceFolderExists?.Invoke(ResourceFolder) == false)
+            {
+                result.Add(new FieldDesignCheckInfo
+                {
+                    Code = DesignCheckCode.Create(typeof(AppMetadataFieldDesign), CodeResourceFolderNotFound),
+                    Location = new() { Module = context.OwnerModule, Field = Name, Member = nameof(ResourceFolder) },
+                    Message = string.Format(Properties.Resources.AppMetadataCheck_ResourceFolderNotFound, ResourceFolder)
                 });
             }
             return result;

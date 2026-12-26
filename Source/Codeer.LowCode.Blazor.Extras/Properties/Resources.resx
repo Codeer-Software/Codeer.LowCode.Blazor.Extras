@@ -2378,4 +2378,23 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
   <data name="JsonTransferAction_All" xml:space="preserve">
     <value>Copy, Paste and Schema</value>
   </data>
+  <data name="AppMetadata_DownloadedZip" xml:space="preserve">
+    <value>Downloaded. Extract it and put the contents in the folder of your AI agent. Download it again and replace the contents when the app is updated.</value>
+  </data>
+  <data name="AppMetadata_FolderUnreadable" xml:space="preserve">
+    <value>Cannot download because the resource folder '{0}' cannot be read. The folder has no files, or the server of the app does not support reading folders.</value>
+  </data>
+  <data name="AppMetadata_Files" xml:space="preserve">
+    <value>## Files in this folder
+
+This folder also has documents for the work with this app. Read the ones related to what you are asked to do.
+
+{0}</value>
+  </data>
+  <data name="AppMetadataResourceFolder" xml:space="preserve">
+    <value>Folder to include</value>
+  </data>
+  <data name="AppMetadataCheck_ResourceFolderNotFound" xml:space="preserve">
+    <value>The resource folder '{0}' has no files.</value>
+  </data>
 </root>

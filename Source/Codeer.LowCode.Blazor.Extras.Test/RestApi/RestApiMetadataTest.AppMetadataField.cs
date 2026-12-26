@@ -10,6 +10,8 @@ using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -68,7 +70,14 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
 
         const string BaseUri = "https://app.example/sub/";
 
-        static async Task<string> FileAsync(DbClientServices client) => await (await MetaAsync(client)).CreateDocumentAsync(BaseUri);
+        static async Task<string> FileAsync(DbClientServices client) => await DocumentAsync(await MetaAsync(client));
+
+        static async Task<string> DocumentAsync(AppMetadataField meta)
+        {
+            var (name, content) = (await meta.CreateFileAsync(BaseUri))!.Value;
+            Assert.That(name, Is.EqualTo("app-guide.md"));
+            return Encoding.UTF8.GetString(content.ToArray());
+        }
 
         //ファイルに載っているモジュールの説明と見本 (人と AI が読むものそのまま)
         static Dictionary<string, (JsonObject Json, JsonObject? Template)> Read(string text)
@@ -217,16 +226,47 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var client = await CreateClientAsync(e => e.GuideResource = "guide.md");
             var every = Design.Modules.Find("Every")!;
             var meta = await MetaAsync(client);
-            var text = await meta.CreateDocumentAsync(BaseUri);
+            var text = await DocumentAsync(meta);
             TestContext.Out.WriteLine(text);
             Assert.That(text, Does.Contain("guide.md").And.Contain("https://app.example/sub\n").And.Contain(DateTime.Now.ToString("yyyy-MM-dd")).And.Contain("json-transfer-paste").And.Not.Contain("jsonTransfer.").And.Not.Contain("appMetadata"));
             Assert.That(text, Does.Contain("| Every | 全部\\|の型 | /Main/Every/{Id} |").And.Contain("| Customer | 顧客 | /Main/cust/{Id} |").And.Contain("| Item |  |  |").And.Not.Contain("Orders"));
             Assert.That(text.Split('\n').Count(e => e.StartsWith("{\"name\":\"Name\",\"label\":\"名前\"")), Is.EqualTo(1), "項目 1 つが 1 行");
             client.Resource = _ => new MemoryStream(); //無いファイルに 200 と空を返すサーバー
-            Assert.That(await meta.CreateDocumentAsync(BaseUri), Does.Contain("guide.md"));
+            Assert.That(await DocumentAsync(meta), Does.Contain("guide.md"));
             client.Resource = _ => new MemoryStream("# 業務"u8.ToArray());
-            Assert.That(await meta.CreateDocumentAsync(BaseUri), Does.Contain("\n\n# 業務\n\n---").And.Not.Contain("guide.md"));
+            Assert.That(await DocumentAsync(meta), Does.Contain("\n\n# 業務\n\n---").And.Not.Contain("guide.md"));
             Assert.That((meta.IsModified, meta.GetData()), Is.EqualTo((false, (FieldDataBase?)null)));
+        }
+
+        [Test]
+        public async Task フォルダを指定すると_中身と合わせたzipになる()
+        {
+            var client = await CreateClientAsync(e => e.ResourceFolder = @"\AIKit/");
+            var files = new Dictionary<string, string> { ["AIKit/CLAUDE.md"] = "指示", ["AIKit/見本/注文書 A&B.txt"] = "見本", ["AIKit/App-Guide.md"] = "古い説明", ["AIKit/空.txt"] = "" };
+            string? asked = null;
+            client.ResourcePaths = folder => { asked = folder; return files.Keys.ToList(); };
+            client.Resource = path => files.TryGetValue(path, out var text) ? new MemoryStream(Encoding.UTF8.GetBytes(text)) : null;
+            var meta = await MetaAsync(client);
+
+            var (name, content) = (await meta.CreateFileAsync(BaseUri))!.Value;
+
+            Assert.That((name, asked), Is.EqualTo(("app-guide.zip", "AIKit")));
+            using var zip = new ZipArchive(content);
+            var entries = zip.Entries.ToDictionary(e => e.FullName, e => new StreamReader(e.Open(), Encoding.UTF8).ReadToEnd());
+            Assert.That(entries.Keys, Is.EqualTo(new[] { "app-guide.md", "CLAUDE.md", "見本/注文書 A&B.txt", "空.txt" }), "フォルダの中身が先頭の階層に入る。同じ名前は、作った説明の方");
+            Assert.That((entries["CLAUDE.md"], entries["見本/注文書 A&B.txt"], entries["空.txt"]), Is.EqualTo(("指示", "見本", "")));
+            Assert.That(entries["app-guide.md"], Does.Contain("\n- `CLAUDE.md`\n- `見本/注文書 A&B.txt`\n- `空.txt`\n"));
+            Assert.That(Read(entries["app-guide.md"]).Keys, Does.Contain("Every"));
+
+            //足りないまま渡さない
+            client.Resource = path => path.EndsWith("CLAUDE.md") ? null : new MemoryStream();
+            Assert.That(await meta.CreateFileAsync(BaseUri), Is.Null, "読めないファイルがある");
+            client.ResourcePaths = _ => [];
+            Assert.That(await meta.CreateFileAsync(BaseUri), Is.Null, "フォルダが無い");
+            client.ResourcePaths = _ => null;
+            Assert.That(await meta.CreateFileAsync(BaseUri), Is.Null, "ホストが対応していない");
+            client.ResourcePaths = _ => throw new HttpRequestException();
+            Assert.That(await meta.CreateFileAsync(BaseUri), Is.Null, "通信の失敗");
         }
 
         [Test]

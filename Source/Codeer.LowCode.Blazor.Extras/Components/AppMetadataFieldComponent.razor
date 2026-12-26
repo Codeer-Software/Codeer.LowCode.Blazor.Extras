@@ -1,8 +1,8 @@
 @using Codeer.LowCode.Blazor.Components
+@using Codeer.LowCode.Blazor.Components.Dialog.BootstrapButtons
 @using Codeer.LowCode.Blazor.Extras.Fields
 @using Codeer.LowCode.Blazor.Extras.Properties
 @using Microsoft.AspNetCore.Components.Web
-@using System.Text
 @inherits FieldComponentBase<AppMetadataField>
 @inject NavigationManager NavigationManager
 
@@ -28,9 +28,13 @@
     _busy = true;
     try
     {
-      var text = await Field.CreateDocumentAsync(NavigationManager.BaseUri);
-      if (await Field.Services.UIService.DownloadFile(new MemoryStream(Encoding.UTF8.GetBytes(text)), "app-guide.md"))
-        await Field.Services.UIService.NotifySuccess(Resources.AppMetadata_Downloaded);
+      if (await Field.CreateFileAsync(NavigationManager.BaseUri) is not { } file)
+      {
+        await Field.Services.UIService.ShowMessageBox(string.Empty, string.Format(Resources.AppMetadata_FolderUnreadable, Field.Design.ResourceFolder), [new PrimaryButton(Resources.JsonTransfer_Close, true)]);
+        return;
+      }
+      if (await Field.Services.UIService.DownloadFile(file.Content, file.Name))
+        await Field.Services.UIService.NotifySuccess(string.IsNullOrEmpty(Field.Design.ResourceFolder) ? Resources.AppMetadata_Downloaded : Resources.AppMetadata_DownloadedZip);
     }
     finally
     {

@@ -5601,5 +5601,50 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
                 return ResourceManager.GetString("JsonTransferAction_All", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Downloaded. Extract it and put the contents in the folder of your AI agent. Download it again and replace the contents when the app is updated. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_DownloadedZip {
+            get {
+                return ResourceManager.GetString("AppMetadata_DownloadedZip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cannot download because the resource folder '{0}' cannot be read. The folder has no files, or the server of the app does not support reading folders. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_FolderUnreadable {
+            get {
+                return ResourceManager.GetString("AppMetadata_FolderUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   ## Files in this folder に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_Files {
+            get {
+                return ResourceManager.GetString("AppMetadata_Files", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Folder to include に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataResourceFolder {
+            get {
+                return ResourceManager.GetString("AppMetadataResourceFolder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The resource folder '{0}' has no files. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadataCheck_ResourceFolderNotFound {
+            get {
+                return ResourceManager.GetString("AppMetadataCheck_ResourceFolderNotFound", resourceCulture);
+            }
+        }
     }
 }

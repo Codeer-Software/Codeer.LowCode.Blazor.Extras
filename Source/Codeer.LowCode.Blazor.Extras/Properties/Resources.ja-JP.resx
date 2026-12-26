@@ -2378,4 +2378,23 @@
   <data name="JsonTransferAction_All" xml:space="preserve">
     <value>コピーと貼り付けとスキーマ</value>
   </data>
+  <data name="AppMetadata_DownloadedZip" xml:space="preserve">
+    <value>ダウンロードしました。展開して、中身を AI エージェントのフォルダに置いて使います。アプリが更新されたら、取り直して入れ替えてください。</value>
+  </data>
+  <data name="AppMetadata_FolderUnreadable" xml:space="preserve">
+    <value>リソースのフォルダ '{0}' を読めないので、ダウンロードできません。フォルダにファイルが無いか、アプリのサーバーがフォルダの読み出しに対応していません。</value>
+  </data>
+  <data name="AppMetadata_Files" xml:space="preserve">
+    <value>## 一緒に入っているファイル
+
+このフォルダには、このアプリでの仕事のための資料も入っています。頼まれたことに関係するものを読みます。
+
+{0}</value>
+  </data>
+  <data name="AppMetadataResourceFolder" xml:space="preserve">
+    <value>一緒に入れるフォルダ</value>
+  </data>
+  <data name="AppMetadataCheck_ResourceFolderNotFound" xml:space="preserve">
+    <value>リソースのフォルダ '{0}' にファイルがありません。</value>
+  </data>
 </root>

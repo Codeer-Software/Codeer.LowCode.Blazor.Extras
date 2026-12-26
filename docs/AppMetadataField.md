@@ -10,6 +10,8 @@
 2. お使いの AI エージェントのフォルダに置く
 3. AI エージェントにブラウザでアプリを開かせ、話しながら操作してもらう
 
+フォルダを一緒に入れる設定 (`ResourceFolder`) にしてあるときは、zip (`app-guide.zip`) が落ちます。展開して、中身を AI エージェントのフォルダに置きます。
+
 アプリが更新されたら、取り直して置き換えます。ファイルの先頭に、作った日時が入っています。
 
 ブラウザを操作しないチャットの AI でも、ファイルを添付して「この注文書から受注の JSON を作って」のように頼めます。できた JSON は、画面の [JsonTransferField](JsonTransferField.md) の「JSON 貼り付け」で入れます。
@@ -28,6 +30,7 @@ AI にデータを入れさせたい画面には、JsonTransferField も置き�
 | Icon | string | bi bi-robot | ボタンのアイコン。空ならアイコンを出しません |
 | Variant | ButtonVariant | OutlineSecondary | ボタンの色と形 (本体のボタンと同じ) |
 | GuideResource | string | (空) | 業務の説明。`Resources` に置いた Markdown のファイル。ファイルの先頭にそのまま載ります |
+| ResourceFolder | string | (空) | 一緒に入れるフォルダ。`Resources` からの相対パス (例: `AIKit`)。指定すると、説明のファイルとフォルダの中身 (サブフォルダも) を合わせた zip になります。空なら説明のファイルだけです |
 | ModuleNames | List\<string\> | (空) | 載せるモジュール。空なら、使えるモジュールの全部。載せたモジュールの一覧の行・埋め込みのモジュールは、書かなくても付きます |
 
 `ModuleNames` は、ファイルを短くするための設定です。隠すための設定ではありません。
@@ -45,6 +48,58 @@ AI にデータを入れさせたい画面には、JsonTransferField も置き�
 ```
 
 このファイルは、ほかの `Resources` のファイルと同じく、画面から読めるものです。見せてはいけないことは書きません。[MCP](McpServer.md) の AI にも同じ説明を渡すには、MCP に渡すフォルダの中のファイルを指定します。
+
+### 一緒に入れるフォルダ
+
+AI エージェントに手伝わせるための一式を、アプリから配れます。`Resources` にフォルダを作って、中に置きます。
+
+```
+Resources/
+  AIKit/
+    CLAUDE.md            AI への指示 (Claude Code の場合。AI エージェントが最初に読むファイルの名前で置く)
+    見本/
+      注文書の読み方.md
+      注文書の例.pdf
+```
+
+`ResourceFolder` を `AIKit` にすると、zip の中は次のようになります。
+
+```
+app-guide.md             自動で作られる説明
+CLAUDE.md
+見本/注文書の読み方.md
+見本/注文書の例.pdf
+```
+
+- AI への指示のファイルには、「最初に `app-guide.md` を読む」と書いておくと、利用者が言わなくても AI が読みます
+- 入っているファイルの名前は、`app-guide.md` にも載ります
+- フォルダの中に `app-guide.md` という名前のファイルを置いても入りません (自動で作られる方が入ります)
+- フォルダの中身は、ダウンロードした人の全員に同じものが渡ります。権限で変わるのは `app-guide.md` だけです。`Resources` はアプリに入れる人なら誰でも読める場所なので、見せてはいけない資料は置きません
+- フォルダを読めないときは、足りないまま渡さず、理由を知らせてダウンロードしません
+
+ホスト (アプリのサーバーと画面のプログラム) に、フォルダの一覧を返す処理が要ります。今のテンプレートには入っています。前からあるアプリでは、次の 2 つを足します。
+
+```csharp
+// サーバー: ModuleDataController
+[HttpGet("resource_paths")]
+public IReadOnlyList<string> GetResourcePaths(string? folder)
+    => AppDesign.Store.GetResourcePaths(folder ?? string.Empty);
+
+// 画面: AppInfoService
+public async Task<IReadOnlyList<string>?> GetResourcePathsAsync(string folder)
+    => await _http.GetFromJsonAsync<List<string>>($"api/module_data/resource_paths?folder={Uri.EscapeDataString(folder)}");
+```
+
+同じ `AppInfoService` の `GetResourceAsync` も、次の形にします (名前に `&`・`#`・`+` などの記号のあるファイルを読む・無いファイルを空のファイルと見分ける)。
+
+```csharp
+public async Task<MemoryStream?> GetResourceAsync(string resourcePath)
+{
+    var result = await _http.GetAsync($"api/module_data/resource?resource={Uri.EscapeDataString(resourcePath)}", false);
+    if (result?.Content.Headers.ContentType == null) return null;
+    return (MemoryStream)await result.Content.ReadAsStreamAsync();
+}
+```
 
 ## ファイルの内容
 
@@ -76,7 +131,7 @@ JsonTransferField がそのまま受ける形の見本です。値は全部 `nul
 - DB の表や列の名前は出ません。レコードの中身も入りません
 - 項目の説明は、レコード API が同じ人に返すものと同じです。ここにだけあるのは、画面を使うための情報です: 画面だけのモジュール・レコードを持つかの印 (`hasRecords`)・画面でページに分かれる一覧の印 (`list.paged`)・押すもの・JSON の見本
 - `title` と `url` は、自分に送られたページフレームだけから作ります (その人が開けないページフレームにしか画面が無いモジュールは、API では `url` があり、ここにはありません)
-- サーバーへの問い合わせはしません (`GuideResource` のファイルを読むときだけ)
+- サーバーに聞くのは、`GuideResource` のファイルと `ResourceFolder` のフォルダの中身だけです
 
 ## モジュールの多いアプリ
 
@@ -86,6 +141,7 @@ JsonTransferField がそのまま受ける形の見本です。値は全部 `nul
 
 - `ModuleNames` のモジュールが無い
 - `GuideResource` のファイルが無い
+- `ResourceFolder` のフォルダにファイルが無い
 
 ## CSS カスタマイズ
 

@@ -22,7 +22,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         /// <summary>アプリの説明。</summary>
         /// <param name="business">業務の説明 (設計者が書いた Markdown)</param>
         /// <param name="moduleNames">載せるモジュール。空なら、使えるものの全部。一覧の行・埋め込みのモジュールは、書いていなくても載せる</param>
-        public async Task<string> CreateAsync(string? business, IReadOnlyList<string> moduleNames)
+        /// <param name="files">この説明と一緒に渡すファイルの名前</param>
+        public async Task<string> CreateAsync(string? business, IReadOnlyList<string> moduleNames, IReadOnlyList<string> files)
         {
             var builder = CreateBuilder();
             var names = (moduleNames.Count != 0 ? moduleNames : Design.Modules.GetModuleNames()).Distinct().ToList();
@@ -32,6 +33,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             text.Append("# ").Append(Properties.Resources.AppMetadata_Title).Append("\n\n");
             AppendSource(text);
             if (!string.IsNullOrWhiteSpace(business)) text.Append(business.ReplaceLineEndings("\n").Trim()).Append("\n\n---\n\n");
+            if (files.Count != 0) Append(text, string.Format(Properties.Resources.AppMetadata_Files, string.Join("\n", files.Select(e => $"- `{e}`"))));
             Append(text, Properties.Resources.AppMetadata_Guide);
             Append(text, Properties.Resources.AppMetadata_ModuleGuide);
             AppendList(text, modules);

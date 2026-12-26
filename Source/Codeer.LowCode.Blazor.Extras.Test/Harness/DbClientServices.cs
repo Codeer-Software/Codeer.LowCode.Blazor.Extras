@@ -45,6 +45,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Harness
         public ScriptRuntimeTypeManager GetScriptRuntimeTypeManager() => _types;
         public Func<string, MemoryStream?> Resource { get; set; } = _ => null;
         public Task<MemoryStream?> GetResourceAsync(string resourcePath) => Task.FromResult(Resource(resourcePath));
+        /// <summary>リソースのフォルダの一覧 (既定は、対応していないホストと同じ null)。</summary>
+        public Func<string, IReadOnlyList<string>?> ResourcePaths { get; set; } = _ => null;
+        public Task<IReadOnlyList<string>?> GetResourcePathsAsync(string folder) => Task.FromResult(ResourcePaths(folder));
         public DesignData GetDesignData() => _design;
 
         public async Task<List<Paging<ModuleData>>> GetListAsync(List<GetListRequest> requests)

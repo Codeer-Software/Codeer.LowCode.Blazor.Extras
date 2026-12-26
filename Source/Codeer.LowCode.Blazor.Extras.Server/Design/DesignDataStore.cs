@@ -102,6 +102,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Design
         public MemoryStream? GetResource(string resourcePath)
             => DesignDataFileManager.GetResource(DesignFileDirectory, resourcePath);
 
+        /// <summary>リソースのフォルダの中にあるファイルのパス (サブフォルダの中も。<see cref="GetResource"/> に渡せる形)。フォルダが無ければ空。</summary>
+        public IReadOnlyList<string> GetResourcePaths(string folder)
+            => DesignDataFileManager.GetResourcePaths(DesignFileDirectory, folder);
+
         DesignData Load(DesignData cache)
             => DesignDataFileManager.GetDesignData(DesignFileDirectory, cache);
 
