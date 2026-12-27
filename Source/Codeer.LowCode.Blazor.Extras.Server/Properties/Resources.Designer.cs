@@ -1429,6 +1429,231 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
+        ///   A condition: either a field comparison (field and comparison with value or otherField) or a group (and = all of them / or = any of them). Groups can be nested. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterRules {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterRules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field name. Use Customer.Name for a linked field (Customer.Region.Name for a further link), Items.Product for a field of child rows (some row matches), Period.End for a field with several values, and File.fileName / File.fileSize for an attachment. For exists and notExists, the child list itself (Items) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterField {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   like = contains the text. in / notIn = one of / none of the array. containsAll = every value of the array appears in the field of child rows (each may be in a different row). exists / notExists = the child list has a row / no rows. similar = the semantic search field (type textsearch) has text with a close meaning. Semantic search fields accept only similar and like に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterComparison {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterComparison", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Value to compare, written as in records (the value of candidates for a field with candidates, the value of the linked record for a link, yyyy-MM-dd for a date). An array without null for in, notIn and containsAll; text for similar. null means empty (equal and notEqual only). Omit it for exists and notExists, and when otherField is given に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterValue {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field to compare with, instead of value: a field of the same record (linked fields too) or, when field is a field of child rows, a field of the same list (compared within the same row) or of the record that has the list. The types must be the same. Only equal, notEqual and less/greater than. No match when either is empty に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterOtherField {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterOtherField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   true negates this condition or group に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterNot {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterNot", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Order, first one first. Prefix a field name with - for descending order. Linked fields (Customer.Name) can be used; fields of child rows cannot. When filter has similar, its field sorts by closeness. Rows with the same value are in the order of Id に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_SortRules {
+            get {
+                return ResourceManager.GetString("OpenApi_SortRules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field to group by. Linked fields (Customer.Name) can be used; fields of child rows cannot (aggregate the module of the rows instead) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_GroupByField {
+            get {
+                return ResourceManager.GetString("OpenApi_GroupByField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Unit for grouping dates and date-times. The key in the result is the start of the period に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_DateUnit {
+            get {
+                return ResourceManager.GetString("OpenApi_DateUnit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   First month of the fiscal year, when dateUnit is year or quarter に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FiscalYearStartMonth {
+            get {
+                return ResourceManager.GetString("OpenApi_FiscalYearStartMonth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   count = number of records (without field). countDistinct = number of different values. sum and avg are for number fields only. The names in values of the result are count and function_field (sum_Amount) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_MeasureFunction {
+            get {
+                return ResourceManager.GetString("OpenApi_MeasureFunction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Index in measures (0-based) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_MeasureIndex {
+            get {
+                return ResourceManager.GetString("OpenApi_MeasureIndex", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Index (0-based) in groupBy when target is group, or in measures when target is measure に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_SortIndex {
+            get {
+                return ResourceManager.GetString("OpenApi_SortIndex", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Time difference in minutes used to group date-times saved in UTC (540 for Japan) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_UtcOffsetMinutes {
+            get {
+                return ResourceManager.GetString("OpenApi_UtcOffsetMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Aggregates only the rows of the groups that another aggregation returns (for example, monthly amounts of the top 10 customers). It does not inherit the outer filter に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_WithinGroupsOf {
+            get {
+                return ResourceManager.GetString("OpenApi_WithinGroupsOf", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Usable in filter and sort. textsearch accepts only like and similar, list only exists and notExists (Items.Product for a field of its rows), and file is used as File.fileName and File.fileSize に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FieldSearch {
+            get {
+                return ResourceManager.GetString("OpenApi_FieldSearch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version of the row (the version of the row that was read). Needed to update a row of a module with versions. It can be omitted when the version of the parent is * に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_RowVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_RowVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version of the row (the version of the row that was read). When given, changes by others are checked before deleting. Needed for rows of a module with logical deletion (it can be omitted when the version of the parent is *) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_DeleteRowVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_DeleteRowVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields that the server fills in, so they need not be written in a new row (such as the link to the parent) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_PresetFields {
+            get {
+                return ResourceManager.GetString("OpenApi_PresetFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Performed in the given order. Either all of them succeed or all of them are reverted. Only one operation per record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Operations {
+            get {
+                return ResourceManager.GetString("OpenApi_Operations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Id of the record for update and delete. { "ref": "name" } for a record created by an earlier operation に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationId {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field and value that identify the record for upsert (instead of id) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationKey {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The version that was read. * writes without checking changes by others. Not used for create に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Name given to the record of this operation. Writing { "ref": "name" } as the id of a later operation, or as the value of a text-valued field such as a link in its fields, stands for the id of that record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationRef {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationRef", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Values to write, in the same shape as fields in the body of the corresponding request (create = POST, update = PATCH, upsert = PUT) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationFields {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Field names. Prefix with - for descending order. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string OpenApi_Sort {

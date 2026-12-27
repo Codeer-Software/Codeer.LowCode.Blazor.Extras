@@ -156,7 +156,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     [
                         new JsonObject { ["name"] = "filter", ["in"] = "query", ["description"] = Resources.OpenApi_Filter, ["content"] = Json(Ref("api.Filters")) },
                         Csv("sort", Resources.OpenApi_Sort), Csv("fields", Resources.OpenApi_Fields),
-                        Query("limit", Resources.OpenApi_Limit, Limit(module)), Query("cursor", Resources.OpenApi_Cursor, String()),
+                        Query("limit", string.Format(Resources.OpenApi_Limit, Math.Min(options.MaxLimit, module.MaxReadCount ?? int.MaxValue)), Limit(module)), Query("cursor", Resources.OpenApi_Cursor, String()),
                     ], errors: [400, 403, 404], tag: module.Name);
                 Add(root + "/query", "post", "query" + id, Summary(Resources.OpenApi_Query), false, Ok(Use(module.Name, List)), body: Ref("api.Query"), errors: [400, 403, 404, 413], tag: module.Name);
                 Add(root + "/aggregate", "post", "aggregate" + id, Summary(Resources.OpenApi_Aggregate), false, Ok(Ref("api.AggregateResult")), body: Ref("api.Aggregate"), errors: [400, 403, 404, 413], tag: module.Name);
@@ -343,7 +343,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 {
                     var properties = new JsonObject { ["id"] = String() };
                     if (use == Update) properties["module"] = Const(module.Name);
-                    if (module.Versioned) properties["version"] = Version();
+                    if (module.Versioned) properties["version"] = use == Update ? Version() : Nullable("string", Resources.OpenApi_RowVersion);
                     properties["fields"] = Use(module.Name, UpdateFields);
                     properties["incomplete"] = Incomplete();
                     return Closed(Object(properties, use == Update ? "fields" : "id"));
@@ -461,7 +461,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         JsonObject EmbeddedUpdate(ModuleMetadata module)
         {
             var properties = new JsonObject { ["id"] = String() };
-            if (module.Versioned) properties["version"] = Version();
+            if (module.Versioned) properties["version"] = Nullable("string", Resources.OpenApi_RowVersion);
             properties["fields"] = Use(module.Name, UpdateFields);
             properties["incomplete"] = Incomplete();
             return Closed(Object(properties));
@@ -614,14 +614,41 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
         #region どのモジュールでも同じスキーマ
 
-        static IEnumerable<KeyValuePair<string, JsonNode?>> CommonSchemas()
+        IEnumerable<KeyValuePair<string, JsonNode?>> CommonSchemas()
         {
             var schemas = JsonNode.Parse(Common)!.AsObject();
+            AddRules(schemas);
             foreach (var name in schemas.Select(e => e.Key).ToList())
             {
                 var schema = schemas[name];
                 schemas.Remove(name);
                 yield return KeyValuePair.Create(name, schema);
+            }
+        }
+
+        //条件・並び・集計・まとめて書く操作の書き方 (この文書だけで書けるように)
+        void AddRules(JsonObject schemas)
+        {
+            schemas["api.Filter"]!["description"] = Resources.OpenApi_FilterRules;
+            Add("api.Filter", ("field", Resources.OpenApi_FilterField), ("comparison", Resources.OpenApi_FilterComparison), ("value", Resources.OpenApi_FilterValue), ("otherField", Resources.OpenApi_FilterOtherField), ("not", Resources.OpenApi_FilterNot));
+            Add("api.Query", ("filter", Resources.OpenApi_Filter), ("sort", Resources.OpenApi_SortRules), ("fields", Resources.OpenApi_Fields), ("limit", string.Format(Resources.OpenApi_Limit, options.MaxLimit)), ("cursor", Resources.OpenApi_Cursor));
+            Add("api.Aggregate", ("filter", Resources.OpenApi_Filter), ("utcOffsetMinutes", Resources.OpenApi_UtcOffsetMinutes), ("withinGroupsOf", Resources.OpenApi_WithinGroupsOf));
+            Add("api.AggregateGroupBy", ("field", Resources.OpenApi_GroupByField), ("dateUnit", Resources.OpenApi_DateUnit), ("fiscalYearStartMonth", Resources.OpenApi_FiscalYearStartMonth));
+            Add("api.AggregateMeasures", ("function", Resources.OpenApi_MeasureFunction));
+            Add("api.AggregateHaving", ("measureIndex", Resources.OpenApi_MeasureIndex));
+            Add("api.AggregateSort", ("index", Resources.OpenApi_SortIndex));
+            Add("api.Field", ("search", Resources.OpenApi_FieldSearch));
+            schemas["api.Field"]!["properties"]!["list"]!["properties"]!["presetFields"]!["description"] = Resources.OpenApi_PresetFields;
+            Add("api.DeleteRow", ("version", Resources.OpenApi_DeleteRowVersion));
+            var operations = schemas["api.Batch"]!["properties"]!["operations"]!;
+            operations["description"] = Resources.OpenApi_Operations;
+            foreach (var (property, text) in new[] { ("id", Resources.OpenApi_OperationId), ("key", Resources.OpenApi_OperationKey), ("version", Resources.OpenApi_OperationVersion), ("ref", Resources.OpenApi_OperationRef), ("fields", Resources.OpenApi_OperationFields) })
+                operations["items"]!["properties"]![property]!["description"] = text;
+
+            void Add(string name, params (string Property, string Text)[] texts)
+            {
+                var properties = (schemas[name]!["properties"] ?? schemas[name]!["items"]!["properties"])!;
+                foreach (var (property, text) in texts) properties[property]!["description"] = text;
             }
         }
 
@@ -657,7 +684,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   "and": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
                   "or": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
                   "not": { "type": "boolean" }
-                }
+                },
+                "examples": [
+                  { "field": "Status", "comparison": "in", "value": ["10", "20"] },
+                  { "and": [ { "field": "OrderedOn", "comparison": "greaterThanOrEqual", "value": "2026-04-01" }, { "or": [ { "field": "Status", "comparison": "notEqual", "value": "20" }, { "field": "Status", "value": null } ] } ] },
+                  { "field": "Customer.Name", "comparison": "like", "value": "Blue" },
+                  { "field": "Items.Product", "value": "Desk", "not": true },
+                  { "field": "Items", "comparison": "exists" },
+                  { "field": "ShippedOn", "comparison": "greaterThan", "otherField": "DueDate" },
+                  { "field": "Items.DeliveredOn", "comparison": "greaterThan", "otherField": "DueDate" }
+                ]
               },
               "api.Query": {
                 "type": "object", "additionalProperties": false,
@@ -665,7 +701,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   "filter": { "$ref": "#/components/schemas/api.Filters" },
                   "sort": { "type": "array", "items": { "type": "string" } }, "fields": { "type": "array", "items": { "type": "string" } },
                   "limit": { "type": "integer", "minimum": 1 }, "cursor": { "type": ["string", "null"] }
-                }
+                },
+                "examples": [ { "filter": { "field": "Amount", "comparison": "greaterThanOrEqual", "value": 1000 }, "sort": ["-OrderedOn", "Customer.Name"], "fields": ["Amount", "Customer.Name", "Items.Product"], "limit": 200 } ]
               },
               "api.Aggregate": {
                 "type": "object", "additionalProperties": false, "required": ["measures"],
@@ -678,7 +715,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   "limit": { "type": "integer", "minimum": 1 },
                   "utcOffsetMinutes": { "type": "integer" },
                   "withinGroupsOf": { "anyOf": [ { "$ref": "#/components/schemas/api.GroupSelection" }, { "type": "null" } ] }
-                }
+                },
+                "examples": [ {
+                  "filter": { "field": "Status", "value": "20" },
+                  "groupBy": [ { "field": "Customer" }, { "field": "OrderedOn", "dateUnit": "month" } ],
+                  "measures": [ { "function": "count" }, { "function": "sum", "field": "Amount" } ],
+                  "having": [ { "measureIndex": 1, "comparison": "greaterThan", "value": 10000 } ],
+                  "sort": [ { "target": "measure", "index": 1, "descending": true } ],
+                  "withinGroupsOf": { "groupBy": [ { "field": "Customer" } ], "measures": [ { "function": "sum", "field": "Amount" } ], "sort": [ { "target": "measure", "index": 0, "descending": true } ], "limit": 10 }
+                } ]
               },
               "api.GroupSelection": {
                 "type": "object", "additionalProperties": false, "required": ["groupBy", "measures"],
@@ -730,7 +775,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     "ref": { "type": "string" },
                     "fields": { "type": "object" }
                   }
-                } } }
+                } } },
+                "examples": [ { "operations": [
+                  { "method": "create", "module": "Customer", "ref": "c", "fields": { "Name": "Blue Sky" } },
+                  { "method": "create", "module": "Order", "fields": { "Amount": 1000, "Customer": { "ref": "c" } } },
+                  { "method": "update", "module": "Order", "id": "8", "version": "*", "fields": { "Amount": 1500 } }
+                ] } ]
               },
               "api.Ref": { "type": "object", "required": ["ref"], "properties": { "ref": { "type": "string" } } },
               "api.BatchResult": {
@@ -775,7 +825,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                   } },
                   "module": { "type": "string" },
                   "file": { "type": "object", "required": ["maxSize", "content"], "properties": { "maxSize": { "type": "integer" }, "extensions": { "type": "array", "items": { "type": "string" } }, "content": { "type": "boolean" } } },
-                  "keys": { "type": "array", "items": { "type": "object", "required": ["key", "field"], "properties": { "key": { "type": "string" }, "field": { "type": "string" } } } }
+                  "keys": { "type": "array", "items": { "type": "object", "required": ["key", "field"], "properties": { "key": { "type": "string" }, "field": { "type": "string" } } } },
+                  "members": { "type": "array", "items": { "$ref": "#/components/schemas/api.Field" } }
                 }
               }
             }

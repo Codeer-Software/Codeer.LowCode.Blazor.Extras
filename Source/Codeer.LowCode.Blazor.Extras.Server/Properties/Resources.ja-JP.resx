@@ -475,10 +475,10 @@
     <value>返す項目。リンクの先の項目 (Customer.Name) と子の行の項目 (Items.Product) も書ける</value>
   </data>
   <data name="OpenApi_Limit" xml:space="preserve">
-    <value>返す件数。上限を超える値は上限になる</value>
+    <value>返す件数。{0} を超える値は {0} になる</value>
   </data>
   <data name="OpenApi_Cursor" xml:space="preserve">
-    <value>前の応答の nextCursor</value>
+    <value>前の応答の nextCursor。filter・sort・limit は前と同じものを一緒に送る</value>
   </data>
   <data name="OpenApi_NextCursor" xml:space="preserve">
     <value>続きを読むときに cursor に渡す。続きが無ければ null</value>
@@ -490,7 +490,7 @@
     <value>項目の値</value>
   </data>
   <data name="OpenApi_IfMatch" xml:space="preserve">
-    <value>読んだときの版。* はほかの人の変更を見ずに書く。If-Match か本文のどちらかに書く</value>
+    <value>読んだときの version (引用符は付けても付けなくてもよい)。* はほかの人の変更を見ずに書く。If-Match ヘッダーか本文の version のどちらかに書く</value>
   </data>
   <data name="OpenApi_Version" xml:space="preserve">
     <value>レコードの版。更新するときに送り返す</value>
@@ -611,5 +611,87 @@
   </data>
   <data name="RestApi_QueryOtherFieldFailed" xml:space="preserve">
     <value>DB が検索を実行できませんでした。otherField で比べる項目どうしの、列の型が同じか確かめてください。</value>
+  </data>
+  <data name="OpenApi_FilterRules" xml:space="preserve">
+    <value>条件。項目の比較 (field・comparison と、value か otherField) か、グループ (and = すべて満たす / or = どれかを満たす) のどちらか。グループは入れ子にできる。
+
+- 空の項目は、notEqual・notIn・大小・like のどれにも当てはまらず、それを not で否定しても当てはまらない。空も含めるなら、or で value が null の条件を足す
+- and (と、配列で並べた条件) の中で、同じ子の一覧の行の項目を指す条件は、同じ 1 行が全部を満たすことを表す
+- 子の行の項目の notEqual は「違う行がある」。「その行が無い」は、equal に not を付ける (行が 1 つも無いレコードも当てはまる)
+- 使える項目は GET /modules/{module} の search が true のもの。読む権限の無い項目を書くと 403
+
+例の項目名は架空のもの。</value>
+  </data>
+  <data name="OpenApi_FilterField" xml:space="preserve">
+    <value>項目名。リンクの先の項目は Customer.Name (その先も Customer.Region.Name)、子の一覧の行の項目は Items.Product (当てはまる行がある)、値を複数持つ項目は Period.End、添付は File.fileName・File.fileSize。exists・notExists では子の一覧そのもの (Items)</value>
+  </data>
+  <data name="OpenApi_FilterComparison" xml:space="preserve">
+    <value>like = 部分一致。in / notIn = 配列のどれか / どれでもない。containsAll = 子の一覧の行の項目に、配列の値の全部が現れる (値ごとに別の行でよい)。exists / notExists = 子の一覧に行がある / 無い。similar = 意味検索の項目 (type が textsearch) に、内容の近い文章を持つ。意味検索の項目に使えるのは similar と like だけ</value>
+  </data>
+  <data name="OpenApi_FilterValue" xml:space="preserve">
+    <value>比べる値。レコードの値と同じ書き方 (候補のある項目は candidates の value、リンクは相手の値、日付は yyyy-MM-dd)。in・notIn・containsAll は配列 (null は入れられない)、similar は文章。空の項目は null (equal・notEqual だけ)。exists・notExists と、otherField を書いたときは書かない</value>
+  </data>
+  <data name="OpenApi_FilterOtherField" xml:space="preserve">
+    <value>value の代わりに書く、比べる相手の項目。同じレコードの項目 (リンクの先も) か、field が子の一覧の行の項目なら、同じ一覧の行の項目 (同じ行で比べる) かその一覧を持つレコードの項目。名前は field と同じく、読むモジュールから見て書く (行の項目は Items.Quantity、レコードの項目は DueDate)。型の同じ項目だけ。comparison は等しい・等しくない・大小だけ。どちらかが空なら当てはまらない</value>
+  </data>
+  <data name="OpenApi_FilterNot" xml:space="preserve">
+    <value>true なら、この条件かグループを否定する</value>
+  </data>
+  <data name="OpenApi_SortRules" xml:space="preserve">
+    <value>並び。先頭が優先。項目名の前に - を付けると降順。リンクの先の項目 (Customer.Name) も書ける。子の一覧の行の項目は書けない。filter に similar を書いたときは、その項目を書くと近い順。同じ値の行は Id の順</value>
+  </data>
+  <data name="OpenApi_GroupByField" xml:space="preserve">
+    <value>まとめる項目。リンクの先の項目 (Customer.Name) も書ける。子の一覧の行の項目は書けない (行のモジュールの側で集計する)</value>
+  </data>
+  <data name="OpenApi_DateUnit" xml:space="preserve">
+    <value>日付・日時をまとめる単位。結果のキーは期間の始まり</value>
+  </data>
+  <data name="OpenApi_FiscalYearStartMonth" xml:space="preserve">
+    <value>dateUnit が year・quarter のときの、年度の始まりの月</value>
+  </data>
+  <data name="OpenApi_MeasureFunction" xml:space="preserve">
+    <value>count = 件数 (field は書かない)。countDistinct = 値の種類の数。sum・avg は数値の項目だけ。結果の values の名前は、count と、関数_項目名 (sum_Amount)</value>
+  </data>
+  <data name="OpenApi_MeasureIndex" xml:space="preserve">
+    <value>measures の何番目か (0 始まり)</value>
+  </data>
+  <data name="OpenApi_SortIndex" xml:space="preserve">
+    <value>target が group なら groupBy、measure なら measures の何番目か (0 始まり)</value>
+  </data>
+  <data name="OpenApi_UtcOffsetMinutes" xml:space="preserve">
+    <value>UTC で保存する日時をまとめるときの時差 (分)。日本は 540</value>
+  </data>
+  <data name="OpenApi_WithinGroupsOf" xml:space="preserve">
+    <value>集計する行を、別の集計が返すグループの行だけに絞る (金額の上位 10 社の、月ごとの金額など)。中の groupBy の項目を外側の groupBy に書かなくてもよい。filter は外側から引き継がない</value>
+  </data>
+  <data name="OpenApi_FieldSearch" xml:space="preserve">
+    <value>条件 (filter) と並び (sort) に使える。textsearch は like と similar、list は exists と notExists だけ (行の項目は Items.Product と指す)、file は File.fileName・File.fileSize と指す</value>
+  </data>
+  <data name="OpenApi_RowVersion" xml:space="preserve">
+    <value>行の版 (読んだときの行の version)。版のあるモジュールの行を直すときに要る。親の version が * なら省ける</value>
+  </data>
+  <data name="OpenApi_DeleteRowVersion" xml:space="preserve">
+    <value>行の版 (読んだときの行の version)。書けば、ほかの人の変更を確かめてから消す。論理削除のモジュールの行では要る (親の version が * なら省ける)</value>
+  </data>
+  <data name="OpenApi_PresetFields" xml:space="preserve">
+    <value>サーバーが値を入れるので、足す行に書かなくてよい項目 (親を指す項目など)</value>
+  </data>
+  <data name="OpenApi_Operations" xml:space="preserve">
+    <value>書いた順に行う。全部が成功するか、全部が取り消される。同じレコードへの操作は 1 つだけ</value>
+  </data>
+  <data name="OpenApi_OperationId" xml:space="preserve">
+    <value>update・delete の対象のレコードの id。前の操作で足したレコードなら { "ref": "名前" }</value>
+  </data>
+  <data name="OpenApi_OperationKey" xml:space="preserve">
+    <value>upsert でレコードを決める項目と値 (id の代わり)</value>
+  </data>
+  <data name="OpenApi_OperationVersion" xml:space="preserve">
+    <value>読んだときの版。* はほかの人の変更を見ずに書く。create では書かない</value>
+  </data>
+  <data name="OpenApi_OperationRef" xml:space="preserve">
+    <value>この操作のレコードに付ける名前。後の操作の id と、fields の文字の値の項目 (リンクなど) に { "ref": "名前" } と書くと、そのレコードの id になる</value>
+  </data>
+  <data name="OpenApi_OperationFields" xml:space="preserve">
+    <value>書く値。形は、その口の本文の fields と同じ (create = POST、update = PATCH、upsert = PUT)</value>
   </data>
 </root>

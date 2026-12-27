@@ -475,10 +475,10 @@
     <value>Fields to return. Linked fields (Customer.Name) and fields of child rows (Items.Product) can be used.</value>
   </data>
   <data name="OpenApi_Limit" xml:space="preserve">
-    <value>Number of records to return. Larger values are reduced to the server's limit.</value>
+    <value>Number of records to return. Values above {0} become {0}</value>
   </data>
   <data name="OpenApi_Cursor" xml:space="preserve">
-    <value>nextCursor of the previous response</value>
+    <value>nextCursor of the previous response. Send it with the same filter, sort and limit as before</value>
   </data>
   <data name="OpenApi_NextCursor" xml:space="preserve">
     <value>Pass as cursor to continue. null at the end.</value>
@@ -490,7 +490,7 @@
     <value>Value of the field</value>
   </data>
   <data name="OpenApi_IfMatch" xml:space="preserve">
-    <value>Version that was read. * writes regardless of other users' changes. Send it in If-Match or in the body.</value>
+    <value>The version that was read (with or without quotes). * writes without checking changes by others. Write it either in the If-Match header or in version of the body</value>
   </data>
   <data name="OpenApi_Version" xml:space="preserve">
     <value>Version of the record. Send it back when updating.</value>
@@ -611,5 +611,87 @@
   </data>
   <data name="RestApi_QueryOtherFieldFailed" xml:space="preserve">
     <value>The database could not run the search. Make sure that the columns compared with otherField have the same type.</value>
+  </data>
+  <data name="OpenApi_FilterRules" xml:space="preserve">
+    <value>A condition: either a field comparison (field and comparison with value or otherField) or a group (and = all of them / or = any of them). Groups can be nested.
+
+- An empty field matches none of notEqual, notIn, less/greater than and like, and negating them with not does not match it either. To include empty fields, add a condition whose value is null with or
+- Inside and (or an array of conditions), conditions on row fields of the same child list mean that one single row satisfies all of them
+- notEqual on a field of child rows means "there is a row that differs". For "there is no such row", use equal with not (records without any rows match too)
+- Usable fields are those whose search is true in GET /modules/{module}. A field the user cannot read results in 403
+
+The field names in the examples are fictitious.</value>
+  </data>
+  <data name="OpenApi_FilterField" xml:space="preserve">
+    <value>Field name. Use Customer.Name for a linked field (Customer.Region.Name for a further link), Items.Product for a field of child rows (some row matches), Period.End for a field with several values, and File.fileName / File.fileSize for an attachment. For exists and notExists, the child list itself (Items)</value>
+  </data>
+  <data name="OpenApi_FilterComparison" xml:space="preserve">
+    <value>like = contains the text. in / notIn = one of / none of the array. containsAll = every value of the array appears in the field of child rows (each may be in a different row). exists / notExists = the child list has a row / no rows. similar = the semantic search field (type textsearch) has text with a close meaning. Semantic search fields accept only similar and like</value>
+  </data>
+  <data name="OpenApi_FilterValue" xml:space="preserve">
+    <value>Value to compare, written as in records (the value of candidates for a field with candidates, the value of the linked record for a link, yyyy-MM-dd for a date). An array without null for in, notIn and containsAll; text for similar. null means empty (equal and notEqual only). Omit it for exists and notExists, and when otherField is given</value>
+  </data>
+  <data name="OpenApi_FilterOtherField" xml:space="preserve">
+    <value>Field to compare with, instead of value: a field of the same record (linked fields too) or, when field is a field of child rows, a field of the same list (compared within the same row) or of the record that has the list. Like field, the name is written from the module being read (Items.Quantity for a row field, DueDate for a record field). The types must be the same. Only equal, notEqual and less/greater than. No match when either is empty</value>
+  </data>
+  <data name="OpenApi_FilterNot" xml:space="preserve">
+    <value>true negates this condition or group</value>
+  </data>
+  <data name="OpenApi_SortRules" xml:space="preserve">
+    <value>Order, first one first. Prefix a field name with - for descending order. Linked fields (Customer.Name) can be used; fields of child rows cannot. When filter has similar, its field sorts by closeness. Rows with the same value are in the order of Id</value>
+  </data>
+  <data name="OpenApi_GroupByField" xml:space="preserve">
+    <value>Field to group by. Linked fields (Customer.Name) can be used; fields of child rows cannot (aggregate the module of the rows instead)</value>
+  </data>
+  <data name="OpenApi_DateUnit" xml:space="preserve">
+    <value>Unit for grouping dates and date-times. The key in the result is the start of the period</value>
+  </data>
+  <data name="OpenApi_FiscalYearStartMonth" xml:space="preserve">
+    <value>First month of the fiscal year, when dateUnit is year or quarter</value>
+  </data>
+  <data name="OpenApi_MeasureFunction" xml:space="preserve">
+    <value>count = number of records (without field). countDistinct = number of different values. sum and avg are for number fields only. The names in values of the result are count and function_field (sum_Amount)</value>
+  </data>
+  <data name="OpenApi_MeasureIndex" xml:space="preserve">
+    <value>Index in measures (0-based)</value>
+  </data>
+  <data name="OpenApi_SortIndex" xml:space="preserve">
+    <value>Index (0-based) in groupBy when target is group, or in measures when target is measure</value>
+  </data>
+  <data name="OpenApi_UtcOffsetMinutes" xml:space="preserve">
+    <value>Time difference in minutes used to group date-times saved in UTC (540 for Japan)</value>
+  </data>
+  <data name="OpenApi_WithinGroupsOf" xml:space="preserve">
+    <value>Aggregates only the rows of the groups that another aggregation returns (for example, monthly amounts of the top 10 customers). Its groupBy fields need not appear in the outer groupBy. It does not inherit the outer filter</value>
+  </data>
+  <data name="OpenApi_FieldSearch" xml:space="preserve">
+    <value>Usable in filter and sort. textsearch accepts only like and similar, list only exists and notExists (Items.Product for a field of its rows), and file is used as File.fileName and File.fileSize</value>
+  </data>
+  <data name="OpenApi_RowVersion" xml:space="preserve">
+    <value>Version of the row (the version of the row that was read). Needed to update a row of a module with versions. It can be omitted when the version of the parent is *</value>
+  </data>
+  <data name="OpenApi_DeleteRowVersion" xml:space="preserve">
+    <value>Version of the row (the version of the row that was read). When given, changes by others are checked before deleting. Needed for rows of a module with logical deletion (it can be omitted when the version of the parent is *)</value>
+  </data>
+  <data name="OpenApi_PresetFields" xml:space="preserve">
+    <value>Fields that the server fills in, so they need not be written in a new row (such as the link to the parent)</value>
+  </data>
+  <data name="OpenApi_Operations" xml:space="preserve">
+    <value>Performed in the given order. Either all of them succeed or all of them are reverted. Only one operation per record</value>
+  </data>
+  <data name="OpenApi_OperationId" xml:space="preserve">
+    <value>Id of the record for update and delete. { "ref": "name" } for a record created by an earlier operation</value>
+  </data>
+  <data name="OpenApi_OperationKey" xml:space="preserve">
+    <value>Field and value that identify the record for upsert (instead of id)</value>
+  </data>
+  <data name="OpenApi_OperationVersion" xml:space="preserve">
+    <value>The version that was read. * writes without checking changes by others. Not used for create</value>
+  </data>
+  <data name="OpenApi_OperationRef" xml:space="preserve">
+    <value>Name given to the record of this operation. Writing { "ref": "name" } as the id of a later operation, or as the value of a text-valued field such as a link in its fields, stands for the id of that record</value>
+  </data>
+  <data name="OpenApi_OperationFields" xml:space="preserve">
+    <value>Values to write, in the same shape as fields in the body of the corresponding request (create = POST, update = PATCH, upsert = PUT)</value>
   </data>
 </root>

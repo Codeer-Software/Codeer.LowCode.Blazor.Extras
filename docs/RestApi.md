@@ -462,7 +462,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/openapi.json?modules=Order,Customer" -o openapi.json
 ```
 
-OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) と、作成・更新・応答のスキーマ (必須・文字数・範囲・候補・読み取り専用) が入り、クライアントのコードの生成や API のツールに使える。
+OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) と、作成・更新・応答のスキーマ (必須・文字数・範囲・候補・読み取り専用)、条件・並び・集計の書き方と例 (`api.Filter`・`api.Query`・`api.Aggregate`) が入り、クライアントのコードの生成や API のツールに使える。
 
 - `modules` を省くと、使えるモジュールの全部。モジュールが多いアプリでは大きくなるので、使うものだけを指定する
 - OpenAPI 3.1 を取り込めない道具 (Power Automate など) では、HTTP の要求を送る部品で口を直接呼ぶ

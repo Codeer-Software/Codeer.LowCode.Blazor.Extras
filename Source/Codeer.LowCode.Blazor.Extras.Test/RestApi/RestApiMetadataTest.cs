@@ -641,6 +641,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(InvalidSchemas(reply.Json), Is.Empty);
             Assert.That(InvalidSchemas(Parse("""{ "paths": { "x": { "schema": { "anyOf": [] } } }, "components": { "schemas": { "A": { "type": "x" } } } }""")).Count(), Is.EqualTo(2));
 
+            //例は、そのスキーマに合う
+            foreach (var schema in reply.Json.GetProperty("components").GetProperty("schemas").EnumerateObject().Where(e => e.Value.TryGetProperty("examples", out _)))
+                foreach (var example in schema.Value.GetProperty("examples").EnumerateArray()) AssertValid(reply.Json, schema.Name, example);
+
             //参照は全部ある
             var schemas = reply.Json.GetProperty("components").GetProperty("schemas").EnumerateObject().Select(e => e.Name).ToHashSet();
             foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(reply.Json.GetRawText(), "#/components/schemas/([^\"]+)")) Assert.That(schemas, Does.Contain(match.Groups[1].Value));

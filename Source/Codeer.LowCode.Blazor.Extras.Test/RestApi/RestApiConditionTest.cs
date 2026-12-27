@@ -230,6 +230,66 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
         }
 
         [Test]
+        public async Task OpenAPIに書いた例は_そのまま使える()
+        {
+            foreach (var sql in new[]
+            {
+                "CREATE TABLE Sales (Id INTEGER PRIMARY KEY, Status TEXT, Amount NUMERIC, OrderedOn DATE, ShippedOn DATE, DueDate DATE, CustomerId INTEGER)",
+                "CREATE TABLE SalesItems (Id INTEGER PRIMARY KEY, SalesId INTEGER, Product TEXT, DeliveredOn DATE)",
+                "INSERT INTO Customers (Id, Name) VALUES (101, 'Blue Sky')",
+                //日付は、SQLite にアプリが書く形
+                "INSERT INTO Sales VALUES (1, '10', 1000, '2026-04-01 00:00:00', '2026-04-10 00:00:00', '2026-04-05 00:00:00', 101), (2, '20', 20000, '2026-04-02 00:00:00', '2026-04-03 00:00:00', '2026-04-05 00:00:00', 101), (3, NULL, 500, '2026-05-01 00:00:00', NULL, '2026-05-05 00:00:00', NULL)",
+                "INSERT INTO SalesItems VALUES (1, 1, 'Desk', NULL), (2, 1, 'Chair', '2026-04-05 00:00:00'), (3, 2, 'Chair', '2026-04-06 00:00:00')",
+            }) await ExecuteAsync(sql);
+            DateFieldDesign Date(string name) => new() { Name = name, DbColumn = name };
+            Design.AddModule(Module("SalesItem", "SalesItems", Id(), Link("Sales", "SalesId", "Sales", "Status"), Text("Product"), Date("DeliveredOn")));
+            Design.AddModule(Module("Sales", "Sales", Id(), Text("Status"), new NumberFieldDesign { Name = "Amount", DbColumn = "Amount" }, Date("OrderedOn"), Date("ShippedOn"), Date("DueDate"), Link("Customer", "CustomerId", "Customer", "Name"),
+                new ListFieldDesign { Name = "Items", SearchCondition = new SearchCondition("SalesItem") { Condition = Bind("Sales.Value", "Id.Value") } }));
+
+            var schemas = (await CallAsync((s, h) => s.GetOpenApiAsync(h), CreateHttp("/api/v1/openapi.json", "?modules=Sales"))).Json.GetProperty("components").GetProperty("schemas");
+            List<string> Examples(string name) => schemas.GetProperty(name).GetProperty("examples").EnumerateArray().Select(e => e.GetRawText()).ToList();
+
+            var ids = new List<string>();
+            foreach (var filter in Examples("api.Filter")) ids.Add(await IdsAsync("Sales", filter));
+            Assert.That(ids, Is.EqualTo(new[] { "1,2", "1,3", "1,2", "2,3", "1,2", "1", "2" }));
+
+            var list = await QueryRecordsAsync("Sales", Examples("api.Query").Single());
+            Assert.That(list.Json.GetProperty("records").EnumerateArray().Select(e => e.GetProperty("id").GetString()), Is.EqualTo(new[] { "2", "1" }), list.ToString());
+            var aggregate = await AggregateAsync("Sales", Examples("api.Aggregate").Single());
+            Assert.That(aggregate.Json.GetProperty("groups").EnumerateArray().Single().GetProperty("values").GetRawText(), Is.EqualTo("""{"count":1,"sum_Amount":20000}"""), aggregate.ToString());
+
+            var months = await AggregateAsync("Sales", """{ "groupBy": [ { "field": "OrderedOn", "dateUnit": "month" } ], "measures": [ { "function": "sum", "field": "Amount" } ], "withinGroupsOf": { "groupBy": [ { "field": "Customer" } ], "measures": [ { "function": "sum", "field": "Amount" } ], "sort": [ { "target": "measure", "index": 0, "descending": true } ], "limit": 1 } }""");
+            Assert.That(months.Json.GetProperty("groups").EnumerateArray().Single().GetProperty("values").GetRawText(), Is.EqualTo("""{"sum_Amount":21000}"""), "中のグループの項目を外側に書かなくてもよい");
+
+            //書けないと説明したもの
+            foreach (var body in new[]
+            {
+                """{ "sort": ["Items.Product"] }""",
+                """{ "filter": { "field": "Status", "comparison": "in", "value": ["10", null] } }""",
+                """{ "filter": { "field": "Status", "comparison": "exists" } }""",
+                """{ "filter": { "field": "Items", "comparison": "exists", "value": 1 } }""",
+                """{ "filter": { "field": "Status", "comparison": "like", "otherField": "Status" } }""",
+            }) Assert.That((await QueryRecordsAsync("Sales", body)).Status, Is.EqualTo(400), body);
+            Assert.That((await AggregateAsync("Sales", """{ "groupBy": [ { "field": "Items.Product" } ], "measures": [ { "function": "count" } ] }""")).Status, Is.EqualTo(400));
+            Assert.That((await AggregateAsync("Sales", """{ "groupBy": [ { "field": "Customer.Name" } ], "measures": [ { "function": "count" } ] }""")).Status, Is.EqualTo(200));
+        }
+
+        [Test]
+        public async Task 条件の値は_読んだレコードの値と同じ書き方()
+        {
+            var saved = await UpdateAsync("Order", "1", """{ "version": "*", "fields": { "OrderedOn": "2026-04-01", "StartsAt": "2026-04-01T01:02:03Z", "LocalAt": "2026-04-01T01:02:03" } }""");
+            Assert.That(saved.Status, Is.EqualTo(200), saved.ToString());
+            var fields = (await GetAsync("Order", "1")).Json.GetProperty("fields");
+            foreach (var name in new[] { "Title", "Amount", "Status", "OrderedOn", "StartsAt", "LocalAt", "Customer" })
+            {
+                var value = fields.GetProperty(name);
+                Assert.That(value.ValueKind, Is.Not.EqualTo(JsonValueKind.Null), name);
+                Assert.That((await IdsAsync("Order", $$"""{ "field": "{{name}}", "value": {{value.GetRawText()}} }""")).Split(','), Does.Contain("1"), name);
+                Assert.That((await IdsAsync("Order", $$"""{ "field": "{{name}}", "comparison": "notEqual", "value": {{value.GetRawText()}} }""")).Split(','), Does.Not.Contain("1"), name);
+            }
+        }
+
+        [Test]
         public async Task 文章での検索は画面の検索欄と同じ条件になる()
         {
             var filter = JsonSerializer.Deserialize<RecordQuery.Filter>("""{ "Field": "Search", "Comparison": "Similar", "Value": " 納期の遅れ " }""")!;
