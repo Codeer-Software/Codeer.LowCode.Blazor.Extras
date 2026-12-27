@@ -1,3 +1,4 @@
+using Codeer.LowCode.Blazor.Extras.Server.Properties;
 using Codeer.LowCode.Blazor.Extras.Server.RestApi;
 using Microsoft.Extensions.AI;
 using System.Text.Json;
@@ -34,6 +35,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Mcp
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
             => await _run(this, arguments, async () =>
             {
+                //知らない名前の引数は誤りにする (黙って捨てると、条件の名前を間違えただけで全部の行が返る)
+                if (JsonSchema.TryGetProperty("properties", out var known) && arguments.Keys.FirstOrDefault(e => !known.TryGetProperty(e, out _)) is { } unknown)
+                    return JsonSerializer.Serialize(new { error = $"{string.Format(Resources.RestApi_UnknownProperty, unknown)} ({string.Join(", ", known.EnumerateObject().Select(e => e.Name))})", code = RecordErrorCodes.InvalidRequest }, RecordValues.JsonOptions);
                 try
                 {
                     var result = await base.InvokeCoreAsync(arguments, cancellationToken);

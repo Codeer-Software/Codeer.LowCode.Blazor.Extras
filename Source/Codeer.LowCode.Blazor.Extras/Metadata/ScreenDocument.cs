@@ -292,8 +292,9 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             var field = placed.Field;
             if (field is LabelFieldDesign label && IsNameOfField(module, label)) return null;
 
-            var isValue = FieldRules.ValueType(field) != null;
-            List<string> marks = [isValue ? AppMetadataBuilder.TypeName(field) : KindName(field)];
+            var isMultiple = FieldRules.IsMultiple(field) && !FieldRules.IsOpaque(field);
+            var isValue = FieldRules.ValueType(field) != null || isMultiple;
+            List<string> marks = [isMultiple ? FieldTypes.Object : isValue ? AppMetadataBuilder.TypeName(field) : KindName(field)];
             if (isValue && !name.Contains('.') && !FieldRules.IsSystem(name) && metadata.Fields?.Any(e => e.Name == name) != true) marks.Add(Properties.Resources.AppMetadata_NotSaved);
             if (isViewOnly) marks.Add(Properties.Resources.AppMetadata_ViewOnly);
 

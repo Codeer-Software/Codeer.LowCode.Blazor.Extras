@@ -653,10 +653,18 @@ namespace Codeer.LowCode.Blazor.Extras.Test.EditHistory
                 ModuleName = "EditHistory",
                 Condition = new FieldValueMatchCondition { SearchTargetVariable = "Snapshot.Value", Comparison = MatchComparison.Like, Value = MultiTypeValue.Create("内緒") },
             };
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await CreateIO().GetListAsync(byValue, 0));
+            Assert.ThrowsAsync<LowCodeAccessDeniedException>(async () => await CreateIO().GetListAsync(byValue, 0));
 
             var bySort = new SearchCondition { ModuleName = "EditHistory", SortConditions = [new SortCondition { Variable = "Snapshot.Value" }] };
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await CreateIO().GetListAsync(bySort, 0));
+            Assert.ThrowsAsync<LowCodeAccessDeniedException>(async () => await CreateIO().GetListAsync(bySort, 0));
+
+            //別の項目との比較 (どちらの側でも・グループの中でも)
+            foreach (var (target, other) in new[] { ("Snapshot.Value", "ModuleName.Value"), ("ModuleName.Value", "Snapshot.Value") })
+            {
+                var same = new SameRecordMatchCondition { SearchTargetVariable = target, Comparison = MatchComparison.GreaterThan, OtherVariable = other };
+                foreach (var condition in new MatchConditionBase[] { same, new MultiMatchCondition { IsOrMatch = true, Children = [new MultiMatchCondition { Children = [same] }] } })
+                    Assert.ThrowsAsync<LowCodeAccessDeniedException>(async () => await CreateIO().GetListAsync(new SearchCondition { ModuleName = "EditHistory", Condition = condition }, 0));
+            }
 
             //他の項目での検索はできる
             var byType = new SearchCondition
@@ -665,6 +673,111 @@ namespace Codeer.LowCode.Blazor.Extras.Test.EditHistory
                 Condition = new FieldValueMatchCondition { SearchTargetVariable = "ChangeType.Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create("Update") },
             };
             Assert.That((await CreateIO().GetListAsync(byType, 0)).Items.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task スナップショットを使う集計は拒否する()
+        {
+            //受注から履歴を一覧で、履歴から受注をリンクで辿れるようにする
+            _design.Modules.Find("Order")!.Fields.Add(new ListFieldDesign
+            {
+                Name = "Histories",
+                SearchCondition = new SearchCondition("EditHistory") { Condition = new FieldVariableMatchCondition { SearchTargetVariable = "DataId.Value", Comparison = MatchComparison.Equal, Variable = "Id.Value" } },
+            });
+            _design.Modules.Find("AppUser")!.Fields.Add(new LinkFieldDesign { Name = "Last", SearchCondition = new SearchCondition("EditHistory"), DbColumn = "name" });
+            await CreateOrderAsync();
+            AssertNoError(await CreateIO().SubmitWithTransactionAsync([new ModuleSubmitData { ModuleName = "Order", Id = "1", Update = [OrderData("1", "受注B", 1000)] }]));
+
+            static AggregateCondition Count(string module, MatchConditionBase? condition = null) => new(module) { Condition = condition, Measures = [new AggregateMeasure()] };
+            static MatchConditionBase Like(string variable) => new FieldValueMatchCondition { SearchTargetVariable = variable, Comparison = MatchComparison.Like, Value = MultiTypeValue.Create("受注") };
+            static AggregateCondition By(AggregateCondition condition, string variable) { condition.Groups.Add(new ValueGroup { Variable = variable }); return condition; }
+
+            var denied = new Dictionary<string, AggregateCondition>
+            {
+                ["軸"] = By(Count("EditHistory"), "Snapshot.Value"),
+                ["最大"] = new("EditHistory") { Measures = [new AggregateMeasure { Function = AggregateFunction.Max, Variable = "Snapshot.Value" }] },
+                ["種類の数"] = new("EditHistory") { Measures = [new AggregateMeasure { Function = AggregateFunction.CountDistinct, Variable = "Snapshot.Value" }] },
+                ["条件"] = Count("EditHistory", new MultiMatchCondition { IsOrMatch = true, Children = [Like("Snapshot.Value")] }),
+                ["項目どうし"] = Count("EditHistory", new SameRecordMatchCondition { SearchTargetVariable = "ModuleName.Value", Comparison = MatchComparison.LessThan, OtherVariable = "Snapshot.Value" }),
+                ["一覧の先"] = Count("Order", Like("Histories.Snapshot.Value")),
+                ["一覧の行と親"] = Count("Order", new FieldVariableMatchCondition { SearchTargetVariable = "Histories.Snapshot.Value", Comparison = MatchComparison.GreaterThan, Variable = "Title.Value" }),
+                ["リンクの先"] = By(Count("AppUser"), "Last.Snapshot.Value"),
+                ["行を選ぶ集計"] = new("EditHistory") { Measures = [new AggregateMeasure()], WithinGroupsOf = By(Count("EditHistory"), "Snapshot.Value") },
+            };
+            Assert.Multiple(() =>
+            {
+                foreach (var (name, condition) in denied)
+                    Assert.That(Assert.ThrowsAsync<LowCodeAccessDeniedException>(async () => await CreateIO().AggregateAsync([condition]), name)?.Message, Does.Contain("snapshot"), name);
+            });
+
+            //ほかの項目での集計はできる
+            Assert.That((await CreateIO().AggregateAsync([By(Count("EditHistory"), "ChangeType.Value")])).Single().GroupCount, Is.EqualTo(2));
+            Assert.That((await CreateIO().AggregateAsync([Count("Order", Like("Histories.ModuleName.Value"))])).Single().TotalCount, Is.EqualTo(0));
+            Assert.That((await CreateIO().AggregateAsync([Count("Order", Like("Title.Value"))])).Single().TotalCount, Is.EqualTo(1));
+        }
+
+        //joined: 履歴モジュールを結合で読めるか (行の閲覧条件があると、リンクの先を別に読んで添える)
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ほかのモジュールから読むスナップショットも読む人の権限に落とし_条件には使えない(bool joined)
+        {
+            DenySecretForCurrentUser();
+            var history = _design.Modules.Find("EditHistory")!;
+            history.ListLayouts[""] = new ListLayoutDesign { Elements = [[new ListElement { FieldName = "Id" }, new ListElement { FieldName = "Snapshot" }]] };
+            if (!joined) history.DataReadCondition.Condition = new FieldValueMatchCondition { SearchTargetVariable = "ModuleName.Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create("Order") };
+            _design.Modules.Find("Order")!.Fields.Add(new ListFieldDesign
+            {
+                Name = "Histories",
+                SearchCondition = new SearchCondition("EditHistory") { Condition = new FieldVariableMatchCondition { SearchTargetVariable = "DataId.Value", Comparison = MatchComparison.Equal, Variable = "Id.Value" } },
+            });
+            _design.Modules.Find("OrderItem")!.Fields.Add(new LinkFieldDesign { Name = "Version", SearchCondition = new SearchCondition("EditHistory"), DbColumn = "order_id", ValueVariable = "Id.Value" });
+            //履歴を埋め込みで持つモジュールと、そこへのリンク (リンクの先のリンク)
+            var layout = new DetailLayoutDesign { Layout = new GridLayoutDesign { Rows = [new GridRow { Columns = [new GridColumn { Layout = new FieldLayoutDesign("Snapshot") }] }] } };
+            history.DetailLayouts[""] = layout;
+            _design.Modules.Find("OrderItem")!.Fields.Add(new ModuleFieldDesign { Name = "Embedded", ModuleName = "EditHistory", LayoutName = "", DbColumn = "order_id" });
+            var parent = new ModuleDesign { Name = "Parent", DataSourceName = Ds, DbTable = "app_users" };
+            parent.Fields.Add(new IdFieldDesign { Name = "Id", DbColumn = "id" });
+            parent.Fields.Add(new LinkFieldDesign { Name = "Item", SearchCondition = new SearchCondition("OrderItem"), DbColumn = "name", ValueVariable = "Id.Value" });
+            parent.ListLayouts[""] = new ListLayoutDesign();
+            _design.AddModule(parent);
+            await _db.ExecuteAsync(Ds, "INSERT INTO orders (id, title, amount, secret) VALUES (1, '受注A', 1000, '内緒')", new());
+            AssertNoError(await CreateIO().SubmitWithTransactionAsync([new ModuleSubmitData { ModuleName = "Order", Id = "1", Update = [OrderData("1", "受注B", 1000)] }]));
+            await _db.ExecuteAsync(Ds, "INSERT INTO order_items (id, order_id, name, qty) VALUES (1, 1, '品X', 1), (2, 1, '品Y', 1)", new());
+            Assert.That((await HistoriesAsync()).Single()["snapshot"].ToString(), Does.Contain("内緒"));
+            //受注の閲覧条件が、読めない項目 (Secret) を見る = 落とした内容をもう一度落とすと、読めなくなる
+            _design.Modules.Find("Order")!.DataReadCondition.Condition = new MultiMatchCondition
+            {
+                IsOrMatch = true,
+                Children = new[] { "内緒", "公開" }.Select(e => (MatchConditionBase)new FieldValueMatchCondition { SearchTargetVariable = "Secret.Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create(e) }).ToList(),
+            };
+
+            static void AssertReadable(string? json)
+            {
+                Assert.That(json, Does.Contain("受注B"));
+                Assert.That(json, Does.Not.Contain("内緒"));
+            }
+            var order = (await CreateIO().GetListAsync(new SearchCondition("Order") { SelectFields = ["Id", "Histories"] }, 0)).Items.Single();
+            AssertReadable(((TextFieldData)((ListFieldData)order.Fields["Histories"]).Children.Single().Fields["Snapshot"]).Value);
+            var items = (await CreateIO().GetListAsync(new SearchCondition("OrderItem") { SelectFields = ["Id", "Version.Snapshot"] }, 0)).Items;
+            Assert.That(items.Count, Is.EqualTo(2));
+            foreach (var item in items) AssertReadable(((TextFieldData)item.Fields["Version.Snapshot"]).Value);
+
+            var embedded = (await CreateIO().GetListAsync(new SearchCondition("OrderItem") { SelectFields = ["Id", "Embedded"] }, 0)).Items;
+            foreach (var item in embedded) AssertReadable(((TextFieldData)((ModuleFieldData)item.Fields["Embedded"]).Data.Fields["Snapshot"]).Value);
+            await _db.ExecuteAsync(Ds, "UPDATE app_users SET name = '1'", new());
+            var twoLinks = (await CreateIO().GetListAsync(new SearchCondition("Parent") { SelectFields = ["Id", "Item.Version.Snapshot"] }, 0)).Items.Single();
+            AssertReadable(((TextFieldData)twoLinks.Fields["Item.Version.Snapshot"]).Value);
+
+            static FieldValueMatchCondition Like(string variable) => new() { SearchTargetVariable = variable, Comparison = MatchComparison.Like, Value = MultiTypeValue.Create("受注") };
+            var denied = new Dictionary<string, SearchCondition> { ["一覧の行"] = new("Order") { Condition = Like("Histories.Snapshot.Value") } };
+            if (joined)
+            {
+                denied["リンクの先"] = new("OrderItem") { Condition = Like("Version.Snapshot.Value") };
+                denied["並び"] = new("OrderItem") { SortConditions = [new SortCondition { Variable = "Version.Snapshot.Value" }] };
+            }
+            foreach (var (name, condition) in denied)
+                Assert.That(Assert.ThrowsAsync<LowCodeAccessDeniedException>(async () => await CreateIO().GetListAsync(condition, 0), name)?.Message, Does.Contain("snapshot"), name);
+            Assert.That((await CreateIO().GetListAsync(new SearchCondition("Order") { Condition = Like("Title.Value") }, 0)).Items.Count, Is.EqualTo(1));
         }
 
         [Test]

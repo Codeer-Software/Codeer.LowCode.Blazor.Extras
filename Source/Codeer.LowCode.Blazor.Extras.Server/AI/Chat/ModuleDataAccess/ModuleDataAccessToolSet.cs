@@ -2,6 +2,7 @@ using Codeer.LowCode.Blazor.Aggregation;
 using Codeer.LowCode.Blazor.DataIO;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.SemanticSearch;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ChatClient;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Embedding;
@@ -54,7 +55,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
         }
 
         //意味検索できるモジュール: 表を持ち、文章・ベクトル・ベクトル検索の列が揃った SemanticSearchField があるもの (DB がベクトル検索に対応するかは実行時に分かる)。
-        //キーワード検索 (filters の Like) も同じフィールド (埋め込みプロバイダ・DB 種別を問わない)
+        //キーワード検索 (filter の Like) も同じフィールド (埋め込みプロバイダ・DB 種別を問わない)
         static List<(ModuleDesign Module, SemanticSearchFieldDesign Field)> SemanticModules(DesignData design)
             => design.Modules.GetModuleNames().Select(design.Modules.Find)
                 .Where(m => m != null && !string.IsNullOrEmpty(m.DbTable))
@@ -68,10 +69,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             var sb = new StringBuilder();
             sb.AppendLine("アプリのレコードを読むことができます (find_records / aggregate_records / cross_tab)。読めるのは、今のユーザーがアプリの画面で見られるレコードと項目だけです (モジュールの閲覧権限・行の条件・項目の読み取り権限が効きます。削除済みの行は出ません)。");
             sb.AppendLine("- 権限が無いモジュールや項目を読むとエラー (error と accessDenied=true) になります。そのときは読めなかったことをユーザーに伝えてください。別の経路で読もうとしないこと。");
-            sb.AppendLine("- 絞り込みは filters に項目の比較 ({ field, comparison, value }) を並べます (すべて満たす = AND。matchAny で OR)。AND と OR を組み合わせるときは、条件の代わりにグループ ({ all: [...] } / { any: [...] }) を置きます (入れ子可)。not: true で否定できます。");
+            sb.AppendLine("- 絞り込みは filter に項目の比較 ({ field, comparison, value }) を並べます (すべて満たす = AND)。OR や、AND と OR の組み合わせは、条件の代わりにグループ ({ or: [...] } / { and: [...] }) を置きます (入れ子可)。not: true で否定できます。value の代わりに otherField に項目を書くと、同じレコードの項目どうし (例: 実績が予定より大きい) や、一覧の行の項目とその一覧を持つレコードの項目 (例: 期限日より後に届いた明細のある受注) を比べられます。空の項目はどの大小の比較にも notEqual にも当たらないので、含めるときは { field, value: null } を or で足します。");
             sb.AppendLine("- 手順: まず補足文書と describe_module で項目名・候補値・リンクを確かめ、それから find_records / aggregate_records / cross_tab を呼びます。項目は describe_module に出るフィールド名で指定します (DB の列名ではありません)。リンク先の項目は「リンクの項目名.項目名」(例: Customer.Name。その先のリンクも Customer.Region.Name) で、条件では一覧の行の項目も「一覧の項目名.項目名」(例: Items.Product) で書けます。SQL は書けません。");
             sb.AppendLine("- 候補値のある項目 (状態など) は、条件にコード (候補値の左側) を使います。結果では { value, text } の形で値と表示名の両方が返ります。");
-            sb.AppendLine("- 件数・合計・平均・最小・最大・値の種類数は aggregate_records で求めてください (DB が計算します)。行を取って自分で足し算しないこと。groupBy で項目ごとに分け、日付は year / quarter / month / week / day / hour でまとめられます。having で集計後の絞り込み (合計が N 以上など)、sort と limit で上位 N 件 (例: 売上の多い得意先 10 件 = sort [{ target: measure, index: 0, descending: true }], limit 10)。");
+            sb.AppendLine("- 件数・合計・平均・最小・最大・値の種類数は aggregate_records で求めてください (DB が計算します)。行を取って自分で足し算しないこと。groupBy で項目ごとに分け、日付は year / quarter / month / week / day / hour でまとめられます。having で集計後の絞り込み (合計が N 以上など)、sort と limit で上位 N 件 (例: 売上の多い得意先 10 件 = sort [{ target: measure, index: 0, descending: true }], limit 10)。その上位だけを別の項目でさらに分けるときは withinGroupsOf を使います。");
             sb.AppendLine($"- 行と列の 2 方向で見たい表 (担当者 × 月など) は cross_tab で求めてください。行と列の見出し・セル・行ごとの合計・列ごとの合計・総計が揃って返るので、そのまま Markdown の表にします (合計は DB で別に集計した正しい値です。セルを足して作らないこと)。表のセル数の上限は {_options.MaxCrossTabCells} です。");
             sb.AppendLine($"- find_records は 1 回に最大 {_options.MaxRows} 行です。fields で必要な項目だけに絞ると結果が小さくなります。続きは page を進めて取ります (totalCount と pageCount が返ります)。");
             sb.AppendLine($"- aggregate_records は 1 回に最大 {_options.MaxGroups} グループです (limited=true なら続きがあります。並びを指定して必要な分だけ取ってください)。");
@@ -79,13 +80,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             var semantic = design == null || Provider() == null ? new() : SemanticModules(design);
             if (semantic.Count > 0)
             {
-                sb.AppendLine($"- 次のモジュールは search_records で内容の意味で探せます (似ている順。filters で普通の条件と組み合わせられます): {string.Join(", ", semantic.Select(e => e.Module.Name))}。「似た事例」「〜のような問い合わせ」のように内容で探す質問は Like ではなく search_records を使ってください。結果は近い順に並んでいますが、本当に関係があるかは中身を読んで判断してください。");
+                sb.AppendLine($"- 次のモジュールは search_records で内容の意味で探せます (似ている順。filter で普通の条件と組み合わせられます): {string.Join(", ", semantic.Select(e => e.Module.Name))}。「似た事例」「〜のような問い合わせ」のように内容で探す質問は Like ではなく search_records を使ってください。結果は近い順に並んでいますが、本当に関係があるかは中身を読んで判断してください。");
             }
             //キーワード検索は同じモジュール (文章の列への LIKE なので埋め込みプロバイダは要らない)
             var keyword = design == null ? new() : SemanticModules(design);
             if (keyword.Count > 0)
             {
-                sb.AppendLine($"- 次のモジュールは意味検索の項目に Like でスペース区切りのキーワードを指定すると、文章にした全項目 (リンク先の表示名も) を横断して「すべての語を含む行」に絞れます (品番・人名・番号など語そのもので探すとき。find_records / aggregate_records / cross_tab / search_records の filters で使えます。どの項目に入っているか分からないときはこちら): {string.Join(", ", keyword.Select(e => $"{e.Module.Name} ({e.Field.Name})"))}。");
+                sb.AppendLine($"- 次のモジュールは意味検索の項目に Like でスペース区切りのキーワードを指定すると、文章にした全項目 (リンク先の表示名も) を横断して「すべての語を含む行」に絞れます (品番・人名・番号など語そのもので探すとき。find_records / aggregate_records / cross_tab / search_records の filter で使えます。どの項目に入っているか分からないときはこちら): {string.Join(", ", keyword.Select(e => $"{e.Module.Name} ({e.Field.Name})"))}。");
             }
             sb.AppendLine("- 1 件の内容を子一覧 (明細など) ごと見たいときは get_record (モジュール名と Id) を使います。find_records は子一覧を返しません。");
             if (_options.CommandTimeoutSeconds > 0)
@@ -101,13 +102,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             yield return AIFunctionFactory.Create(
                 ([Description("モジュール名 (list_modules の名前)。")] string moduleName,
                  [Description("このツール呼び出しで何を調べるかを一文で (ユーザーに進捗として表示される)。")] string purpose,
-                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (all / any。入れ子可)。省略で全行。")] Filter[]? filters = null,
-                 [Description("true なら filters のどれかを満たす行 (OR)。")] bool matchAny = false,
+                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (and / or。入れ子可)。省略で全行。")] Filter[]? filter = null,
                  [Description("並び順 (先頭が優先)。")] Sort[]? sort = null,
                  [Description("返す項目名 (省略で全項目。Id は常に返る)。")] string[]? fields = null,
                  [Description("1 ページの行数 (上限あり)。")] int? limit = null,
                  [Description("ページ番号 (0 始まり)。")] int page = 0)
-                    => FindRecordsAsync(moduleName, purpose, filters, matchAny, sort, fields, limit, page, context),
+                    => FindRecordsAsync(moduleName, purpose, filter, sort, fields, limit, page, context),
                 "find_records",
                 "モジュールのレコードを、今のユーザーの権限で読んで返す (条件・並び・項目・ページ指定)。結果は rows (項目名 → 値。選択・リンクは { value, text }) と totalCount / pageCount。");
             yield return AIFunctionFactory.Create(
@@ -125,10 +125,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                      [Description("このツール呼び出しで何を調べるかを一文で (ユーザーに進捗として表示される)。")] string purpose,
                      [Description("探したい内容 (自然文でよい。ユーザーの言葉をそのまま、または要点を補って)。")] string query,
                      [Description("返す件数 (既定 5。上限あり)。")] int top = 5,
-                     [Description("一緒に掛ける絞り込み条件 (すべて満たす行)。find_records と同じ書き方。省略可。")] Filter[]? filters = null,
-                     [Description("true なら filters のどれかを満たす行 (OR)。")] bool matchAny = false,
+                     [Description("一緒に掛ける絞り込み条件 (すべて満たす行)。find_records と同じ書き方。省略可。")] Filter[]? filter = null,
                      [Description("返す項目名 (省略で全項目。Id は常に返る)。")] string[]? fields = null)
-                        => SearchRecordsAsync(moduleName, purpose, query, top, filters, matchAny, fields, context),
+                        => SearchRecordsAsync(moduleName, purpose, query, top, filter, fields, context),
                     "search_records",
                     "モジュールの行を、今のユーザーの権限で内容の意味で探し、似ている順に返す (DB のベクトル検索)。結果は rows (find_records と同じ形) を近い順に。");
             }
@@ -136,13 +135,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 ([Description("モジュール名 (list_modules の名前)。")] string moduleName,
                  [Description("このツール呼び出しで何を調べるかを一文で (ユーザーに進捗として表示される)。")] string purpose,
                  [Description("集計値 (1 つ以上)。")] Measure[] measures,
-                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (all / any。入れ子可)。省略で全行。")] Filter[]? filters = null,
-                 [Description("true なら filters のどれかを満たす行 (OR)。")] bool matchAny = false,
+                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (and / or。入れ子可)。省略で全行。")] Filter[]? filter = null,
                  [Description("グループ化する項目 (省略で全体を 1 グループ)。")] GroupBy[]? groupBy = null,
                  [Description("集計後の絞り込み (全部を満たすグループだけ)。")] Having[]? having = null,
                  [Description("並び順 (先頭が優先)。省略するとグループ化した項目の昇順。")] AggregateOrder[]? sort = null,
-                 [Description("返すグループ数の上限 (上限あり)。")] int? limit = null)
-                    => AggregateRecordsAsync(moduleName, purpose, measures, filters, matchAny, groupBy, having, sort, limit, context),
+                 [Description("返すグループ数の上限 (上限あり)。")] int? limit = null,
+                 [Description("集計する行を、別の集計が返すグループの行だけに絞る (例: 合計の上位 10 社だけの、月ごとの合計)。省略可。")] GroupSelection? withinGroupsOf = null)
+                    => AggregateRecordsAsync(moduleName, purpose, measures, filter, groupBy, having, sort, limit, withinGroupsOf, context),
                 "aggregate_records",
                 "条件に合うレコードを今のユーザーの権限で DB 側で集計する (件数・値の種類数・合計・平均・最小・最大。項目でグループ化、日付は単位でまとめ、集計後の絞り込み・並び・上限を指定できる)。結果は groups (key と集計値) と totalCount / groupCount / limited。");
             yield return AIFunctionFactory.Create(
@@ -151,28 +150,28 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                  [Description("行にする項目 (1 つ以上)。")] GroupBy[] rows,
                  [Description("集計値 (1 つ以上)。")] Measure[] measures,
                  [Description("列にする項目。省略すると行だけの表。")] GroupBy[]? columns = null,
-                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (all / any。入れ子可)。省略で全行。")] Filter[]? filters = null,
-                 [Description("true なら filters のどれかを満たす行 (OR)。")] bool matchAny = false,
+                 [Description("絞り込み条件 (すべて満たす行)。項目の比較か、グループ (and / or。入れ子可)。省略で全行。")] Filter[]? filter = null,
                  [Description("集計後の絞り込み (行の小計に掛かる)。")] Having[]? having = null,
                  [Description("行の並び (group の index は rows の番号。measure なら行の小計で並ぶ)。省略すると行の項目の昇順。")] AggregateOrder[]? sort = null,
                  [Description("表に出す行の数の上限 (上限あり)。")] int? limit = null,
                  [Description("行ごとの合計・列ごとの合計・総計を付けるか (既定 true)。")] bool withTotals = true)
-                    => CrossTabAsync(moduleName, purpose, rows, columns, measures, filters, matchAny, having, sort, limit, withTotals, context),
+                    => CrossTabAsync(moduleName, purpose, rows, columns, measures, filter, having, sort, limit, withTotals, context),
                 "cross_tab",
                 "条件に合うレコードを今のユーザーの権限で行 × 列のクロス表に集計する (DB 側で集計。合計も別に集計した正しい値)。結果は rows / columns (見出し)、cells[集計値名][行][列]、rowTotals / columnTotals / grandTotals、totalCount / groupCount / limited。");
         }
 
-        async Task<string> FindRecordsAsync(string moduleName, string purpose, Filter[]? filters, bool matchAny, Sort[]? sort, string[]? fields, int? limit, int page, AIChatToolContext context)
+        async Task<string> FindRecordsAsync(string moduleName, string purpose, Filter[]? filter, Sort[]? sort, string[]? fields, int? limit, int page, AIChatToolContext context)
         {
             var design = _design();
             var module = design?.Modules.Find((moduleName ?? string.Empty).Trim());
             if (design == null || module == null) return Error($"モジュール '{moduleName}' はありません。list_modules で名前を確かめてください。");
 
+            var builder = new RecordQueryBuilder(design, module);
             SearchCondition condition;
             try
             {
-                condition = new RecordQueryBuilder(design, module).BuildCondition(filters, matchAny);
-                condition.SortConditions = new RecordQueryBuilder(design, module).BuildSorts(sort);
+                condition = builder.BuildCondition(filter);
+                condition.SortConditions = builder.BuildSorts(sort);
             }
             catch (RecordQueryException e)
             {
@@ -191,7 +190,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 
             context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_ReadingRecords : purpose.Trim());
             context.Logger?.LogInformation("AIChat ModuleDataAccess find_records by {User} (conversation {Conversation}): module={Module} filters={Filters} page={Page}",
-                context.Request.UserName, context.Request.ConversationId, module.Name, filters?.Length ?? 0, page);
+                context.Request.UserName, context.Request.ConversationId, module.Name, filter?.Length ?? 0, page);
 
             return await ReadAsync(module, "find_records", context, async scope =>
             {
@@ -210,7 +209,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             });
         }
 
-        async Task<string> SearchRecordsAsync(string moduleName, string purpose, string query, int top, Filter[]? filters, bool matchAny, string[]? fields, AIChatToolContext context)
+        async Task<string> SearchRecordsAsync(string moduleName, string purpose, string query, int top, Filter[]? filter, string[]? fields, AIChatToolContext context)
         {
             var design = _design();
             var provider = Provider();
@@ -221,10 +220,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             if (string.IsNullOrWhiteSpace(query)) return Error("query が空です。");
             var module = target.Module;
 
+            var builder = new RecordQueryBuilder(design, module);
             SearchCondition condition;
             try
             {
-                condition = new RecordQueryBuilder(design, module).BuildCondition(filters, matchAny);
+                condition = builder.BuildCondition(filter);
             }
             catch (RecordQueryException e)
             {
@@ -244,7 +244,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 
             context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_SearchingRecords : purpose.Trim());
             context.Logger?.LogInformation("AIChat ModuleDataAccess search_records by {User} (conversation {Conversation}): module={Module} query={Query} filters={Filters}",
-                context.Request.UserName, context.Request.ConversationId, module.Name, query, filters?.Length ?? 0);
+                context.Request.UserName, context.Request.ConversationId, module.Name, query, filter?.Length ?? 0);
 
             float[] vector;
             try
@@ -444,17 +444,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             }
         }
 
-        async Task<string> AggregateRecordsAsync(string moduleName, string purpose, Measure[] measures, Filter[]? filters, bool matchAny,
-            GroupBy[]? groupBy, Having[]? having, AggregateOrder[]? sort, int? limit, AIChatToolContext context)
+        async Task<string> AggregateRecordsAsync(string moduleName, string purpose, Measure[] measures, Filter[]? filter,
+            GroupBy[]? groupBy, Having[]? having, AggregateOrder[]? sort, int? limit, GroupSelection? withinGroupsOf, AIChatToolContext context)
         {
             var design = _design();
             var module = design?.Modules.Find((moduleName ?? string.Empty).Trim());
             if (design == null || module == null) return Error($"モジュール '{moduleName}' はありません。list_modules で名前を確かめてください。");
 
+            var builder = new RecordQueryBuilder(design, module);
             AggregateCondition condition;
             try
             {
-                condition = new RecordQueryBuilder(design, module).BuildAggregateCondition(filters, matchAny, groupBy, measures, having, sort, limit, _options.MaxGroups, _options.FiscalYearStartMonth);
+                condition = builder.BuildAggregateCondition(filter, groupBy, measures, having, sort, limit, _options.MaxGroups, _options.FiscalYearStartMonth);
+                condition.WithinGroupsOf = builder.BuildGroupSelection(withinGroupsOf, _options.FiscalYearStartMonth);
             }
             catch (RecordQueryException e)
             {
@@ -463,8 +465,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 
             context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_Aggregating : purpose.Trim());
             context.Logger?.LogInformation("AIChat ModuleDataAccess aggregate_records by {User} (conversation {Conversation}): module={Module} filters={Filters} groupBy={GroupBy} measures={Measures}",
-                context.Request.UserName, context.Request.ConversationId, module.Name, filters?.Length ?? 0,
-                string.Join(",", condition.Groups.Select(g => g.Variable)), string.Join(",", condition.Measures.Select(RecordQueryBuilder.MeasureName)));
+                context.Request.UserName, context.Request.ConversationId, module.Name, filter?.Length ?? 0,
+                string.Join(",", condition.Groups.Select(g => g.Variable)), string.Join(",", condition.Measures.Select(builder.MeasureName)));
 
             return await ReadAsync(module, "aggregate_records", context, async scope =>
             {
@@ -474,9 +476,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 {
                     var json = new Dictionary<string, object?>();
                     if (condition.Groups.Count > 0)
-                        json["key"] = condition.Groups.Select((g, i) => (Name: ModuleDataConverter.ToFieldName(g.Variable), Value: ModuleDataConverter.KeyToJson(row.Keys[i], g, design, module)))
+                        json["key"] = condition.Groups.Select((g, i) => (Name: ModuleDataConverter.ToName(design, module, g.Variable), Value: ModuleDataConverter.KeyToJson(row.Keys[i], g, design, module)))
                             .ToDictionary(e => e.Name, e => e.Value);
-                    for (var i = 0; i < condition.Measures.Count; i++) json[RecordQueryBuilder.MeasureName(condition.Measures[i])] = ModuleDataConverter.ToJsonValue(row.Value(i));
+                    for (var i = 0; i < condition.Measures.Count; i++) json[builder.MeasureName(condition.Measures[i])] = ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(row.Value(i), ModuleDataConverter.FindPath(design, module, condition.Measures[i].Variable)));
                     return json;
                 }).ToList();
                 return Serialize(new Dictionary<string, object?>
@@ -491,7 +493,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             });
         }
 
-        async Task<string> CrossTabAsync(string moduleName, string purpose, GroupBy[] rows, GroupBy[]? columns, Measure[] measures, Filter[]? filters, bool matchAny,
+        async Task<string> CrossTabAsync(string moduleName, string purpose, GroupBy[] rows, GroupBy[]? columns, Measure[] measures, Filter[]? filter,
             Having[]? having, AggregateOrder[]? sort, int? limit, bool withTotals, AIChatToolContext context)
         {
             var design = _design();
@@ -501,11 +503,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             var columnGroups = (columns ?? Array.Empty<GroupBy>()).Where(g => g != null && !string.IsNullOrWhiteSpace(g.Field)).ToArray();
             if (rowGroups.Length == 0) return Error("rows (行にする項目) を 1 つ以上指定してください。");
 
+            var builder = new RecordQueryBuilder(design, module);
             AggregateCondition condition;
             try
             {
                 //sort の group の番号は rows の番号 (列の並びは CrossTabBuilder が列の項目の順にする)。指定が無ければ行の項目の昇順
-                condition = new RecordQueryBuilder(design, module).BuildAggregateCondition(filters, matchAny, rowGroups.Concat(columnGroups).ToArray(), measures, having, sort, limit, _options.MaxGroups, _options.FiscalYearStartMonth);
+                condition = builder.BuildAggregateCondition(filter, rowGroups.Concat(columnGroups).ToArray(), measures, having, sort, limit, _options.MaxGroups, _options.FiscalYearStartMonth);
                 if (sort?.Any(s => s != null) == true)
                 {
                     if (condition.SortConditions.Any(s => s.Target == AggregateSortTarget.Group && s.Index >= rowGroups.Length))
@@ -523,9 +526,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 
             context.Progress.Report(string.IsNullOrWhiteSpace(purpose) ? Resources.AIChat_Aggregating : purpose.Trim());
             context.Logger?.LogInformation("AIChat ModuleDataAccess cross_tab by {User} (conversation {Conversation}): module={Module} filters={Filters} rows={Rows} columns={Columns} measures={Measures}",
-                context.Request.UserName, context.Request.ConversationId, module.Name, filters?.Length ?? 0,
+                context.Request.UserName, context.Request.ConversationId, module.Name, filter?.Length ?? 0,
                 string.Join(",", condition.Groups.Take(rowGroups.Length).Select(g => g.Variable)), string.Join(",", condition.Groups.Skip(rowGroups.Length).Select(g => g.Variable)),
-                string.Join(",", condition.Measures.Select(RecordQueryBuilder.MeasureName)));
+                string.Join(",", condition.Measures.Select(builder.MeasureName)));
 
             return await ReadAsync(module, "cross_tab", context, async scope =>
             {
@@ -534,7 +537,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 
                 var rowGroupList = condition.Groups.Take(rowGroups.Length).ToList();
                 var columnGroupList = condition.Groups.Skip(rowGroups.Length).ToList();
-                var measureNames = condition.Measures.Select(RecordQueryBuilder.MeasureName).ToList();
+                var measureNames = condition.Measures.Select(builder.MeasureName).ToList();
+                var measurePaths = condition.Measures.Select(m => ModuleDataConverter.FindPath(design, module, m.Variable)).ToList();
                 var payload = new Dictionary<string, object?>
                 {
                     ["module"] = module.Name,
@@ -543,8 +547,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                     ["measures"] = measureNames,
                     //列の軸が無い表は列が 1 つ (鍵なし) なので、セルは [行] だけにする
                     ["cells"] = measureNames.Select((name, m) => (name, cells: columnGroupList.Count == 0
-                            ? table.Cells[m].Select(r => ModuleDataConverter.ToJsonValue(r[0].GetValue())).ToList()
-                            : (object)table.Cells[m].Select(r => r.Select(c => ModuleDataConverter.ToJsonValue(c.GetValue())).ToList()).ToList()))
+                            ? table.Cells[m].Select(r => ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(r[0].GetValue(), measurePaths[m]))).ToList()
+                            : (object)table.Cells[m].Select(r => r.Select(c => ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(c.GetValue(), measurePaths[m]))).ToList()).ToList()))
                         .ToDictionary(e => e.name, e => (object?)e.cells),
                     ["totalCount"] = table.TotalCount,
                     ["groupCount"] = table.GroupCount,
@@ -554,10 +558,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 {
                     if (columnGroupList.Count > 0)
                     {
-                        payload["rowTotals"] = measureNames.Select((name, m) => (name, totals: table.RowTotals[m].Select(v => ModuleDataConverter.ToJsonValue(v.GetValue())).ToList())).ToDictionary(e => e.name, e => (object?)e.totals);
-                        payload["columnTotals"] = measureNames.Select((name, m) => (name, totals: table.ColumnTotals[m].Select(v => ModuleDataConverter.ToJsonValue(v.GetValue())).ToList())).ToDictionary(e => e.name, e => (object?)e.totals);
+                        payload["rowTotals"] = measureNames.Select((name, m) => (name, totals: table.RowTotals[m].Select(v => ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(v.GetValue(), measurePaths[m]))).ToList())).ToDictionary(e => e.name, e => (object?)e.totals);
+                        payload["columnTotals"] = measureNames.Select((name, m) => (name, totals: table.ColumnTotals[m].Select(v => ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(v.GetValue(), measurePaths[m]))).ToList())).ToDictionary(e => e.name, e => (object?)e.totals);
                     }
-                    payload["grandTotals"] = measureNames.Select((name, m) => (name, total: ModuleDataConverter.ToJsonValue(table.GrandTotals[m].GetValue()))).ToDictionary(e => e.name, e => e.total);
+                    payload["grandTotals"] = measureNames.Select((name, m) => (name, total: ModuleDataConverter.ToJsonValue(ModuleDataConverter.ToTyped(table.GrandTotals[m].GetValue(), measurePaths[m])))).ToDictionary(e => e.name, e => e.total);
                 }
                 var json = JsonSerializer.Serialize(payload);
                 if (json.Length > _options.MaxResultChars)
@@ -569,7 +573,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
         //軸の値 1 つ (複数の軸を重ねたときは鍵が複数) を { key: { 項目: 値 }, text } に
         static Dictionary<string, object?> AxisToJson(CrossTabAxisValue axis, List<AggregateGroup> groups, DesignData design, ModuleDesign module)
         {
-            var key = groups.Select((g, i) => (Name: ModuleDataConverter.ToFieldName(g.Variable), Value: ModuleDataConverter.KeyToJson(axis.Keys[i], g, design, module))).ToDictionary(e => e.Name, e => e.Value);
+            var key = groups.Select((g, i) => (Name: ModuleDataConverter.ToName(design, module, g.Variable), Value: ModuleDataConverter.KeyToJson(axis.Keys[i], g, design, module))).ToDictionary(e => e.Name, e => e.Value);
             var text = string.Join(" / ", key.Values.Select(v => v is Dictionary<string, object?> d && d.TryGetValue("text", out var t) ? Convert.ToString(t, CultureInfo.InvariantCulture) : v == null ? string.Empty : Convert.ToString(v, CultureInfo.InvariantCulture)));
             return new Dictionary<string, object?> { ["key"] = key, ["text"] = text };
         }
@@ -578,13 +582,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
         //選択・リンクの表示名は、モジュールにあるリンク越しフィールド ("Customer.Name") を一緒に読んだときだけ分かるので足す
         static List<string> SelectFields(DesignData design, ModuleDesign module, IEnumerable<string> requested)
         {
-            var names = requested.Select(f => ModuleDataConverter.ToFieldName(f)).Where(f => f.Length > 0).Distinct().ToList();
+            //値を複数持つ項目は、中の値を指されても項目ごと読む
+            var names = requested.Select(f => ModuleDataConverter.FindPath(design, module, f) is { Member: not null } path ? path.Name : ModuleDataConverter.ToFieldName(f)).Where(f => f.Length > 0).Distinct().ToList();
             //無い項目 (表示名で頼んだ等) を黙って落とすと、AI は値が無いと受け取る。条件と同じく項目名を確かめるよう返す
             foreach (var name in names)
             {
                 if (new RecordQueryBuilder(design, module).FindOrThrow(name, "fields").ThroughRecords) throw new RecordQueryException(RecordQueryError.UnknownField, "fields", name, module.Name);
             }
-            if (names.Count == 0) names = module.Fields.Where(f => f is DbValueFieldDesignBase).Select(f => f.Name).ToList();
+            if (names.Count == 0) names = module.Fields.Where(f => f is DbValueFieldDesignBase || FieldRules.IsMultiple(f) && !FieldRules.IsOpaque(f) && FieldRules.IsReadable(module, f)).Select(f => f.Name).ToList();
             if (!names.Contains(SystemFieldNames.Id)) names.Insert(0, SystemFieldNames.Id);
             foreach (var name in names.ToList())
             {

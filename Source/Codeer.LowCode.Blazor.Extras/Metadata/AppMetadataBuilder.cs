@@ -76,7 +76,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         /// <summary>現在のユーザーに説明する項目か (モジュールは使えるもの)。読めるもの。追加だけできるモジュールでは、書けるもの。</summary>
         public async Task<bool> CanShowAsync(ModuleDesign module, string name)
         {
-            if (!module.Fields.OfType<PermissionFieldDesign>().Any() || module.Fields.FirstOrDefault(e => e.Name == name) is not { } field) return true;
+            if (!module.Fields.OfType<PermissionFieldDesign>().Any() || (module.Fields.FirstOrDefault(e => e.Name == name) ?? module.Fields.FirstOrDefault(e => FieldRules.IsMultiple(e) && name.StartsWith(e.Name + ".", StringComparison.Ordinal))) is not { } field) return true;
             return (await GetAccessAsync(module)).CanRead ? await access.CanReadAsync(module, field) : await access.CanWriteAsync(module, field);
         }
 
@@ -145,7 +145,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             if (rules.Count == 0) return string.Empty;
             if (FieldRules.IsSystem(field.Name)) return field.Name;
             //列を 1 つの値として持たない項目が JSON のノードかは、JsonNodes と本体で読み方が違うことがあるので、まとめずに聞く
-            if (field is FileFieldDesign or ModuleFieldDesign or SemanticSearchFieldDesign or IChildRecordsFieldDesign && module.Fields.Any(e => e is JsonFieldDesign)) return field.Name;
+            if ((field is FileFieldDesign or ModuleFieldDesign or SemanticSearchFieldDesign or IChildRecordsFieldDesign || FieldRules.IsMultiple(field)) && module.Fields.Any(e => e is JsonFieldDesign)) return field.Name;
             var parent = JsonNodes.Parent(module, field)?.Name;
             return string.Join(",", rules.Select(e => $"{e.TargetFields.Contains(field.Name)}{(parent == null ? null : e.TargetFields.Contains(parent))}"));
         }
@@ -174,6 +174,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
                     Name = field.Name, Label = Label(module, field), Type = FieldTypes.List, List = list,
                     ReadOnly = !list.CanCreate && !list.CanUpdate && !list.CanDelete,
                     CreateOnly = records.IsDataOwner && FieldRules.IsUpdateProtected(module, field),
+                    Search = can.CanRead && !readCondition && !records.IsDataOwner,
                     Conditional = readCondition || canWrite && writeCondition,
                 };
             }
@@ -186,40 +187,66 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         {
             var isId = field is IdFieldDesign { Name: SystemFieldNames.Id };
             var isReadable = FieldRules.IsReadable(module, field, isOwnedRow);
-            canWrite &= isOwnedRow ? field is not FileFieldDesign : FieldRules.IsWritable(module, field);
+            canWrite &= isOwnedRow ? field is not FileFieldDesign && !FieldRules.HasHiddenColumn(field) && !JsonNodes.HasUnreadableNode(module, field) : FieldRules.IsWritable(module, field);
             if (!isReadable && !canWrite && !isId) return null;
 
             List<JsonKeyMetadata>? keys = null;
             if (field is JsonFieldDesign json)
             {
-                keys = json.JsonFieldSettings.JsonNodes.Select(e => (e.Key, Field: JsonNodes.Find(module, json, e.Key))).Where(e => e.Field != null).Select(e => new JsonKeyMetadata(e.Key, e.Field!.Name)).ToList();
+                keys = json.JsonFieldSettings.JsonNodes.Select(e => (e.Key, Field: JsonNodes.Find(module, json, e.Key))).Where(e => e.Field != null && !JsonNodes.HasUnreadableNode(module, e.Field.Field)).Select(e => new JsonKeyMetadata(e.Key, e.Field!.Name)).ToList();
                 if (json.UseNodeValueAsJson) keys = null;
             }
             var createOnly = canWrite && !isOwnedRow && FieldRules.IsUpdateProtected(module, field);
             var canChange = canWrite && (isOwnedRow || !createOnly || can.CanCreate);
+            var isMultiple = FieldRules.IsMultiple(field);
+            var isRequired = canChange && FieldRules.IsRequired(field);
+            var search = !isOwnedRow && can.CanRead && !readCondition && FieldRules.HasColumn(field) && (FieldRules.ValueType(field) != null || isMultiple || FieldRules.ConditionMembers(field).Count > 0) && field is not (JsonFieldDesign or PasswordFieldDesign) && !FieldRules.IsOpaque(field);
+            var conditional = !isId && (readCondition || canWrite && writeCondition);
+            if (isMultiple)
+            {
+                var members = new List<FieldMetadata>();
+                foreach (var member in FieldRules.Members(field))
+                    members.Add(member.Name == nameof(TextFieldData.Value) ? await DescribeContentAsync(module, field, member.Name, isRequired, member: member)
+                        : new FieldMetadata { Name = member.Name, Type = TypeName(member.Type), Decimals = FieldRules.IsInteger(member.Type) ? 0 : null, Utc = FieldRules.IsUtc(field, member.Type) });
+                return new FieldMetadata
+                {
+                    Name = field.Name, Label = Label(module, field), Type = FieldTypes.Object, Members = members, Required = isRequired, ReadOnly = !canChange, CreateOnly = createOnly && canChange,
+                    Readable = isReadable ? null : false, Conditional = conditional, Search = search,
+                };
+            }
+            return await DescribeContentAsync(module, field, field.Name, isRequired, new FieldMetadata
+            {
+                Label = Label(module, field), ReadOnly = !canChange, CreateOnly = createOnly && canChange, Readable = isReadable || isId ? null : false, Conditional = conditional, Search = search, Keys = keys,
+            });
+        }
+
+        //値 1 つの型と制約 (値を複数持つ項目では、項目の設定が効く中心の値)
+        async Task<FieldMetadata> DescribeContentAsync(ModuleDesign module, FieldDesignBase field, string name, bool isRequired, FieldMetadata? access = null, FieldMember? member = null)
+        {
+            var type = member != null ? member.Type : FieldRules.ValueType(field);
             var candidates = FieldRules.Candidates(design, module, field).Where(e => e.Value.Length > 0).DistinctBy(e => e.Value).Select(e => new CandidateMetadata(e.Value, string.IsNullOrEmpty(e.Text) ? e.Value : e.Text)).ToList();
             var number = field as NumberFieldDesign;
             return new FieldMetadata
             {
-                Name = field.Name,
-                Label = Label(module, field),
-                Type = TypeName(field),
-                Required = canChange && FieldRules.IsRequired(field),
-                ReadOnly = !canChange,
-                CreateOnly = createOnly && canChange,
-                Readable = isReadable || isId ? null : false,
-                Conditional = !isId && (readCondition || canWrite && writeCondition),
-                Search = !isOwnedRow && can.CanRead && !readCondition && FieldRules.HasColumn(field) && FieldRules.ValueType(field) != null && field is not (JsonFieldDesign or PasswordFieldDesign) && !FieldRules.IsOpaque(field),
+                Name = name,
+                Label = access?.Label,
+                Type = TypeName(field, type),
+                Required = isRequired,
+                ReadOnly = access?.ReadOnly == true,
+                CreateOnly = access?.CreateOnly == true,
+                Readable = access?.Readable,
+                Conditional = access?.Conditional == true,
+                Search = access?.Search == true,
                 MaxLength = FieldRules.MaxLength(field),
                 Multiline = field is TextFieldDesign { IsMultiline: true } or RichTextFieldDesign or MarkdownFieldDesign,
                 Min = number?.Min,
                 Max = number?.Max,
-                Decimals = number?.MaxFractionDigits,
-                Utc = FieldRules.IsUtc(field),
+                Decimals = number != null ? number.MaxFractionDigits : FieldRules.IsInteger(type) ? 0 : null,
+                Utc = FieldRules.IsUtc(field, type),
                 Candidates = candidates.Count == 0 ? null : candidates,
                 Link = candidates.Count > 0 ? null : await DescribeLinkAsync(field),
                 File = field is FileFieldDesign file ? new FileMetadata(FieldRules.MaxFileSize(file), FileExtensionFilter.Parse(file.AllowedExtensions) is { Count: > 0 } extensions ? extensions.ToList() : null, FieldRules.IsDbContent(file)) : null,
-                Keys = keys,
+                Keys = access?.Keys,
             };
         }
 
@@ -235,7 +262,11 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             var displayField = string.IsNullOrEmpty(display) ? null : target.Fields.FirstOrDefault(e => e.Name == new VariableName(display).FieldName.FullName);
             if (displayField != null && !await CanShowAsync(target, displayField.Name)) displayField = null;
             var valueField = string.IsNullOrEmpty(value) ? SystemFieldNames.Id : new VariableName(value).FieldName.FullName;
-            return new LinkMetadata(target.Name, await CanShowAsync(target, valueField) ? valueField : null, displayField?.Name);
+            return new LinkMetadata(target.Name, await CanShowAsync(target, valueField) ? NameIn(target, valueField, value) : null, displayField == null ? null : NameIn(target, displayField.Name, display));
+
+            //相手が値を複数持つ項目なら、中の値まで
+            static string NameIn(ModuleDesign target, string name, string? variable)
+                => target.Fields.FirstOrDefault(e => e.Name == name) is { } field && FieldRules.IsMultiple(field) && !string.IsNullOrEmpty(variable) ? variable : name;
         }
 
         async Task<ListMetadata?> DescribeListAsync(ChildRecords records, bool canWrite)
@@ -291,7 +322,9 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         static readonly BooleanFieldDesign _boolean = new();
 
         /// <summary>1 つの値を持つ項目の型の名前。</summary>
-        public static string TypeName(FieldDesignBase field) => field switch
+        public static string TypeName(FieldDesignBase field) => TypeName(field, FieldRules.ValueType(field));
+
+        static string TypeName(FieldDesignBase field, Type? type) => field switch
         {
             IdFieldDesign => FieldTypes.Id,
             SelectFieldDesign => FieldTypes.Select,
@@ -305,16 +338,18 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             FileFieldDesign => FieldTypes.File,
             _ when FieldRules.IsOpaque(field) => FieldTypes.Other,
             //アプリが作った値の項目も、値の型で書き方が決まる
-            _ => FieldRules.ValueType(field) switch
-            {
-                { } type when type == typeof(decimal) => FieldTypes.Number,
-                { } type when type == typeof(bool) => FieldTypes.Boolean,
-                { } type when type == typeof(DateOnly) => FieldTypes.Date,
-                { } type when type == typeof(TimeOnly) => FieldTypes.Time,
-                { } type when type == typeof(DateTime) => FieldTypes.DateTime,
-                { } type when type == typeof(DateTimeOffset) => FieldTypes.DateTimeOffset,
-                _ => FieldTypes.Text,
-            },
+            _ => TypeName(type),
+        };
+
+        static string TypeName(Type? type) => type switch
+        {
+            _ when FieldRules.IsNumber(type) => FieldTypes.Number,
+            _ when type == typeof(bool) => FieldTypes.Boolean,
+            _ when type == typeof(DateOnly) => FieldTypes.Date,
+            _ when type == typeof(TimeOnly) => FieldTypes.Time,
+            _ when type == typeof(DateTime) => FieldTypes.DateTime,
+            _ when type == typeof(DateTimeOffset) => FieldTypes.DateTimeOffset,
+            _ => FieldTypes.Text,
         };
     }
 }

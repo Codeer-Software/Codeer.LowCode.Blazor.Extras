@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using System.Data.Common;
 using System.Text.Json;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
@@ -127,35 +128,43 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var design = await _reader.OpenModuleAsync(module);
             var request = RecordRequests.Deserialize<RecordRequests.Aggregate>(await ReadBodyAsync(http), string.Empty);
             if (request.Limit is <= 0) throw RecordException.Invalid("limit", RecordErrorCodes.InvalidQuery, Resources.RestApi_InvalidValue);
-            var condition = new RecordQueryBuilder(_design, design, strict: true).BuildAggregateCondition(RecordRequests.ParseFilter(request.Filter), false, request.GroupBy, request.Measures,
-                request.Having, request.Sort, request.Limit, _options.MaxGroups, _options.FiscalYearStartMonth, "filter");
+            var builder = new RecordQueryBuilder(_design, design, strict: true);
+            var condition = builder.BuildAggregateCondition(RecordRequests.ParseFilter(request.Filter), request.GroupBy, request.Measures,
+                request.Having, request.Sort, request.Limit, _options.MaxGroups, _options.FiscalYearStartMonth);
+            condition.WithinGroupsOf = builder.BuildGroupSelection(RecordRequests.ParseGroupSelection(request.WithinGroupsOf), _options.FiscalYearStartMonth);
             condition.UtcOffsetMinutes = request.UtcOffsetMinutes;
-            var result = await _io.AggregateAsync(condition);
+            var result = await ReadAsync(builder, () => _io.AggregateAsync(condition));
             AuditContext.Current?.AddTarget(design.Name, null, "Read");
             AuditContext.Current?.AddCount("Rows", result.Rows.Count);
 
-            var names = condition.Groups.Select(e => ModuleDataConverter.ToFieldName(e.Variable)).ToList();
-            var measures = condition.Measures.Select(RecordQueryBuilder.MeasureName).ToList();
+            var groupPaths = condition.Groups.Select(e => ModuleDataConverter.FindPath(_design, design, e.Variable)!).ToList();
+            var names = groupPaths.Select(e => e.FullName).ToList();
+            var measures = condition.Measures.Select(builder.MeasureName).ToList();
+            var measurePaths = condition.Measures.Select(e => ModuleDataConverter.FindPath(_design, design, e.Variable)).ToList();
             var groups = result.Rows.Select(row =>
             {
                 var key = new Dictionary<string, object?>();
                 var text = new Dictionary<string, object?>();
                 for (var i = 0; i < names.Count; i++)
                 {
-                    key[names[i]] = AggregateValue(ModuleDataConverter.FindField(_design, design, names[i]), row.Keys[i].Value.GetValue());
-                    if (!string.IsNullOrEmpty(row.Keys[i].DisplayText)) text[names[i]] = row.Keys[i].DisplayText;
+                    key[names[i]] = AggregateValue(groupPaths[i], row.Keys[i].Value.GetValue());
+                    //表示名は、項目の中心の値のもの
+                    if (groupPaths[i].Member is not { Name: not "Value" } && !string.IsNullOrEmpty(row.Keys[i].DisplayText)) text[names[i]] = row.Keys[i].DisplayText;
                 }
                 var values = new Dictionary<string, object?>();
                 for (var i = 0; i < measures.Count; i++)
-                    values[measures[i]] = AggregateValue(ModuleDataConverter.FindField(_design, design, condition.Measures[i].Variable), row.Value(i));
+                    values[measures[i]] = AggregateValue(measurePaths[i], row.Value(i));
                 return text.Count == 0 ? new Dictionary<string, object?> { ["key"] = key, ["values"] = values } : new() { ["key"] = key, ["text"] = text, ["values"] = values };
             }).ToList();
             return new RestApiResult(StatusCodes.Status200OK, new { groups, totalCount = result.TotalCount, groupCount = result.GroupCount, limited = result.IsLimited });
         });
 
-        static object? AggregateValue(FieldDesignBase? field, object? value)
-            => value is DateTime or DateOnly or TimeOnly or DateTimeOffset && field != null && FieldRules.ValueType(field) == value.GetType()
-                ? RecordValues.ToJson(field, RecordValues.Create(field, value)) : ModuleDataConverter.ToJsonValue(value);
+        static object? AggregateValue(FieldPath? path, object? value)
+        {
+            value = ModuleDataConverter.ToTyped(value, path);
+            return value is DateTime or DateOnly or TimeOnly or DateTimeOffset && path?.ValueType == value.GetType()
+                ? RecordValues.ToJson(value, FieldRules.IsUtc(path.Field, path.ValueType)) : ModuleDataConverter.ToJsonValue(value);
+        }
 
         /// <summary>GET records/{module}/{id}: 1 件と、その子の一覧。クエリ文字列の fields で絞る。</summary>
         public Task<IActionResult> GetRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
@@ -259,7 +268,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             var design = await _reader.OpenModuleAsync(module);
             var builder = new RecordQueryBuilder(_design, design, strict: true);
-            var condition = builder.BuildCondition(query.Filters, matchAny: false, "filter");
+            var condition = builder.BuildCondition(query.Filters);
             condition.SortConditions = builder.BuildSorts(query.Sort);
             var selection = query.Fields == null ? RecordSelection.All(_design, design, withRecords: false) : RecordSelection.Parse(_design, design, query.Fields);
 
@@ -284,7 +293,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             }
             condition.LimitCount = limit;
 
-            var rows = await _reader.ReadPageAsync(design, condition, page, selection);
+            var rows = await ReadAsync(builder, () => _reader.ReadPageAsync(design, condition, page, selection));
             AuditContext.Current?.AddRead(design.Name, rows, recordIds: false);
             var records = new List<Dictionary<string, object?>>();
             foreach (var row in rows.Items) records.Add(await _reader.ToRecordAsync(design, row, selection));
@@ -296,6 +305,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             else if (!byId && rows.TotalCount > (page + 1L) * limit)
                 nextCursor = new RecordCursor(hash, total, null, page + 1, limit).Write(http);
             return new RestApiResult(StatusCodes.Status200OK, new { records, nextCursor, totalCount = total });
+        }
+
+        //項目どうしの比較は列をそのまま比べるので、値の型が同じでも列の型が違うと DB が断る (PostgreSQL の text = integer など)。要求の側で直せる誤りとして返す
+        async Task<T> ReadAsync<T>(RecordQueryBuilder builder, Func<Task<T>> read)
+        {
+            try
+            {
+                return await read();
+            }
+            catch (DbException e) when (builder.ComparesFields && !e.IsTransient)
+            {
+                _logger?.LogWarning(e, "The record API could not compare the fields");
+                throw RecordException.Invalid("filter", RecordErrorCodes.InvalidQuery, Resources.RestApi_QueryOtherFieldFailed);
+            }
         }
 
         static string[] LastId(ModuleData row, List<string> variables)

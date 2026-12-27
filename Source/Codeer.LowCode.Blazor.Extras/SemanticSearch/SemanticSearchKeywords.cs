@@ -1,7 +1,7 @@
 ﻿namespace Codeer.LowCode.Blazor.Extras.SemanticSearch
 {
     /// <summary>
-    /// キーワード検索 (<see cref="SemanticMatchCondition.Keywords"/>) の語の切り方 (画面の検索欄・AI の filters・SemanticSearchFieldDesign.CreateWhere が使う)。
+    /// キーワード検索 (<see cref="SemanticMatchCondition.Keywords"/>) の語の切り方 (画面の検索欄・AI の filter・SemanticSearchFieldDesign.CreateWhere が使う)。
     /// 語ごとの LIKE (パターン・エスケープ) は本体の SqlConditionContext.Like。
     /// </summary>
     internal static class SemanticSearchKeywords

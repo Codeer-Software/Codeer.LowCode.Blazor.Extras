@@ -243,8 +243,8 @@
   <data name="RestApi_OutOfRange" xml:space="preserve">
     <value>値が範囲 ({0} ～ {1}) の外です。</value>
   </data>
-  <data name="RestApi_QueryAllAndAny" xml:space="preserve">
-    <value>1 つの条件に書けるのは、field・all・any のどれか 1 つです。</value>
+  <data name="RestApi_QueryAndWithOr" xml:space="preserve">
+    <value>1 つの条件に書けるのは、field・and・or のどれか 1 つです。</value>
   </data>
   <data name="RestApi_QueryCannotGroup" xml:space="preserve">
     <value>「{0}」は集計の軸に使えません。</value>
@@ -253,13 +253,13 @@
     <value>dateUnit は日付の項目に year・quarter・month・week・day・hour のどれかを、fiscalYearStartMonth は 1～12 を書いてください。</value>
   </data>
   <data name="RestApi_QueryEmptyCondition" xml:space="preserve">
-    <value>条件に field・all・any のどれかを書いてください。</value>
+    <value>条件に field・and・or のどれかを書いてください。</value>
   </data>
   <data name="RestApi_QueryIndex" xml:space="preserve">
     <value>番号が、書かれた軸・値の範囲の外です。</value>
   </data>
   <data name="RestApi_QueryListRequired" xml:space="preserve">
-    <value>値は、1 つ以上の要素を持つ配列で書いてください。</value>
+    <value>値は、null を含まない、1 つ以上の要素を持つ配列で書いてください。</value>
   </data>
   <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
     <value>「{0}」は「{1}」には使えません。</value>
@@ -268,7 +268,7 @@
     <value>「{0}」は並べ替えに使えません。</value>
   </data>
   <data name="RestApi_QuerySemantic" xml:space="preserve">
-    <value>意味検索の項目「{0}」には、そのモジュール自身の項目を like と 1 つ以上のキーワードで使ってください。</value>
+    <value>意味検索の項目「{0}」には、そのモジュール自身の項目を、like (キーワード) か similar (文章) で使ってください。</value>
   </data>
   <data name="RestApi_QueryUnknownComparison" xml:space="preserve">
     <value>比較「{0}」は、ここでは使えません。</value>
@@ -578,5 +578,38 @@
   </data>
   <data name="RestApi_RecreateLosesValue" xml:space="preserve">
     <value>この一覧の行は書き直して保存するので、あなたに見えない、または書けない項目の値が失われます。すべての項目を見て書ける人に変えてもらってください。</value>
+  </data>
+  <data name="RestApi_TypeInteger" xml:space="preserve">
+    <value>整数</value>
+  </data>
+  <data name="RestApi_MemberOnly" xml:space="preserve">
+    <value>「{0}」は「{1}」の中の値です。「{1}」の値は {{ 名前: 値 }} の形で、項目ごと読み書きします。</value>
+  </data>
+  <data name="RestApi_QueryMemberRequired" xml:space="preserve">
+    <value>「{0}」は値を複数持ちます。「{0}.名前」の形で、中の値を書いてください。</value>
+  </data>
+  <data name="OpenApi_Members" xml:space="preserve">
+    <value>書いた値だけが変わる</value>
+  </data>
+  <data name="RestApi_QueryNotComparable" xml:space="preserve">
+    <value>「{0}」に比較「{1}」は使えません。</value>
+  </data>
+  <data name="RestApi_QueryValueNotUsed" xml:space="preserve">
+    <value>「{0}」の条件に、使わない値があります。exists と notExists には value も otherField も書かず、それ以外は value と otherField の片方だけを書いてください。</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldComparison" xml:space="preserve">
+    <value>otherField は、equal・notEqual・lessThan・lessThanOrEqual・greaterThan・greaterThanOrEqual と使ってください。</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldType" xml:space="preserve">
+    <value>「{0}」と「{1}」は、型が違うか、項目どうしで比べられない項目です。</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldPlace" xml:space="preserve">
+    <value>「{0}」と「{1}」は比べられません。比べられるのは、同じレコードの項目どうし (同じ一覧の行の項目どうしも) と、子の一覧の行の項目 (field) とその一覧を持つレコードの項目 (otherField) です。</value>
+  </data>
+  <data name="RestApi_QuerySemanticSort" xml:space="preserve">
+    <value>「{0}」で並べるには、条件に、その項目の similar が要ります。</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldFailed" xml:space="preserve">
+    <value>DB が検索を実行できませんでした。otherField で比べる項目どうしの、列の型が同じか確かめてください。</value>
   </data>
 </root>

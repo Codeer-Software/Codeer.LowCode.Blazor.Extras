@@ -206,7 +206,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         //upsert のキーにできる項目
-        static bool IsKey(FieldMetadata field) => field is { Search: true, ReadOnly: false };
+        static bool IsKey(FieldMetadata field) => field is { Search: true, ReadOnly: false, Type: not FieldTypes.Object };
 
         void Add(string path, string method, string operationId, string summary, bool isWrite, JsonObject success, JsonObject[]? parameters = null, JsonObject? body = null,
             int[]? errors = null, string? tag = null, string status = "200")
@@ -359,12 +359,22 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             }
         }
 
-        //追加で書く fields。preset = 書かなければサーバーが入れる項目 (子の一覧の結び付きなど)
+        //追加で書く fields。preset = 書かなければサーバーが入れる項目 (子の一覧の結び付きなど。値を複数持つ項目の一部なら「項目名.名前」)
         JsonObject NewFieldsOf(ModuleMetadata module, IReadOnlyCollection<string> preset)
         {
-            var required = module.Fields!.Where(e => e is { Required: true, ReadOnly: false } && !preset.Contains(e.Name)).Select(e => e.Name).ToList();
+            var required = module.Fields!.Where(e => e is { Required: true, ReadOnly: false } && !IsPreset(e)).ToList();
             var fields = Use(module.Name, NewFields);
-            return required.Count == 0 ? fields : new JsonObject { ["allOf"] = new JsonArray(fields, new JsonObject { ["required"] = Array(required) }) };
+            if (required.Count == 0) return fields;
+            var rule = new JsonObject { ["required"] = Array(required.Select(e => e.Name).ToList()) };
+            //値を複数持つ項目は、必須の中の値まで (無ければ、どれか 1 つ)
+            var members = required.Where(e => e.Members != null).ToList();
+            if (members.Count > 0) rule["properties"] = new JsonObject(members.Select(e => KeyValuePair.Create<string, JsonNode?>(e.Name, e.Members!.Any(m => m.Required)
+                ? new JsonObject { ["required"] = Array(e.Members!.Where(m => m.Required).Select(m => m.Name).ToList()) } : new JsonObject { ["minProperties"] = 1 })));
+            return new JsonObject { ["allOf"] = new JsonArray(fields, rule) };
+
+            //必須の中の値があればそれが、無ければ (どれか 1 つが要る項目) 中の値のどれかが、サーバーで入るか
+            bool IsPreset(FieldMetadata field) => preset.Contains(field.Name)
+                || field.Members is { } members && (members.Any(e => e.Required) ? members.Where(e => e.Required) : members).Any(e => preset.Contains(field.Name + "." + e.Name));
         }
 
         async Task<JsonObject> NewRowAsync(string name, IReadOnlyCollection<string> preset)
@@ -385,6 +395,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 FieldTypes.File => AnyOf(Ref("api.File"), Null()),
                 //キーに合わない内容・JSON でない文字が入っていることもある
                 FieldTypes.Json => [],
+                FieldTypes.Object => Members(field, isRequired: false, needsRequired: false, isRead: true),
                 _ => Value(field, isRequired: false, isRead: true),
             };
             return Describe(schema, field, isRead: true);
@@ -434,6 +445,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 case FieldTypes.Json:
                     schema = await JsonFieldAsync(owner, field, isNew);
                     break;
+                case FieldTypes.Object:
+                    schema = Members(field, field.Required, needsRequired: false, isRead: false);
+                    break;
                 default:
                     //空のパスワードは保存しない
                     schema = Value(field, field.Required || field.Type == FieldTypes.Password);
@@ -459,10 +473,36 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             if (json.Keys == null) return [];
             var properties = new JsonObject();
             foreach (var key in json.Keys)
+            {
+                //値を複数持つ項目の中の値 (項目名.名前)
+                if (owner.Fields!.FirstOrDefault(e => e.Members != null && key.Field.StartsWith(e.Name + ".", StringComparison.Ordinal)) is { } multiple)
+                {
+                    if (!multiple.ReadOnly && multiple.Members!.FirstOrDefault(e => multiple.Name + "." + e.Name == key.Field) is { } member) properties[key.Key] = Content(member, isRead: false);
+                    continue;
+                }
                 if (owner.Fields!.FirstOrDefault(e => e.Name == key.Field) is { ReadOnly: false } field && await WriteAsync(owner, field, isNew) is { } value) properties[key.Key] = value;
+            }
             var schema = Object(properties);
             schema["type"] = new JsonArray("object", "null");
             return schema;
+        }
+
+        //値を複数持つ項目
+        JsonObject Members(FieldMetadata field, bool isRequired, bool needsRequired, bool isRead)
+        {
+            var properties = new JsonObject();
+            foreach (var member in field.Members!) properties[member.Name] = Content(member, isRead);
+            var schema = Object(properties, [.. needsRequired ? field.Members!.Where(e => e.Required).Select(e => e.Name) : []]);
+            if (!isRequired) schema["type"] = new JsonArray("object", "null");
+            else if (needsRequired && field.Members!.All(e => !e.Required)) schema["minProperties"] = 1;
+            return isRead ? schema : Closed(schema);
+        }
+
+        JsonObject Content(FieldMetadata member, bool isRead)
+        {
+            var schema = Value(member, !isRead && member.Required, isRead);
+            if (!isRead) AddLimits(schema, member);
+            return Describe(schema, member, isRead);
         }
 
         //列に JSON で持つ一覧の行
@@ -477,8 +517,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 else if (field.Type == FieldTypes.Json) schema = Describe(new JsonObject { ["type"] = new JsonArray("object", "null") }, field, isRead: false);
                 else
                 {
-                    schema = Value(field, field.Required);
-                    AddLimits(schema, field);
+                    if (field.Type == FieldTypes.Object) schema = Members(field, field.Required, needsRequired: true, isRead: false);
+                    else AddLimits(schema = Value(field, field.Required), field);
                     schema = Describe(schema, field, isRead: false);
                     if (field.Required) required.Add(field.Name);
                 }
@@ -535,6 +575,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 if (field.CreateOnly) texts.Add(Resources.OpenApi_CreateOnly);
                 if (field.File is { } file) texts.Add(FileText(file));
                 if (field.Type == FieldTypes.Json) texts.Add(Resources.OpenApi_Json);
+                if (field.Type == FieldTypes.Object) texts.Add(Resources.OpenApi_Members);
                 if (field.List is { } list) texts.Add(list.WholeReplace ? Resources.OpenApi_WholeReplace : Resources.OpenApi_Rows);
             }
             if (field.Conditional) texts.Add(Resources.OpenApi_Conditional);
@@ -610,10 +651,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 "type": "object", "additionalProperties": false,
                 "properties": {
                   "field": { "type": "string" },
-                  "comparison": { "enum": ["equal", "notEqual", "lessThan", "lessThanOrEqual", "greaterThan", "greaterThanOrEqual", "like", "in", "notIn", "containsAll"], "default": "equal" },
+                  "comparison": { "enum": ["equal", "notEqual", "lessThan", "lessThanOrEqual", "greaterThan", "greaterThanOrEqual", "like", "in", "notIn", "containsAll", "exists", "notExists", "similar"], "default": "equal" },
                   "value": {},
-                  "all": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
-                  "any": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
+                  "otherField": { "type": "string" },
+                  "and": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
+                  "or": { "type": "array", "items": { "$ref": "#/components/schemas/api.Filter" } },
                   "not": { "type": "boolean" }
                 }
               },
@@ -629,26 +671,42 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 "type": "object", "additionalProperties": false, "required": ["measures"],
                 "properties": {
                   "filter": { "$ref": "#/components/schemas/api.Filters" },
-                  "groupBy": { "type": "array", "items": {
-                    "type": "object", "required": ["field"], "additionalProperties": false,
-                    "properties": { "field": { "type": "string" }, "dateUnit": { "enum": ["year", "quarter", "month", "week", "day", "hour"] }, "fiscalYearStartMonth": { "type": "integer", "minimum": 1, "maximum": 12 } }
-                  } },
-                  "measures": { "type": "array", "minItems": 1, "items": {
-                    "type": "object", "required": ["function"], "additionalProperties": false,
-                    "properties": { "function": { "enum": ["count", "countDistinct", "sum", "avg", "min", "max"] }, "field": { "type": "string" } }
-                  } },
-                  "having": { "type": "array", "items": {
-                    "type": "object", "required": ["measureIndex", "comparison", "value"], "additionalProperties": false,
-                    "properties": { "measureIndex": { "type": "integer", "minimum": 0 }, "comparison": { "enum": ["equal", "notEqual", "lessThan", "lessThanOrEqual", "greaterThan", "greaterThanOrEqual"] }, "value": { "type": "number" } }
-                  } },
-                  "sort": { "type": "array", "items": {
-                    "type": "object", "required": ["target", "index"], "additionalProperties": false,
-                    "properties": { "target": { "enum": ["group", "measure"] }, "index": { "type": "integer", "minimum": 0 }, "descending": { "type": "boolean" } }
-                  } },
+                  "groupBy": { "$ref": "#/components/schemas/api.AggregateGroupBy" },
+                  "measures": { "$ref": "#/components/schemas/api.AggregateMeasures" },
+                  "having": { "$ref": "#/components/schemas/api.AggregateHaving" },
+                  "sort": { "$ref": "#/components/schemas/api.AggregateSort" },
                   "limit": { "type": "integer", "minimum": 1 },
-                  "utcOffsetMinutes": { "type": "integer" }
+                  "utcOffsetMinutes": { "type": "integer" },
+                  "withinGroupsOf": { "anyOf": [ { "$ref": "#/components/schemas/api.GroupSelection" }, { "type": "null" } ] }
                 }
               },
+              "api.GroupSelection": {
+                "type": "object", "additionalProperties": false, "required": ["groupBy", "measures"],
+                "properties": {
+                  "filter": { "$ref": "#/components/schemas/api.Filters" },
+                  "groupBy": { "$ref": "#/components/schemas/api.AggregateGroupBy" },
+                  "measures": { "$ref": "#/components/schemas/api.AggregateMeasures" },
+                  "having": { "$ref": "#/components/schemas/api.AggregateHaving" },
+                  "sort": { "$ref": "#/components/schemas/api.AggregateSort" },
+                  "limit": { "type": "integer", "minimum": 1 }
+                }
+              },
+              "api.AggregateGroupBy": { "type": "array", "items": {
+                "type": "object", "required": ["field"], "additionalProperties": false,
+                "properties": { "field": { "type": "string" }, "dateUnit": { "enum": ["year", "quarter", "month", "week", "day", "hour"] }, "fiscalYearStartMonth": { "type": "integer", "minimum": 1, "maximum": 12 } }
+              } },
+              "api.AggregateMeasures": { "type": "array", "minItems": 1, "items": {
+                "type": "object", "required": ["function"], "additionalProperties": false,
+                "properties": { "function": { "enum": ["count", "countDistinct", "sum", "avg", "min", "max"] }, "field": { "type": "string" } }
+              } },
+              "api.AggregateHaving": { "type": "array", "items": {
+                "type": "object", "required": ["measureIndex", "comparison", "value"], "additionalProperties": false,
+                "properties": { "measureIndex": { "type": "integer", "minimum": 0 }, "comparison": { "enum": ["equal", "notEqual", "lessThan", "lessThanOrEqual", "greaterThan", "greaterThanOrEqual"] }, "value": { "type": "number" } }
+              } },
+              "api.AggregateSort": { "type": "array", "items": {
+                "type": "object", "required": ["target", "index"], "additionalProperties": false,
+                "properties": { "target": { "enum": ["group", "measure"] }, "index": { "type": "integer", "minimum": 0 }, "descending": { "type": "boolean" } }
+              } },
               "api.AggregateResult": {
                 "type": "object", "required": ["groups", "totalCount", "groupCount", "limited"],
                 "properties": {

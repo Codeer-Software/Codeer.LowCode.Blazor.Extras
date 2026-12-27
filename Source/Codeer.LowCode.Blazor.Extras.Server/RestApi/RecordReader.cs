@@ -72,6 +72,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                     //Id と版は fields の外に必ず出す
                     if (name is SystemFieldNames.Id or SystemFieldNames.OptimisticLocking) continue;
                     var path = ModuleDataConverter.FindPath(design, module, name);
+                    if (path?.Member != null) throw RecordException.Invalid("fields", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_MemberOnly, name, path.Name));
                     if (path == null || path.ThroughRecords || !FieldRules.IsReadable(module, path.Field, isOwnedRow))
                         throw RecordException.Invalid("fields", RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module.Name, name));
                     selection.Values.Add(name);
@@ -300,7 +301,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             while (true)
             {
                 var copy = row.JsonClone();
-                foreach (var field in absent) copy.Fields[field.Name] = field.CreateData()!;
+                foreach (var field in absent) copy.Fields[field.Name] = FieldRules.EmptyData(field);
                 if (!await io.AuthorizationChecker.RestrictToReadableAsync(copy)) return [.. denied, .. own];
                 //落ちた項目は、ほかの項目の条件に空の値として使われないように外して、もう一度見る
                 if (absent.RemoveAll(e => !copy.Fields.ContainsKey(e.Name)) == 0) break;

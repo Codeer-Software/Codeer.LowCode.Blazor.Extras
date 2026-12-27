@@ -754,11 +754,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
-        ///   Use only one of field, all and any in one condition. に類似しているローカライズされた文字列を検索します。
+        ///   Use only one of 'field', 'and' and 'or' in one condition. に類似しているローカライズされた文字列を検索します。
         /// </summary>
-        internal static string RestApi_QueryAllAndAny {
+        internal static string RestApi_QueryAndWithOr {
             get {
-                return ResourceManager.GetString("RestApi_QueryAllAndAny", resourceCulture);
+                return ResourceManager.GetString("RestApi_QueryAndWithOr", resourceCulture);
             }
         }
         
@@ -781,7 +781,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
-        ///   A condition needs field, all or any. に類似しているローカライズされた文字列を検索します。
+        ///   A condition needs 'field', 'and' or 'or'. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RestApi_QueryEmptyCondition {
             get {
@@ -799,7 +799,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
-        ///   The value must be an array with at least one element. に類似しているローカライズされた文字列を検索します。
+        ///   The value must be an array with at least one element, without null. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RestApi_QueryListRequired {
             get {
@@ -826,7 +826,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
-        ///   The semantic search field '{0}' of the module itself can only be used with like and one or more keywords. に類似しているローカライズされた文字列を検索します。
+        ///   The semantic search field '{0}' of the module itself can only be used with like (keywords) or similar (text). に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RestApi_QuerySemantic {
             get {
@@ -1758,6 +1758,105 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         internal static string RestApi_RecreateLosesValue {
             get {
                 return ResourceManager.GetString("RestApi_RecreateLosesValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   an integer に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeInteger {
+            get {
+                return ResourceManager.GetString("RestApi_TypeInteger", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is a value inside '{1}'. Read and write '{1}' as a whole, in the form {{ name: value }}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_MemberOnly {
+            get {
+                return ResourceManager.GetString("RestApi_MemberOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' has more than one value. Specify one of them, in the form '{0}.name'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryMemberRequired {
+            get {
+                return ResourceManager.GetString("RestApi_QueryMemberRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Only the values in the body change に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Members {
+            get {
+                return ResourceManager.GetString("OpenApi_Members", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The comparison '{1}' cannot be used with '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryNotComparable {
+            get {
+                return ResourceManager.GetString("RestApi_QueryNotComparable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The condition on '{0}' has an unused value. exists and notExists take neither value nor otherField; the others take only one of them. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryValueNotUsed {
+            get {
+                return ResourceManager.GetString("RestApi_QueryValueNotUsed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Use otherField with equal, notEqual, lessThan, lessThanOrEqual, greaterThan or greaterThanOrEqual. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldComparison {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldComparison", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' and '{1}' have different types or cannot be compared with each other. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldType {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldType", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' and '{1}' cannot be compared. Compare two fields of the same record (or of the same row of a list), or a field of a child list (in field) with a field of the record that has the list (in otherField). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldPlace {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldPlace", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sorting by '{0}' needs a similar condition on it. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QuerySemanticSort {
+            get {
+                return ResourceManager.GetString("RestApi_QuerySemanticSort", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The database could not run the search. Make sure that the columns compared with otherField have the same type. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldFailed {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldFailed", resourceCulture);
             }
         }
     }

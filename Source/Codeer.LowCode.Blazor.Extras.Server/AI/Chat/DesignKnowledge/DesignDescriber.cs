@@ -145,6 +145,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
                 if (!string.IsNullOrEmpty(display) && display != field.Name) sb.Append(" [").Append(display).Append(']');
                 sb.Append(' ').Append(type);
                 if (showDbNames && !string.IsNullOrEmpty(column)) sb.Append(", 列 ").Append(column);
+                else if (showDbNames && FieldRules.IsMultiple(field)) sb.Append(", 列 ").Append(string.Join(", ", FieldRules.Columns(field).Select(e => $"{e.Column} ({e.Member!.Name})")));
                 if (facts == null ? field is ValueFieldDesignBase { IsRequired: true } : facts.GetValueOrDefault(field.Name) is { Required: true }) sb.Append(", 必須");
                 var candidates = facts != null && field is RadioGroupFieldDesign ? FieldRules.Candidates(design, module, field).Select(Text).ToList() : Candidates(design, field);
                 if (candidates.Count > 0) sb.Append(", 候補値: ").Append(string.Join(", ", candidates));
@@ -221,8 +222,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             if (field.Readable == false) sb.Append(", 値は読めない");
             if (field.Conditional) sb.Append(", 読める・書けるかはレコードの内容でも変わる");
 
-            //列に JSON で持つ一覧の行の項目
-            foreach (var column in field.List?.Fields ?? [])
+            if (field.Members != null) sb.Append(", 値を複数持つ (値は { 名前: 値 }。条件・並び・集計では「").Append(field.Name).Append(".名前」と書く)");
+
+            //列に JSON で持つ一覧の行の項目と、値を複数持つ項目の中の値
+            foreach (var column in field.List?.Fields ?? field.Members ?? [])
             {
                 sb.AppendLine().Append("  - ").Append(column.Name);
                 if (column.Label != null) sb.Append(" [").Append(column.Label).Append(']');

@@ -171,7 +171,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             AssertJson(fields["Grade"], """{ "name": "Grade", "type": "select", "search": true, "candidates": [ { "value": "1", "text": "低" }, { "value": "2", "text": "High" } ] }""", "Grade");
             AssertJson(fields["Color2"], """{ "name": "Color2", "type": "radio", "search": true, "candidates": [ { "value": "r", "text": "赤" }, { "value": "b", "text": "青" } ] }""", "Color2");
             AssertJson(fields["Customer"], """{ "name": "Customer", "type": "link", "search": true, "link": { "module": "Customer", "valueField": "Id", "displayField": "Name" } }""", "Customer");
-            AssertJson(fields["File"], """{ "name": "File", "type": "file", "file": { "maxSize": 100, "extensions": [ "txt", "md" ], "content": false } }""", "File");
+            AssertJson(fields["File"], """{ "name": "File", "type": "file", "search": true, "file": { "maxSize": 100, "extensions": [ "txt", "md" ], "content": false } }""", "File");
             Assert.That(fields["Blob"].GetProperty("file").GetProperty("content").GetBoolean());
             AssertJson(fields["Secret"], """{ "name": "Secret", "type": "password", "readable": false }""", "Secret");
             AssertJson(fields["Js"], """{ "name": "Js", "type": "json", "keys": [ { "key": "size", "field": "Size" }, { "key": "tag", "field": "Tag" } ] }""", "Js");
@@ -179,8 +179,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             AssertJson(fields["UpperOnly"], """{ "name": "UpperOnly", "type": "text", "readOnly": true, "search": true }""", "UpperOnly");
             AssertJson(fields["RowRule"], """{ "name": "RowRule", "type": "text", "conditional": true, "search": true }""", "RowRule");
             AssertJson(fields["Address"], """{ "name": "Address", "type": "module", "module": "Address" }""", "Address");
-            AssertJson(fields["Lines"], """{ "name": "Lines", "type": "list", "list": { "module": "Line", "canCreate": true, "canUpdate": true, "canDelete": true, "presetFields": [ "EveryId" ] } }""", "Lines");
-            AssertJson(fields["ReadOnlyLines"], """{ "name": "ReadOnlyLines", "type": "list", "readOnly": true, "list": { "module": "Line", "canCreate": false, "canUpdate": false, "canDelete": false, "presetFields": [ "EveryId" ] } }""", "ReadOnlyLines");
+            AssertJson(fields["Lines"], """{ "name": "Lines", "type": "list", "search": true, "list": { "module": "Line", "canCreate": true, "canUpdate": true, "canDelete": true, "presetFields": [ "EveryId" ] } }""", "Lines");
+            AssertJson(fields["ReadOnlyLines"], """{ "name": "ReadOnlyLines", "type": "list", "readOnly": true, "search": true, "list": { "module": "Line", "canCreate": false, "canUpdate": false, "canDelete": false, "presetFields": [ "EveryId" ] } }""", "ReadOnlyLines");
             Assert.That(Has(fields["NotesOfUpper"], "readOnly"), "一覧の項目に書く権限が無い");
             Assert.That(Has(fields["AllNotes"].GetProperty("list"), "wholeReplace"));
             var rows = fields["Rows"].GetProperty("list");
@@ -305,7 +305,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 }
                 if (field.TryGetProperty("search", out _))
                 {
-                    var searched = await QueryRecordsAsync("Every", $$"""{ "filter": { "field": "{{name}}", "comparison": "notEqual", "value": null }, "sort": ["{{name}}"] }""");
+                    //一覧は行の有無だけ、添付は中の値で探す
+                    var target = type == "file" ? name + ".fileName" : name;
+                    var searched = await QueryRecordsAsync("Every", type == "list" ? $$"""{ "filter": { "field": "{{name}}", "comparison": "exists" } }"""
+                        : $$"""{ "filter": { "field": "{{target}}", "comparison": "notEqual", "value": null }, "sort": ["{{target}}"] }""");
                     Assert.That(searched.Status, Is.EqualTo(200), $"{name}: {searched}");
                 }
             }
@@ -683,7 +686,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             var aggregate = """{ "groupBy": [ { "field": "Customer" } ], "measures": [ { "function": "count" }, { "function": "sum", "field": "Num" } ], "having": [ { "measureIndex": 0, "comparison": "greaterThan", "value": 0 } ], "sort": [ { "target": "measure", "index": 0, "descending": true } ] }""";
             AssertValid(document, "api.Aggregate", Parse(aggregate));
             AssertValid(document, "api.AggregateResult", (await AggregateAsync("Every", aggregate)).Json);
-            var query = """{ "filter": [ { "field": "Kind", "comparison": "in", "value": [ "10" ] }, { "any": [ { "field": "Name", "comparison": "like", "value": "な" } ], "not": false } ], "sort": [ "-Name" ], "fields": [ "Name" ], "limit": 3 }""";
+            var query = """{ "filter": [ { "field": "Kind", "comparison": "in", "value": [ "10" ] }, { "or": [ { "field": "Name", "comparison": "like", "value": "な" } ], "not": false } ], "sort": [ "-Name" ], "fields": [ "Name" ], "limit": 3 }""";
             AssertValid(document, "api.Query", Parse(query));
             AssertValid(document, "Every.List", (await QueryRecordsAsync("Every", query)).Json);
             var operations = """{ "operations": [ { "method": "create", "module": "Customer", "ref": "c", "fields": { "Name": "a" } }, { "method": "update", "module": "Every", "id": "1", "version": "*", "fields": { "Customer": { "ref": "c" } } } ] }""";

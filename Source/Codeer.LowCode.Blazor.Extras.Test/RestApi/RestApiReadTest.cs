@@ -126,7 +126,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             {
                 filter = new object[]
                 {
-                    new { any = new object[] { new { field = "Customer.Name", comparison = "like", value = "青空" }, new { field = "Title", comparison = "equal", value = "棚" } } },
+                    new { or = new object[] { new { field = "Customer.Name", comparison = "like", value = "青空" }, new { field = "Title", comparison = "equal", value = "棚" } } },
                     new { field = "Items.Product", comparison = "equal", value = "天板" },
                     new { field = "StartsAt", comparison = "equal", value = "2026-01-10T12:00:00+09:00" },
                 },
@@ -275,7 +275,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             const int depth = 20000;
             string Nest(string open, string inner, string close) => string.Concat(Enumerable.Repeat(open, depth)) + inner + string.Concat(Enumerable.Repeat(close, depth));
             var leaf = "{\"field\":\"Name\",\"value\":\"a\"}";
-            foreach (var filter in new[] { Nest("{\"all\":[", leaf, "]}"), Nest("{\"any\":[", leaf, "]}"), Nest("{\"not\":true,\"all\":[", leaf, "]}") })
+            foreach (var filter in new[] { Nest("{\"and\":[", leaf, "]}"), Nest("{\"or\":[", leaf, "]}"), Nest("{\"not\":true,\"and\":[", leaf, "]}") })
             {
                 Assert.That((await QueryRecordsAsync("Customer", "{\"filter\":" + filter + "}")).Status, Is.EqualTo(400));
                 Assert.That((await ListAsync("Customer", "filter=" + Uri.EscapeDataString(filter))).Status, Is.EqualTo(400));

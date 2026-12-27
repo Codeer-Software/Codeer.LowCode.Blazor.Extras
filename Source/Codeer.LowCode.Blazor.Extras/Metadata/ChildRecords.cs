@@ -56,14 +56,21 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             }
         }
 
-        /// <summary>行を足すときに、書かなければ条件の値が入る行の項目 (親への結び付きと固定値)。</summary>
+        /// <summary>行を足すときに、書かなければ条件の値が入る行の項目 (親への結び付きと固定値)。値を複数持つ項目の一部だけが決まるなら「項目名.名前」。</summary>
         public IEnumerable<string> PresetFields()
         {
             var condition = new SearchCondition(Module.Name) { Condition = Condition.Condition };
-            return condition.GetFieldValueConditions().Select(e => (e.SearchTargetVariable, e.Comparison)).Concat(condition.GetFieldVariableConditions().Select(e => (e.SearchTargetVariable, e.Comparison)))
+            var names = condition.GetFieldValueConditions().Select(e => (e.SearchTargetVariable, e.Comparison)).Concat(condition.GetFieldVariableConditions().Select(e => (e.SearchTargetVariable, e.Comparison)))
                 .Where(e => e.Comparison is MatchComparison.Equal or MatchComparison.GreaterThanOrEqual).Select(e => new VariableName(e.SearchTargetVariable))
-                .Where(e => e.MemberName == "Value").Select(e => e.FieldName.FullName)
-                .Where(e => Module.Fields.Any(f => f.Name == e && !e.Contains('.') && FieldRules.HasColumn(f) && FieldRules.ValueType(f) != null)).Distinct();
+                .Select(e => (Name: e.FieldName.FullName, Member: e.MemberName))
+                .Distinct().ToLookup(e => e.Name, e => e.Member);
+            foreach (var name in names.Where(e => !e.Key.Contains('.')))
+            {
+                if (Module.Fields.FirstOrDefault(e => e.Name == name.Key) is not { } field || !FieldRules.HasColumn(field)) continue;
+                var members = FieldRules.Members(field);
+                if (FieldRules.IsMultiple(field) ? members.All(e => name.Contains(e.Name)) : name.Contains("Value") && FieldRules.ValueType(field) != null) yield return field.Name;
+                else foreach (var member in members.Where(e => name.Contains(e.Name))) yield return field.Name + "." + member.Name;
+            }
         }
 
         /// <summary>条件の右辺に使う親の項目 (親の行と一緒に読んでおく)。</summary>

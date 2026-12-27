@@ -240,7 +240,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Title", "Equal", "机") },
+                ["filter"] = new[] { Filter("Title", "Equal", "机") },
             });
 
             var row = result.GetProperty("rows").EnumerateArray().Single();
@@ -289,7 +289,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Status", "In", new[] { "20" }) },
+                ["filter"] = new[] { Filter("Status", "In", new[] { "20" }) },
                 ["fields"] = new[] { "Title" },
             });
             Assert.That(byStatus.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EquivalentTo(new[] { "椅子", "棚" }));
@@ -310,7 +310,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("OrderedOn", ">=", "2026-02-01") },
+                ["filter"] = new[] { Filter("OrderedOn", ">=", "2026-02-01") },
             });
             Assert.That(byDate.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EqualTo(new[] { "棚" }));
 
@@ -319,8 +319,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Title", "Like", "子"), Filter("Customer.Name", "Equal", "緑山工業") },
-                ["matchAny"] = true,
+                ["filter"] = new object[] { new { Or = new object[] { Filter("Title", "Like", "子"), Filter("Customer.Name", "Equal", "緑山工業") } } },
             });
             Assert.That(any.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EquivalentTo(new[] { "椅子", "棚" }));
         }
@@ -335,14 +334,14 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new object[]
+                ["filter"] = new object[]
                 {
                     new
                     {
-                        Any = new object[]
+                        Or = new object[]
                         {
                             Filter("Title", "Like", "机"),
-                            new { All = new object[] { Filter("Status", "Equal", "20"), Filter("OrderedOn", ">=", "2026-02-01") } },
+                            new { And = new object[] { Filter("Status", "Equal", "20"), Filter("OrderedOn", ">=", "2026-02-01") } },
                         },
                     },
                 },
@@ -354,7 +353,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new object[] { new { Field = "Status", Comparison = "Equal", Value = "20", Not = true } },
+                ["filter"] = new object[] { new { Field = "Status", Comparison = "Equal", Value = "20", Not = true } },
             });
             Assert.That(not.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EqualTo(new[] { "机" }));
 
@@ -363,18 +362,65 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new object[] { new { All = new object[] { Filter("Status", "Equal", "20"), Filter("OrderedOn", ">=", "2026-02-01") }, Not = true } },
+                ["filter"] = new object[] { new { And = new object[] { Filter("Status", "Equal", "20"), Filter("OrderedOn", ">=", "2026-02-01") }, Not = true } },
             });
             Assert.That(notGroup.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EquivalentTo(new[] { "机", "椅子" }));
 
-            //all と any の同時指定はエラー
+            //中身の無い条件 (名前の間違いなど) は、飛ばさずエラー (飛ばすと全部の行が返る)
+            async Task<string> FilterErrorAsync(object filter) => (await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = JsonSerializer.SerializeToElement(new[] { filter }) })).GetProperty("error").GetString()!;
+            Assert.That(await FilterErrorAsync(new { Not = true }), Does.Contain("中身の無い条件"));
+            Assert.That(await FilterErrorAsync(Filter("Title", "In", new string?[] { "机", null })), Does.Contain("null"));
+            Assert.That(() => FilterErrorAsync(new { Field = "Title", Comparision = "notEqual", Value = "机" }), Throws.InstanceOf<Exception>().With.Matches<Exception>(e => e.ToString().Contains("Comparision")), "知らない名前は捨てない");
+
+            //and と or の同時指定はエラー
             var both = await InvokeAsync(tools, "find_records", new()
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new object[] { new { All = new object[] { Filter("Title", "Equal", "机") }, Any = new object[] { Filter("Title", "Equal", "棚") } } },
+                ["filter"] = new object[] { new { And = new object[] { Filter("Title", "Equal", "机") }, Or = new object[] { Filter("Title", "Equal", "棚") } } },
             });
-            Assert.That(both.GetProperty("error").GetString(), Does.Contain("all"));
+            Assert.That(both.GetProperty("error").GetString(), Does.Contain("and と or"));
+        }
+
+        [Test]
+        public async Task 一覧の行の有無と親の項目との比較()
+        {
+            var tools = Create().CreateTools(Context("2")).ToList();
+            Dictionary<string, object?> Args(object filter) => new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { filter } };
+            async Task<int> CountAsync(object filter)
+            {
+                var result = await InvokeAsync(tools, "find_records", Args(filter));
+                return result.TryGetProperty("rows", out var rows) ? rows.GetArrayLength() : throw new Exception(result.ToString());
+            }
+            var exists = await CountAsync(new { Field = "Lines", Comparison = "Exists" });
+            Assert.That((exists, exists + await CountAsync(new { Field = "Lines", Comparison = "NotExists" })), Is.EqualTo((exists, 3)));
+            Assert.That(exists, Is.GreaterThan(0));
+            Assert.That(await CountAsync(new { Field = "Lines.Item", Comparison = "NotEqual", OtherField = "Title" }), Is.EqualTo(exists));
+
+            //行のモジュールを読めなければ、どの道具でも行の有無は分からない
+            var line = _designData.Modules.Find("OrderLine")!;
+            line.UserReadCondition.ModuleName = "AppUser";
+            line.UserReadCondition.Condition = Match("Rank.Value", MatchComparison.GreaterThanOrEqual, MultiTypeValue.Create(20));
+            foreach (var name in new[] { "find_records", "aggregate_records", "cross_tab" })
+            {
+                var args = Args(new { Field = "Lines", Comparison = "Exists" });
+                if (name != "find_records") args["measures"] = new[] { new { Function = "count" } };
+                if (name == "cross_tab") args["rows"] = new[] { new { Field = "Title" } };
+                var denied = await InvokeAsync(tools, name, args);
+                Assert.That(denied.TryGetProperty("accessDenied", out _), name + denied);
+            }
+        }
+
+        [Test]
+        public async Task 上位のグループの行だけを別の軸で集計できる()
+        {
+            var tools = Create().CreateTools(Context("2")).ToList();
+            object Within(int limit, string field = "Title") => new { GroupBy = new[] { new { Field = "Title" } }, Measures = new[] { new { Function = "max", Field = field } }, Sort = new[] { new { Target = "measure", Index = 0, Descending = true } }, Limit = limit };
+            Dictionary<string, object?> Args(object within) => new() { ["moduleName"] = "Order", ["purpose"] = "p", ["measures"] = new[] { new { Function = "count" } }, ["withinGroupsOf"] = within };
+            var result = await InvokeAsync(tools, "aggregate_records", Args(Within(1)));
+            Assert.That(result.TryGetProperty("totalCount", out var total) ? total.GetInt32() : -1, Is.EqualTo(1), result.ToString());
+            Assert.That((await InvokeAsync(tools, "aggregate_records", Args(Within(0)))).GetProperty("error").GetString(), Does.Contain("limit"));
+            Assert.That((await InvokeAsync(tools, "aggregate_records", Args(Within(1, "Amount")))).GetProperty("accessDenied").GetBoolean(), "読めない項目では選べない");
         }
 
         [Test]
@@ -386,7 +432,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Price", "Equal", 1) },
+                ["filter"] = new[] { Filter("Price", "Equal", 1) },
             });
             Assert.That(unknownField.GetProperty("error").GetString(), Does.Contain("Price"));
 
@@ -394,7 +440,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Title", "Between", 1) },
+                ["filter"] = new[] { Filter("Title", "Between", 1) },
             });
             Assert.That(unknownComparison.GetProperty("error").GetString(), Does.Contain("Between"));
 
@@ -441,18 +487,18 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             {
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
-                ["filters"] = new[] { Filter("Search", "Like", "青空") },
+                ["filter"] = new[] { Filter("Search", "Like", "青空") },
                 ["sort"] = new[] { new { Field = "Id" } },
             });
             Assert.That(ErrorOf(result), Is.Null, result.ToString());
             Assert.That(result.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EqualTo(new[] { "机", "椅子" }));
 
             //複数の語は AND (項目をまたぐ)
-            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Search", "Like", "青空 椅子") } });
+            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Search", "Like", "青空 椅子") } });
             Assert.That(result.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EqualTo(new[] { "椅子" }));
 
             //行の条件はそのまま効く (緑山工業の棚は担当 A の行、照明は担当 B の行)
-            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Search", "Like", "緑山") } });
+            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Search", "Like", "緑山") } });
             Assert.That(result.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("Title").GetString()), Is.EqualTo(new[] { "棚" }));
 
             //集計でも同じ条件で絞れる
@@ -461,21 +507,21 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
                 ["moduleName"] = "Order",
                 ["purpose"] = "p",
                 ["measures"] = new object[] { new { Function = "count" } },
-                ["filters"] = new[] { Filter("Search", "Like", "青空") },
+                ["filter"] = new[] { Filter("Search", "Like", "青空") },
             });
             Assert.That(ErrorOf(aggregate), Is.Null, aggregate.ToString());
             Assert.That(aggregate.GetProperty("totalCount").GetInt32(), Is.EqualTo(2));
 
             //数値 (品番など) もそのまま語にする
-            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Search", "Like", 1234) } });
+            result = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Search", "Like", 1234) } });
             Assert.That(ErrorOf(result), Is.Null, result.ToString());
             Assert.That(result.GetProperty("rowCount").GetInt32(), Is.EqualTo(0));
 
             //Like 以外・空の値・リンク先の項目はエラー (AI に理由を返す)
-            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Search", "Equal", "青空") } })), Does.Contain("Like"));
-            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Search", "Like", " ") } })), Does.Contain("キーワード"));
+            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Search", "Equal", "青空") } })), Does.Contain("Like"));
+            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Search", "Like", " ") } })), Does.Contain("キーワード"));
             _designData.Modules.Find("Customer")!.Fields.Add(new SemanticSearchFieldDesign { Name = "Search", DbColumnText = "x", DbColumnVector = "y", DbColumnVectorSearch = "y" });
-            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filters"] = new[] { Filter("Customer.Search", "Like", "青空") } })), Does.Contain("リンク先"));
+            Assert.That(ErrorOf(await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Order", ["purpose"] = "p", ["filter"] = new[] { Filter("Customer.Search", "Like", "青空") } })), Does.Contain("リンク先"));
 
             //AI への説明と describe_module に出る
             Assert.That(Create().GetInstructions(Context("2")), Does.Contain("Order (Search)"));

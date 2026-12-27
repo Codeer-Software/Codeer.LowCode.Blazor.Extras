@@ -70,7 +70,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         /// <summary>
         /// 検索レイアウトの検索欄にキーワード欄を出す。空白区切りの語をすべて含む行 (文章の列への部分一致の AND) に絞る。埋め込みを使わないのでどの DB でも動く。
         /// 文章 (意味検索) と一緒に入れると、絞ったうえで近い順になる。
-        /// AI チャット (ModuleDataAccess の filters にこの項目の Like) と API (<see cref="SemanticMatchCondition.Keywords"/>) からは、この設定に関係なく使える。
+        /// AI チャット (ModuleDataAccess の filter にこの項目の Like) と API (<see cref="SemanticMatchCondition.Keywords"/>) からは、この設定に関係なく使える。
         /// </summary>
         [Designer(Index = 9, DisplayName = "$SemanticSearchFieldKeywordSearch")]
         public bool KeywordSearch { get; set; }

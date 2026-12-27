@@ -2352,6 +2352,7 @@
 - `label` は画面に出る名前、`required` は空にできない、`readOnly` は書けない、`createOnly` は新しいレコードのときだけ書ける、`conditional` は書けるかがレコードの内容で変わる
 - `candidates` は入れられる値の全部。書くのは `value` の方
 - `link` の項目に書くのは、相手のモジュール (`link.module`) のレコードの `link.valueField` の値
+- `object` の項目は、値を複数持つ。中の値は `members` にある
 - `list` は行の一覧。行の項目は、`list.module` のモジュールの説明にある
 - 載っているのは、レコードとして保存される項目だけ。画面だけの項目は、画面の説明の方にある
 
@@ -2385,6 +2386,7 @@
 | `date` / `time` | `"2026-01-31"` / `"09:30:00"`。`utc` が `true` の `time` は UTC の時刻 |
 | `datetime` | `"2026-01-31T09:30:00"`。`utc` が `true` の項目は UTC の日時 |
 | `datetimeoffset` | `"2026-01-31T09:30:00+09:00"` |
+| `object` | `Value` の代わりに、中の値 (`members`) を並べて書く `"Start": "2026-01-31", "End": null`。どれかを書くときは、残す値も書く (書かない値は残らない) |
 | それ以外 | 文字。`select` / `radio` / `link` も値の文字 |
 
 ## 保存する

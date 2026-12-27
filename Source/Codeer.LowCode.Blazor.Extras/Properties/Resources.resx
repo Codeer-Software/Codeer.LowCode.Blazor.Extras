@@ -2352,6 +2352,7 @@ Anything not written means "none" or "no".
 - `label` is the name on the screen, `required` cannot be empty, `readOnly` cannot be written, `createOnly` can be written only in a new record, `conditional` means it depends on the record whether it can be written
 - `candidates` are all the values that can be entered. Write the `value`
 - In a `link` field, write the value of `link.valueField` of a record of the other module (`link.module`)
+- An `object` field has more than one value. They are in `members`
 - `list` is a list of rows. The fields of the rows are in the description of the module `list.module`
 - Only fields saved in the record are listed. Fields that exist only on the screen are in the description of the screens
 
@@ -2385,6 +2386,7 @@ Make the JSON by writing values into the "JSON template" of the module.
 | `date` / `time` | `"2026-01-31"` / `"09:30:00"`. A `time` whose `utc` is `true` is in UTC |
 | `datetime` | `"2026-01-31T09:30:00"`. A field whose `utc` is `true` is in UTC |
 | `datetimeoffset` | `"2026-01-31T09:30:00+09:00"` |
+| `object` | Instead of `Value`, write the values in `members` side by side: `"Start": "2026-01-31", "End": null`. When you write one of them, write the ones to keep too (values not written are not kept) |
 | Others | Text. `select` / `radio` / `link` are also the text of the value |
 
 ## Save

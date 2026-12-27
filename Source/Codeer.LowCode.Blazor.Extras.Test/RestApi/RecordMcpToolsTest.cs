@@ -43,6 +43,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(missing.GetProperty("error").GetString(), Does.Contain("moduleName"));
             var wrong = await InvokeAsync(tools, "create_record", new() { ["moduleName"] = "X", ["fields"] = "text" });
             Assert.That(wrong.GetProperty("code").GetString(), Is.EqualTo("invalid_request"));
+            var unknown = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Customer", ["purpose"] = "p", ["filters"] = System.Array.Empty<object>() });
+            Assert.That(unknown.GetProperty("code").GetString(), Is.EqualTo("invalid_request"), "黙って捨てない");
+            Assert.That(unknown.GetProperty("error").GetString(), Does.Contain("filters"));
+            var nested = await InvokeAsync(tools, "find_records", new() { ["moduleName"] = "Customer", ["purpose"] = "p", ["filter"] = JsonSerializer.SerializeToElement(new[] { new { field = "Name", comparision = "notEqual", value = "a" } }) });
+            Assert.That(nested.GetProperty("code").GetString(), Is.EqualTo("invalid_request"), nested.ToString());
+            Assert.That(nested.GetProperty("error").GetString(), Does.Contain("comparision"));
         }
 
         [Test]
@@ -52,10 +58,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             JsonElement Nest(string open, string inner, string close)
                 => JsonDocument.Parse(string.Concat(Enumerable.Repeat(open, depth)) + inner + string.Concat(Enumerable.Repeat(close, depth)), new JsonDocumentOptions { MaxDepth = int.MaxValue }).RootElement;
             var tools = Tools("data.read", "data.write");
-            var filters = Nest("[{\"all\":", "[]", "}]");
+            var filters = Nest("[{\"and\":", "[]", "}]");
             foreach (var name in new[] { "find_records", "aggregate_records" })
             {
-                var reply = await InvokeAsync(tools, name, new() { ["moduleName"] = "Customer", ["purpose"] = "p", ["filters"] = filters, ["measures"] = JsonSerializer.SerializeToElement(new[] { new { function = "count" } }) });
+                var reply = await InvokeAsync(tools, name, new() { ["moduleName"] = "Customer", ["purpose"] = "p", ["filter"] = filters, ["measures"] = JsonSerializer.SerializeToElement(new[] { new { function = "count" } }) });
                 Assert.That(reply.GetProperty("code").GetString(), Is.EqualTo("invalid_request"));
             }
             var fields = JsonDocument.Parse("{\"Name\":" + Nest("[", "1", "]").GetRawText() + "}", new JsonDocumentOptions { MaxDepth = int.MaxValue }).RootElement;

@@ -23,7 +23,24 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             public RecordQuery.AggregateOrder[]? Sort { get; set; }
             public int? Limit { get; set; }
             public int? UtcOffsetMinutes { get; set; }
+            public GroupSelection? WithinGroupsOf { get; set; }
         }
+
+        /// <summary>集計する行を選ぶ集計 (withinGroupsOf)。</summary>
+        internal sealed class GroupSelection
+        {
+            public JsonElement Filter { get; set; }
+            public RecordQuery.GroupBy[]? GroupBy { get; set; }
+            public RecordQuery.Measure[]? Measures { get; set; }
+            public RecordQuery.Having[]? Having { get; set; }
+            public RecordQuery.AggregateOrder[]? Sort { get; set; }
+            public int? Limit { get; set; }
+        }
+
+        public static RecordQuery.GroupSelection? ParseGroupSelection(GroupSelection? selection) => selection == null ? null : new()
+        {
+            Filter = ParseFilter(selection.Filter, "withinGroupsOf.filter"), GroupBy = selection.GroupBy, Measures = selection.Measures, Having = selection.Having, Sort = selection.Sort, Limit = selection.Limit,
+        };
 
         public static JsonElement ParseJson(ReadOnlyMemory<byte> json, string? path = null)
         {
@@ -39,10 +56,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         /// <summary>filter: 条件 1 つか、条件の配列 (すべて満たす)。</summary>
-        public static RecordQuery.Filter[] ParseFilter(JsonElement json)
+        public static RecordQuery.Filter[] ParseFilter(JsonElement json, string path = "filter")
         {
             if (json.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return [];
-            return json.ValueKind == JsonValueKind.Array ? Deserialize<RecordQuery.Filter[]>(json, "filter") : [Deserialize<RecordQuery.Filter>(json, "filter")];
+            return json.ValueKind == JsonValueKind.Array ? Deserialize<RecordQuery.Filter[]>(json, path) : [Deserialize<RecordQuery.Filter>(json, path)];
         }
 
         public static T Deserialize<T>(JsonElement json, string path)
@@ -53,7 +70,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             }
             catch (JsonException e)
             {
-                throw RecordException.Invalid(string.IsNullOrEmpty(e.Path) || e.Path == "$" ? path : path + e.Path[1..], RecordErrorCodes.InvalidQuery, Resources.RestApi_InvalidShape);
+                throw RecordException.Invalid(string.IsNullOrEmpty(e.Path) || e.Path == "$" ? path : (path + e.Path[1..]).TrimStart('.'), RecordErrorCodes.InvalidQuery, Resources.RestApi_InvalidShape);
             }
         }
 
@@ -214,15 +231,22 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var text = e.Error switch
             {
                 RecordQueryError.UnknownField => string.Format(Resources.RestApi_UnknownField, e.Args[1], e.Args[0]),
-                RecordQueryError.AllAndAny => Resources.RestApi_QueryAllAndAny,
+                RecordQueryError.MemberRequired => string.Format(Resources.RestApi_QueryMemberRequired, e.Args[0]),
+                RecordQueryError.AndWithOr => Resources.RestApi_QueryAndWithOr,
                 RecordQueryError.EmptyCondition => Resources.RestApi_QueryEmptyCondition,
                 RecordQueryError.UnknownComparison => string.Format(Resources.RestApi_QueryUnknownComparison, e.Args[0]),
+                RecordQueryError.NotComparable => string.Format(Resources.RestApi_QueryNotComparable, e.Args[0], e.Args[1]),
+                RecordQueryError.ValueNotUsed => string.Format(Resources.RestApi_QueryValueNotUsed, e.Args[0]),
+                RecordQueryError.OtherFieldComparison => Resources.RestApi_QueryOtherFieldComparison,
+                RecordQueryError.OtherFieldType => string.Format(Resources.RestApi_QueryOtherFieldType, e.Args[0], e.Args[1]),
+                RecordQueryError.OtherFieldPlace => string.Format(Resources.RestApi_QueryOtherFieldPlace, e.Args[0], e.Args[1]),
+                RecordQueryError.SemanticSort => string.Format(Resources.RestApi_QuerySemanticSort, e.Args[0]),
                 RecordQueryError.ListRequired => Resources.RestApi_QueryListRequired,
                 RecordQueryError.SemanticLinked or RecordQueryError.SemanticNoColumns or RecordQueryError.SemanticOnlyLike or RecordQueryError.SemanticNoKeywords => string.Format(Resources.RestApi_QuerySemantic, e.Args[0]),
                 RecordQueryError.NotSortable => string.Format(Resources.RestApi_QueryNotSortable, e.Args[0]),
                 RecordQueryError.UnknownDateUnit or RecordQueryError.InvalidFiscalMonth or RecordQueryError.DateUnitNotDate => Resources.RestApi_QueryDateUnit,
                 RecordQueryError.CannotGroup => string.Format(Resources.RestApi_QueryCannotGroup, e.Args[0]),
-                RecordQueryError.NoMeasures or RecordQueryError.MeasureFieldRequired => Resources.RestApi_Required,
+                RecordQueryError.FieldRequired or RecordQueryError.NoMeasures or RecordQueryError.WithinNoGroups or RecordQueryError.MeasureFieldRequired => Resources.RestApi_Required,
                 RecordQueryError.UnknownFunction => string.Format(Resources.RestApi_NotInCandidates, e.Args[0], "count, countDistinct, sum, avg, min, max"),
                 RecordQueryError.MeasureNotApplicable => string.Format(Resources.RestApi_QueryMeasureNotApplicable, e.Args[0], e.Args[1]),
                 RecordQueryError.HavingComparison => string.Format(Resources.RestApi_QueryUnknownComparison, e.Args[0]),

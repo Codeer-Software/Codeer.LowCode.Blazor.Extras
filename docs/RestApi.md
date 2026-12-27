@@ -80,10 +80,37 @@ IIS (Azure App Service の Windows を含む) では、`/`・`+`・`\` を含む
 | 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` (中身を DB の列に入れる項目は `{ "fileName", "content" }`) か、消すなら `null` ([添付](#添付)) |
 | 埋め込み (ModuleField) | `{ "id", "version", "fields" }` |
 | 子の一覧 (ListField・タグ) | `{ "id", "version", "fields" }` の配列 |
+| 値を複数持つ項目 | `{ "Start": "2026-04-01", "End": "2026-04-30" }` ([値を複数持つ項目](#値を複数持つ項目)) |
 
-書けない項目: 採番される Id・作成日時や更新者などサーバーが入れる項目・リンクの先の項目 (`Customer.Name`)・「更新禁止」の項目 (追加のときだけ書ける)。
+書けない項目: 採番される Id・作成日時や更新者などサーバーが入れる項目・リンクの先の項目 (`Customer.Name`)・「更新禁止」の項目 (追加のときだけ書ける)・書き込み専用の列を持つ項目。
 追加で書くと `read_only` の誤りになる。更新では、今の値と同じなら変更なしとして通し、違えば `read_only` の誤りになる (読む・書く権限の無い項目は、値によらず同じ `read_only`)。
 楽観ロックの無いモジュールでは、読んだ後にほかの人が更新していると `UpdatedAt` などが今の値と違うので `read_only` になる。読み直すか、直す項目だけを送る。
+
+### 値を複数持つ項目
+
+アプリやほかのライブラリが作った項目には、期間 (開始と終了) や金額と通貨のように、1 つの項目で 2 つ以上の列に値を持つものがある。
+中の値の名前は、項目の設計が列を宣言している名前 (`[DbColumn(nameof(PeriodFieldData.Start))]` なら `Start`)。登録や設定は要らない。
+
+```json
+{ "fields": { "Period": { "Start": "2026-04-01", "End": null } } }
+```
+
+- 読むと、中の値の全部が出る。全部が空なら、項目ごと `null`
+- 更新で書くと、書いた中の値だけが変わる。`{ "Period": { "End": "2026-05-31" } }` なら `Start` は今のまま。`"Period": null` は、中の値の全部を空にする
+- 追加で書かなかった中の値は、その項目の最初の値になる
+- `fields` には項目の名前を書く (`Period`)。中の値だけを読むことはできない
+- 条件・並び・集計の `groupBy` と `countDistinct` では、中の値を `Period.End` と指す (`Customer.Period.End`・`Items.Period.End` も)。`Period` だけでは誤り。集計の結果の名前も `Period.End`・`countDistinct_Period.End`
+- upsert のキーには使えない
+- 必須の項目は、`Value` という名前の中の値があればそれが、無ければ中の値のどれか 1 つが要る
+- 権限は項目ごとに決まり、中の値の全部に同じに当たる
+- JSON の値にできない型の中の値は、読むと出ず、書けない (ほかの中の値を書いても、今の値のまま残る)
+- 開始が終了より後でないか、のような項目に独自の検査は画面で動くもので、API では動かない
+
+アプリやほかのライブラリが作った、値が 1 つの項目 (`Value` という名前の値だけを持つもの) は、ほかの項目と同じに値をそのまま書く。
+どちらの項目も `sum`・`avg`・`min`・`max` と `dateUnit` を使えるのは、数値や日付の項目から派生したものだけ。
+数値や日付の項目から派生して型の違う値を足した項目では、足した値は集計の `groupBy` と `countDistinct` に使えない (条件と並びには使える)。
+
+**項目を作る人へ**: 列を宣言した値は、その項目を読める人の API の応答に出る (画面のデータと同じ)。利用者に見せない値の列は、`[DbColumn(..., IsWriteOnly = true)]` にする。書き込み専用の列を 1 つでも持つ項目は、API では読み書きも条件への指定もできず、説明にも出ない。
 
 ## 読む
 
@@ -127,7 +154,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   "https://example.com/api/v1/records/Order/query" -d '{
     "filter": [
       { "field": "Status", "comparison": "in", "value": ["10", "20"] },
-      { "any": [ { "field": "Customer.Name", "comparison": "like", "value": "商事" }, { "field": "IsUrgent", "value": true } ] }
+      { "or": [ { "field": "Customer.Name", "comparison": "like", "value": "商事" }, { "field": "IsUrgent", "value": true } ] }
     ],
     "sort": ["-OrderedOn"], "fields": ["Title", "Amount"], "limit": 200 }'
 ```
@@ -143,19 +170,48 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 ### 条件
 
-項目の比較 `{ "field", "comparison", "value" }` か、グループ `{ "all": [...] }` (すべて) / `{ "any": [...] }` (どれか)。
-グループは入れ子にでき、`"not": true` で否定する。`filter` に配列を書くと、すべて満たす。
+項目の比較 `{ "field", "comparison", "value" }` か、グループ `{ "and": [...] }` (すべて) / `{ "or": [...] }` (どれか)。
+グループは入れ子にでき、`"not": true` で否定する (項目の比較にも付けられる)。`filter` に配列を書くと、すべて満たす。
 
 | comparison | 内容 |
 |---|---|
 | `equal` (省略時) / `notEqual` | 等しい / 等しくない。空の項目は `"value": null` |
 | `lessThan` / `lessThanOrEqual` / `greaterThan` / `greaterThanOrEqual` | 大小 |
 | `like` | 部分一致 |
-| `in` / `notIn` | 値の配列のどれか / どれでもない |
-| `containsAll` | 子の一覧の項目に、配列の値の全部が現れる |
+| `in` / `notIn` | 値の配列のどれか / どれでもない。配列に `null` は書けない |
+| `containsAll` | 子の一覧の行の項目 (`Tags.Name`) に、配列の値の全部が現れる |
+| `exists` / `notExists` | 子の一覧 (`Items`・リンクの先なら `Customer.Orders`) に、行がある / 無い。`value` は書かない |
+| `similar` | 意味検索の項目に、内容の近い文章を持つ行。`value` に文章を書く。遠い行は、項目の設計の「距離の上限」で除く |
 
-`field` には、リンクの先の項目 (`Customer.Name`) と、子の一覧の行の項目 (`Items.Product` = 当てはまる行がある) も書ける。
+`field` には、リンクの先の項目 (`Customer.Name`) と、子の一覧の行の項目 (`Items.Product` = 当てはまる行がある) も書ける。値を複数持つ項目は、中の値を指す (`Period.End`)。
+添付は、名前と大きさを指す (`File.fileName`・`File.fileSize`)。並びにも使えるが、集計には使えない。
 読む権限の無い項目での条件・並びは 403。
+
+**空の項目**: 空の項目は、`notEqual`・`notIn`・大小・`like` のどれにも当てはまらず、それを `not` で否定しても当てはまらない。空の行も含めるときは `or` で足す。
+
+```json
+{ "or": [ { "field": "Status", "comparison": "notEqual", "value": "20" }, { "field": "Status", "value": null } ] }
+```
+
+**子の一覧の行の項目**: `and` (と、配列で並べた条件) の中で同じ一覧を指す条件は、**同じ 1 行**が全部を満たすことを表す。「A の行と B の行の両方がある」は `containsAll` で書く。
+`{ "field": "Items.Kind", "comparison": "notEqual", "value": "A" }` は「A でない行がある」、`{ "field": "Items.Kind", "value": "A", "not": true }` は「A の行が無い」。
+
+**項目どうしを比べる**: `value` の代わりに、比べる相手の項目を `otherField` に書く (等しい・等しくない・大小だけ)。型の同じ項目を指す (DB の列の型も同じであること)。どちらかの項目が空なら当たらない。
+
+- 同じレコードの項目どうし。リンクの先の項目 (`Customer.CreditLimit`) とも比べられる。同じ一覧の行の項目どうし (`Items.Shipped` と `Items.Quantity`) なら、同じ行で比べる
+- 子の一覧の行の項目 (`field`) と、その一覧を持つレコードの項目 (`otherField`)
+
+```json
+[ { "field": "ShippedOn", "comparison": "greaterThan", "otherField": "DueDate" }, { "field": "Items.DeliveredOn", "comparison": "greaterThan", "otherField": "DueDate" } ]
+```
+
+**意味検索**: 意味検索の項目には、`similar` (文章) と `like` (空白で区切ったキーワードを全部含む) を使う。`similar` を書いたときは、並びにもその項目を書けて、近い順に並ぶ。
+
+```json
+{ "filter": { "field": "Search", "comparison": "similar", "value": "納期が遅れている相談" }, "sort": "Search", "limit": 20 }
+```
+
+`similar` は、埋め込みのプロバイダを設定したアプリで、ベクトル検索のできる DB (PostgreSQL の pgvector・SQL Server 2025) のときに使える。使えないときは、理由を付けて 400 を返す。
 
 ### 全件を取り出す
 
@@ -207,6 +263,22 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 - `function`: `count` / `countDistinct` / `sum` / `avg` / `min` / `max`。`dateUnit`: `year` / `quarter` / `month` / `week` / `day` / `hour` (キーは期間の始まり)。年度は `groupBy` の `fiscalYearStartMonth`
 - `utcOffsetMinutes`: 「UTC で保存する」日時を月や日にまとめるときの時差 (日本は 540)
 - `having` / `sort` の番号は `measures` / `groupBy` の何番目か (0 始まり)。グループ数の上限は 1000 (ホストの設定)。`limited` が `true` なら続きがある
+- `withinGroupsOf`: 集計する行を、別の集計が返すグループの行だけに絞る。中には `filter`・`groupBy`・`measures`・`having`・`sort`・`limit` を同じ形で書く (`filter` は外側から引き継がない。入れ子にはできない)
+
+金額の多い得意先 10 件の、月ごとの金額:
+
+```json
+{
+  "groupBy": [ { "field": "Customer" }, { "field": "OrderedOn", "dateUnit": "month" } ],
+  "measures": [ { "function": "sum", "field": "Amount" } ],
+  "withinGroupsOf": {
+    "groupBy": [ { "field": "Customer" } ],
+    "measures": [ { "function": "sum", "field": "Amount" } ],
+    "sort": [ { "target": "measure", "index": 0, "descending": true } ],
+    "limit": 10
+  }
+}
+```
 
 ## 書く
 
@@ -362,21 +434,22 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 
 | 属性 | 内容 |
 |---|---|
-| `type` | `id` `text` `html` `markdown` `color` `number` `boolean` `date` `time` `datetime` `datetimeoffset` `select` `radio` `link` `password` `json` `file` `list` `module` `textsearch` `other` (値の書き方が決まっていない項目。コネクターの添付など。値は読めるが書けない) |
+| `type` | `id` `text` `html` `markdown` `color` `number` `boolean` `date` `time` `datetime` `datetimeoffset` `select` `radio` `link` `password` `json` `object` (値を複数持つ項目) `file` `list` `module` `textsearch` `other` (値の書き方が決まっていない項目。コネクターの添付など。値は読めるが書けない) |
 | `label` | 画面での名前 |
 | `required` | 空にできない (追加では必ず書く) |
 | `readOnly` / `createOnly` | 書けない / 追加のときだけ書ける |
 | `readable: false` | 値は読めない (パスワード・意味検索の項目) |
 | `conditional` | 読める・書けるかが、レコードの内容でも変わる |
-| `search` | 条件 (`filter`) と並び (`sort`) に使える。`textsearch` は条件の `like` だけ |
+| `search` | 条件 (`filter`) と並び (`sort`) に使える。`textsearch` は `like` と `similar`、`list` は `exists` と `notExists` だけ (行の項目は `Items.Product` と指す)、`file` は `File.fileName`・`File.fileSize` と指す |
 | `maxLength` / `multiline` / `min` / `max` / `decimals` | 文字数・複数行・範囲・小数の桁数 |
 | `utc` | 日時と時刻を UTC で持つ |
 | `candidates` | 入れられる値の全部 (`value` を書く) |
 | `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る。読めない項目の名前は省かれる |
-| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
+| `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。値を複数持つ項目の一部なら `Money.Currency`。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
 | `module` | 埋め込んだレコードのモジュール |
 | `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く / `false` = 先にアップロードする) |
 | `keys` | JSON の項目に書けるキーと、同じ値を持つ項目 |
+| `members` | `object` の項目の中の値。`name`・`type`・`required` など。条件と並びでは `項目名.name` と指す |
 
 `GET me` は `{ "user": { "id", "name" }, "client", "scopes", "app", "timeZone", "utcOffset", "apiVersion" }`。つながったか・誰として動いているかの確認に使う。
 

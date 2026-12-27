@@ -95,6 +95,9 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         /// <summary>入れられる値の全部。</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CandidateMetadata>? Candidates { get; init; }
 
+        /// <summary>値を複数持つ項目 (<see cref="FieldTypes.Object"/>) の、中の値。値は { 名前: 値 } で、条件・並び・集計では「項目名.名前」と書く。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FieldMetadata>? Members { get; init; }
+
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LinkMetadata? Link { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ListMetadata? List { get; init; }
 
@@ -163,6 +166,9 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         public const string Module = "module";
         public const string List = "list";
         public const string TextSearch = "textsearch";
+
+        /// <summary>値を複数持つ項目 (<see cref="FieldRules.IsMultiple"/>)。</summary>
+        public const string Object = "object";
 
         /// <summary>値の書き方が決まっていない項目 (<see cref="FieldRules.IsOpaque"/>)。</summary>
         public const string Other = "other";

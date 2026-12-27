@@ -33,7 +33,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             }
             if (data.Fields.Count == 0) return null;
             var json = JsonNode.Parse(JsonConverterEx.SerializeObject(data))!.AsObject();
-            ShowValues(json);
+            ShowValues(design, json);
             return json;
         }
 
@@ -50,8 +50,8 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             var row = new ModuleData { Name = rowDesign.Name };
             foreach (var item in rowModule.Fields ?? [])
             {
-                //書かなければ入る項目 (親への結び付きなど) は書かない。null のまま入れると結び付きが外れる
-                if (item.ReadOnly || item.Type is FieldTypes.List or FieldTypes.Module || metadata.List?.PresetFields?.Contains(item.Name) == true) continue;
+                //書かなければ入る項目 (親への結び付きなど) は書かない。null のまま入れると結び付きが外れる (値を複数持つ項目は丸ごと入るので、一部だけが決まる項目も書かない)
+                if (item.ReadOnly || item.Type is FieldTypes.List or FieldTypes.Module || metadata.List?.PresetFields?.Any(e => e == item.Name || e.StartsWith(item.Name + ".", StringComparison.Ordinal)) == true) continue;
                 if (rowDesign.Fields.FirstOrDefault(e => e.Name == item.Name) is { } itemDesign && CreateValue(itemDesign) is { } value) row.Fields[item.Name] = value;
             }
             if (row.Fields.Count == 0) return null;
@@ -61,23 +61,31 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             return data;
         }
 
-        //値の項目を { "Value": null, "TypeFullName": … } にそろえる (空の値は JSON に出ないので、書く場所が分からない)
-        static void ShowValues(JsonObject module)
+        //値の項目を { "Value": null, "TypeFullName": … } (値を複数持つ項目は、その全部) にそろえる (空の値は JSON に出ないので、書く場所が分からない)
+        static void ShowValues(DesignData design, JsonObject module)
         {
+            var moduleDesign = design.Modules.Find((string?)module["Name"] ?? string.Empty);
             var fields = module["Fields"]!.AsObject();
             foreach (var (name, field) in fields.ToList())
             {
                 if (field?["Children"] is JsonArray rows)
                 {
-                    foreach (var row in rows) ShowValues(row!.AsObject());
+                    foreach (var row in rows) ShowValues(design, row!.AsObject());
                     Keep(field.AsObject(), "Children");
                 }
                 else if (field?["Data"] is JsonObject data)
                 {
-                    ShowValues(data);
+                    ShowValues(design, data);
                     Keep(field.AsObject(), "Data");
                 }
-                else fields[name] = new JsonObject { ["Value"] = null, ["TypeFullName"] = field!["TypeFullName"]!.DeepClone() };
+                else
+                {
+                    var names = moduleDesign?.Fields.FirstOrDefault(e => e.Name == name) is { } fieldDesign && FieldRules.IsMultiple(fieldDesign) ? FieldRules.Members(fieldDesign).Select(e => e.Name) : ["Value"];
+                    var value = new JsonObject();
+                    foreach (var member in names) value[member] = null;
+                    value["TypeFullName"] = field!["TypeFullName"]!.DeepClone();
+                    fields[name] = value;
+                }
             }
 
             //読み出しの都合の値 (IsLoaded など) は、書く人には要らない

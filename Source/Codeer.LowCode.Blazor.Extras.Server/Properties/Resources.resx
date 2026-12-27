@@ -243,8 +243,8 @@
   <data name="RestApi_OutOfRange" xml:space="preserve">
     <value>The value is out of range ({0} - {1}).</value>
   </data>
-  <data name="RestApi_QueryAllAndAny" xml:space="preserve">
-    <value>Use only one of field, all and any in one condition.</value>
+  <data name="RestApi_QueryAndWithOr" xml:space="preserve">
+    <value>Use only one of 'field', 'and' and 'or' in one condition.</value>
   </data>
   <data name="RestApi_QueryCannotGroup" xml:space="preserve">
     <value>'{0}' cannot be used for grouping.</value>
@@ -253,13 +253,13 @@
     <value>dateUnit must be year, quarter, month, week, day or hour on a date field, and fiscalYearStartMonth must be 1 - 12.</value>
   </data>
   <data name="RestApi_QueryEmptyCondition" xml:space="preserve">
-    <value>A condition needs field, all or any.</value>
+    <value>A condition needs 'field', 'and' or 'or'.</value>
   </data>
   <data name="RestApi_QueryIndex" xml:space="preserve">
     <value>The index does not point to an item in the request.</value>
   </data>
   <data name="RestApi_QueryListRequired" xml:space="preserve">
-    <value>The value must be an array with at least one element.</value>
+    <value>The value must be an array with at least one element, without null.</value>
   </data>
   <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
     <value>'{0}' cannot be calculated for '{1}'.</value>
@@ -268,7 +268,7 @@
     <value>'{0}' cannot be used for sorting.</value>
   </data>
   <data name="RestApi_QuerySemantic" xml:space="preserve">
-    <value>The semantic search field '{0}' of the module itself can only be used with like and one or more keywords.</value>
+    <value>The semantic search field '{0}' of the module itself can only be used with like (keywords) or similar (text).</value>
   </data>
   <data name="RestApi_QueryUnknownComparison" xml:space="preserve">
     <value>'{0}' is not a valid comparison here.</value>
@@ -578,5 +578,38 @@
   </data>
   <data name="RestApi_RecreateLosesValue" xml:space="preserve">
     <value>The rows of this list are saved by writing them again, which would lose the values of fields that you cannot see or cannot write. Ask a person who can see and write all of its fields to make this change.</value>
+  </data>
+  <data name="RestApi_TypeInteger" xml:space="preserve">
+    <value>an integer</value>
+  </data>
+  <data name="RestApi_MemberOnly" xml:space="preserve">
+    <value>'{0}' is a value inside '{1}'. Read and write '{1}' as a whole, in the form {{ name: value }}.</value>
+  </data>
+  <data name="RestApi_QueryMemberRequired" xml:space="preserve">
+    <value>'{0}' has more than one value. Specify one of them, in the form '{0}.name'.</value>
+  </data>
+  <data name="OpenApi_Members" xml:space="preserve">
+    <value>Only the values in the body change</value>
+  </data>
+  <data name="RestApi_QueryNotComparable" xml:space="preserve">
+    <value>The comparison '{1}' cannot be used with '{0}'.</value>
+  </data>
+  <data name="RestApi_QueryValueNotUsed" xml:space="preserve">
+    <value>The condition on '{0}' has an unused value. exists and notExists take neither value nor otherField; the others take only one of them.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldComparison" xml:space="preserve">
+    <value>Use otherField with equal, notEqual, lessThan, lessThanOrEqual, greaterThan or greaterThanOrEqual.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldType" xml:space="preserve">
+    <value>'{0}' and '{1}' have different types or cannot be compared with each other.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldPlace" xml:space="preserve">
+    <value>'{0}' and '{1}' cannot be compared. Compare two fields of the same record (or of the same row of a list), or a field of a child list (in field) with a field of the record that has the list (in otherField).</value>
+  </data>
+  <data name="RestApi_QuerySemanticSort" xml:space="preserve">
+    <value>Sorting by '{0}' needs a similar condition on it.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldFailed" xml:space="preserve">
+    <value>The database could not run the search. Make sure that the columns compared with otherField have the same type.</value>
   </data>
 </root>

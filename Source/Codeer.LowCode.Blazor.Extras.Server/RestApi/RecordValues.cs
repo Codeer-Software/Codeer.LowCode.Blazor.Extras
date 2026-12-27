@@ -34,14 +34,23 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         {
             if (data is FileFieldData file)
                 return file.FileGuid == null && file.Content == null && string.IsNullOrEmpty(file.FileName) ? null : new Dictionary<string, object?> { ["fileName"] = file.FileName, ["fileSize"] = file.FileSize };
+            if (FieldRules.IsMultiple(field)) return ModuleDataConverter.MemberValues(field, data, ToJson);
             var value = RawValue(data);
-            if (field is JsonFieldDesign) return ParseJson(value as string);
+            return field is JsonFieldDesign ? ParseJson(value as string) : ToJson(value, FieldRules.IsUtc(field));
+        }
+
+        /// <summary>1 つの値を JSON に出す形に。</summary>
+        public static object? ToJson(object? value, bool isUtc)
+        {
             return value switch
             {
                 DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 TimeOnly t => t.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
-                DateTime d => d.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture) + (FieldRules.IsUtc(field) ? "Z" : string.Empty),
+                DateTime d => d.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture) + (isUtc ? "Z" : string.Empty),
                 DateTimeOffset d => d.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture),
+                //JSON の数に書けない値
+                double d when !double.IsFinite(d) => null,
+                float d when !float.IsFinite(d) => null,
                 _ => value,
             };
         }
@@ -60,11 +69,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             }
         }
 
-        /// <summary>JSON の値を項目のデータに。型が違えば <see cref="FormatException"/> (Message は利用者に返す文言)。</summary>
-        public static FieldDataBase FromJson(FieldDesignBase field, JsonElement json)
+        /// <summary>JSON の値を、項目に入る 1 つの値に。型が違えば <see cref="FormatException"/> (Message は利用者に返す文言)。</summary>
+        /// <param name="type">値の型 (<see cref="FieldRules.ValueType"/> か、値を複数持つ項目の中の値の型)</param>
+        public static object? FromJson(FieldDesignBase field, Type? type, JsonElement json)
         {
-            var type = FieldRules.ValueType(field) ?? throw new FormatException(string.Format(Resources.RestApi_ReadOnly, field.Name));
-            return Create(field, json.ValueKind == JsonValueKind.Null ? null : Convert(field, type, json));
+            if (type == null) throw new FormatException(string.Format(Resources.RestApi_ReadOnly, field.Name));
+            return json.ValueKind == JsonValueKind.Null ? null : Convert(field, type, json);
         }
 
         /// <summary>値を入れた項目のデータを作る。</summary>
@@ -80,6 +90,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             if (type == typeof(string)) return json.ValueKind == JsonValueKind.String ? json.GetString()! : throw Type(Resources.RestApi_TypeString);
             if (type == typeof(bool)) return json.ValueKind is JsonValueKind.True or JsonValueKind.False ? json.GetBoolean() : throw Type(Resources.RestApi_TypeBoolean);
             if (type == typeof(decimal)) return json.ValueKind == JsonValueKind.Number && json.TryGetDecimal(out var number) ? number : throw Type(Resources.RestApi_TypeNumber);
+            if (FieldRules.IsNumber(type)) return (json.ValueKind == JsonValueKind.Number ? ParseNumber(type, json.GetRawText()) : null) ?? throw Type(FieldRules.IsInteger(type) ? Resources.RestApi_TypeInteger : Resources.RestApi_TypeNumber);
 
             var text = json.ValueKind == JsonValueKind.String ? json.GetString()! : string.Empty;
             return Parse(field, type, text);
@@ -94,6 +105,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             if (type == typeof(string)) return text;
             if (type == typeof(bool)) return bool.TryParse(text, out var b) ? b : throw Error(Resources.RestApi_TypeBoolean);
             if (type == typeof(decimal)) return decimal.TryParse(text, NumberStyles.Number & ~NumberStyles.AllowThousands, culture, out var n) ? n : throw Error(Resources.RestApi_TypeNumber);
+            if (FieldRules.IsNumber(type)) return ParseNumber(type, text) ?? throw Error(FieldRules.IsInteger(type) ? Resources.RestApi_TypeInteger : Resources.RestApi_TypeNumber);
             if (type == typeof(DateOnly)) return DateOnly.TryParseExact(text, "yyyy-MM-dd", culture, DateTimeStyles.None, out var d) ? d : throw Error("yyyy-MM-dd");
             if (type == typeof(TimeOnly))
                 return TimeOnly.TryParseExact(text, ["HH:mm:ss", "HH:mm", "HH:mm:ss.FFFFFFF"], culture, DateTimeStyles.None, out var t) ? t : throw Error("HH:mm:ss");
@@ -101,7 +113,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             {
                 try
                 {
-                    if (DateTimePattern().IsMatch(text)) return ModuleDataConverter.ParseDateTime(text, FieldRules.IsUtc(field));
+                    if (DateTimePattern().IsMatch(text)) return ModuleDataConverter.ParseDateTime(text, FieldRules.IsUtc(field, type));
                 }
                 catch (Exception e) when (e is FormatException or ArgumentOutOfRangeException) { }
                 throw Error("yyyy-MM-ddTHH:mm:ss, yyyy-MM-ddTHH:mm:ssZ, yyyy-MM-ddTHH:mm:ss+09:00");
@@ -110,6 +122,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             return match.Success && match.Groups[1].Success && DateTimeOffset.TryParse(text, culture, DateTimeStyles.None, out var offset) ? offset : throw Error("yyyy-MM-ddTHH:mm:ss+09:00");
 
             static FormatException Error(string expected) => new(string.Format(Resources.RestApi_InvalidType, expected));
+        }
+
+        //decimal でない数の型に。入りきらない数と、整数の型への小数は null (丸めて入れない)
+        static object? ParseNumber(Type type, string text)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            if (type == typeof(double)) return double.TryParse(text, NumberStyles.Float, culture, out var d) && double.IsFinite(d) ? d : null;
+            if (type == typeof(float)) return float.TryParse(text, NumberStyles.Float, culture, out var f) && float.IsFinite(f) ? f : null;
+            if (!decimal.TryParse(text, NumberStyles.Float, culture, out var number) || decimal.Truncate(number) != number) return null;
+            try { return System.Convert.ChangeType(number, type, culture); }
+            catch (OverflowException) { return null; }
         }
 
         [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})?$", RegexOptions.CultureInvariant)]
