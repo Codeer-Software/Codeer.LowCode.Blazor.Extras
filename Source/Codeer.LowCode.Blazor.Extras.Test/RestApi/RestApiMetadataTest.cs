@@ -586,6 +586,28 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "Item", 0, access, includesScreens: true), Does.Not.Contain("→ Order"));
         }
 
+        //判定したモジュールを数える
+        sealed class CountingAccess(IMetadataAccess access) : IMetadataAccess
+        {
+            public HashSet<string> Modules { get; } = [];
+            public Task<bool> CanReadAsync(ModuleDesign module) { Modules.Add(module.Name); return access.CanReadAsync(module); }
+            public Task<bool> CanWriteAsync(ModuleDesign module) { Modules.Add(module.Name); return access.CanWriteAsync(module); }
+            public Task<bool> CanReadAsync(ModuleDesign module, FieldDesignBase field) => access.CanReadAsync(module, field);
+            public Task<bool> CanWriteAsync(ModuleDesign module, FieldDesignBase field) => access.CanWriteAsync(module, field);
+        }
+
+        [Test]
+        public async Task AIの道具の説明は_関係するモジュールの権限だけを判定する()
+        {
+            var access = new CountingAccess(new MetadataAccess(OpenIO().AuthorizationChecker));
+            var text = await DesignDescriber.DescribeModuleAsync(Design, "Customer", 0, access, includesScreens: true);
+            Assert.That(text, Does.StartWith("# モジュール Customer"));
+            Assert.That(access.Modules, Does.Contain("Customer").And.Not.Contain("Every").And.Not.Contain("Order"));
+
+            //大文字小文字の違いでも引ける
+            Assert.That(await DesignDescriber.DescribeModuleAsync(Design, "customer", 0, access, includesScreens: true), Is.EqualTo(text));
+        }
+
         //文書の中のスキーマで検査する
         static EvaluationResults Evaluate(JsonElement document, string schema, JsonElement value)
         {

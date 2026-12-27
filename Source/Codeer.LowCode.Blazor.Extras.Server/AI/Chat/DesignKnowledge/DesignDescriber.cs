@@ -75,10 +75,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
         public static async Task<string?> DescribeModuleAsync(DesignData design, string moduleName, int maxScriptChars, IMetadataAccess access, bool includesScreens)
         {
             var builder = new AppMetadataBuilder(design, design.PageFrames, access, includesScreens);
-            var visible = new HashSet<string>();
-            foreach (var name in design.Modules.GetModuleNames())
-                if (design.Modules.Find(name) is { } e && await builder.IsVisibleAsync(e)) visible.Add(name);
-            var module = FindModule(design, moduleName, e => visible.Contains(e.Name));
+            ModuleDesign? module = null;
+            foreach (var e in FindModules(design, moduleName))
+            {
+                if (!await builder.IsVisibleAsync(e)) continue;
+                module = e;
+                break;
+            }
             if (module == null || await builder.DescribeAsync(module.Name) is not { } metadata) return null;
 
             //値を持つのに説明に無い項目は、読めないか、サーバーだけが使うもの。値を持たない部品 (ボタンなど) と保存されない項目は、画面を使う相手にだけ書く
@@ -86,16 +89,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge
             var hidden = new HashSet<string>();
             foreach (var field in module.Fields.Where(e => !fields.ContainsKey(e.Name)))
                 if (!includesScreens || FieldRules.HasColumn(field) || field is ModuleFieldDesign or IChildRecordsFieldDesign || metadata.CanRead && !await access.CanReadAsync(module, field)) hidden.Add(field.Name);
-            return DescribeModule(design, module, maxScriptChars, showDbNames: false, e => visible.Contains(e.Name), metadata, e => !hidden.Contains(e.Name));
+            return DescribeModule(design, module, maxScriptChars, showDbNames: false, isVisible: null, metadata, e => !hidden.Contains(e.Name));
         }
 
         static ModuleDesign? FindModule(DesignData design, string moduleName, Func<ModuleDesign, bool>? isVisible)
+            => FindModules(design, moduleName).FirstOrDefault(e => isVisible?.Invoke(e) != false);
+
+        //名前に当たるモジュール (同じ名前 → 大文字小文字の違い → 画面の呼び名の順)。先に当たれば残りのモジュールは読まない
+        static IEnumerable<ModuleDesign> FindModules(DesignData design, string moduleName)
         {
-            var modules = design.Modules.GetModuleNames().Select(design.Modules.Find).OfType<ModuleDesign>().Where(e => isVisible?.Invoke(e) != false).ToList();
-            //大文字小文字・画面の呼び名での寄せ
-            return modules.FirstOrDefault(e => e.Name == moduleName)
-                ?? modules.FirstOrDefault(e => string.Equals(e.Name, moduleName, StringComparison.OrdinalIgnoreCase))
-                ?? modules.FirstOrDefault(e => ModulePages.Title(design.PageFrames, e) == moduleName);
+            var names = design.Modules.GetModuleNames();
+            return names.Where(e => e == moduleName)
+                .Concat(names.Where(e => string.Equals(e, moduleName, StringComparison.OrdinalIgnoreCase)))
+                .Select(design.Modules.Find).OfType<ModuleDesign>()
+                .Concat(names.Select(design.Modules.Find).OfType<ModuleDesign>().Where(e => ModulePages.Title(design.PageFrames, e) == moduleName));
         }
 
         /// <summary>1 モジュールの詳細。見つからなければ null。</summary>
