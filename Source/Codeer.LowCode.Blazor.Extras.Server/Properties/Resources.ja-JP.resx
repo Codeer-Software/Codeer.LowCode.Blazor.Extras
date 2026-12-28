@@ -223,7 +223,7 @@
     <value>「{0}」に、「{1}」がこの値のレコードが 2 件以上あります。</value>
   </data>
   <data name="RestApi_LimitChanged" xml:space="preserve">
-    <value>sort を指定した一覧の続きでは limit を変えられません。{0} にしてください。</value>
+    <value>この一覧の続きでは limit を変えられません。{0} にしてください。</value>
   </data>
   <data name="RestApi_MethodNotAllowed" xml:space="preserve">
     <value>「{0}」では、この操作はできません。</value>
@@ -260,6 +260,15 @@
   </data>
   <data name="RestApi_QueryListRequired" xml:space="preserve">
     <value>値は、null を含まない、1 つ以上の要素を持つ配列で書いてください。</value>
+  </data>
+  <data name="RestApi_QueryTooManyConditions" xml:space="preserve">
+    <value>条件が多すぎます。1 つの要求に書ける項目の比較は {0} 個までです。</value>
+  </data>
+  <data name="RestApi_QueryTooManyValues" xml:space="preserve">
+    <value>値が多すぎます。1 つの要求に書ける値 (in / notIn / containsAll の配列の値と、意味検索の項目のキーワードの語) は、合わせて {0} 個までです。containsAll があると、名前の先頭の項目 (Tags.Name なら Tags) がそれと同じ条件について、条件の数と値の数の合計を、containsAll の値 1 つにつき 1 回ずつ余分に数えます。</value>
+  </data>
+  <data name="RestApi_ReadScopeRequired" xml:space="preserve">
+    <value>更新と upsert (と、版を書いた削除) は、送られた内容を今のレコードと比べるので、アクセストークンに {0} のスコープも要ります。</value>
   </data>
   <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
     <value>「{0}」は「{1}」には使えません。</value>

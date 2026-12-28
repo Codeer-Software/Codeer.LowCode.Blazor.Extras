@@ -314,6 +314,110 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await ListAsync("Order", "fields=Extra")).Status, Is.EqualTo(200));
         }
 
+        [Test]
+        public async Task 中身をDBの列に入れる添付は_一覧と子の行では書いたときだけ読む()
+        {
+            await ExecuteAsync("ALTER TABLE Blobs ADD COLUMN OwnerCode TEXT");
+            await ExecuteAsync("INSERT INTO Blobs (Id, FileName, Content, OwnerCode) VALUES (1, 'a.bin', x'010203', 'B'), (2, 'b.bin', x'0405', 'B')");
+            Design.Modules.Find("Blob")!.Fields.Add(new TextFieldDesign { Name = "OwnerCode", DbColumn = "OwnerCode" });
+            Design.Modules.Find("Code")!.Fields.Add(new ListFieldDesign { Name = "Files", SearchCondition = new SearchCondition("Blob") { Condition = Bind("OwnerCode.Value", "Id.Value") } });
+            var spy = new ReadSpy();
+            Interceptor = spy;
+
+            var list = await ListAsync("Blob");
+            Assert.That(list.Status, Is.EqualTo(200), list.ToString());
+            Assert.That(list.Json.GetProperty("records").EnumerateArray().Select(e => string.Join(",", e.GetProperty("fields").EnumerateObject().Select(x => x.Name))), Is.EqualTo(new[] { "OwnerCode", "OwnerCode" }));
+            var parent = await GetAsync("Code", "B");
+            Assert.That(parent.Status, Is.EqualTo(200), parent.ToString());
+            Assert.That(parent.Fields.GetProperty("Files").EnumerateArray().Select(e => e.GetProperty("fields").TryGetProperty("File", out _)), Is.EqualTo(new[] { false, false }));
+            Assert.That(spy.ContentCount("Blob", "File"), Is.EqualTo(0), "中身を読んでいない");
+
+            //fields に書けば返る。1 件の読み出しは、書かなくても返る
+            var named = await ListAsync("Blob", "fields=File");
+            Assert.That(named.Json.GetProperty("records").EnumerateArray().Select(e => e.GetProperty("fields").GetProperty("File").GetProperty("fileName").GetString()), Is.EqualTo(new[] { "a.bin", "b.bin" }), named.ToString());
+            var rows = await GetAsync("Code", "B", "Files.File");
+            Assert.That(rows.Fields.GetProperty("Files").EnumerateArray().Select(e => e.GetProperty("fields").GetProperty("File").GetProperty("fileName").GetString()), Is.EqualTo(new[] { "a.bin", "b.bin" }), rows.ToString());
+            Assert.That((await GetAsync("Blob", "1")).Fields.GetProperty("File").GetProperty("fileName").GetString(), Is.EqualTo("a.bin"));
+        }
+
+        [Test]
+        public async Task 条件の数と値の数には上限がある()
+        {
+            static string In(int count) => "{ \"field\": \"Title\", \"comparison\": \"in\", \"value\": [" + string.Join(",", Enumerable.Range(0, count).Select(e => "\"" + e + "\"")) + "] }";
+            static string Filter(string filter) => "{ \"filter\": " + filter + " }";
+            Assert.That((await QueryRecordsAsync("Order", Filter(In(1000)))).Status, Is.EqualTo(200));
+            Assert.That((await QueryRecordsAsync("Order", Filter(In(1001)))).Errors, Is.EqualTo(new[] { "filter[0]:invalid_query" }));
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{In(600)}, {In(600)}]"))).Errors, Is.EqualTo(new[] { "filter[1]:invalid_query" }), "値は要求の全部で数える");
+
+            const string leaf = """{ "field": "Title", "value": "机" }""";
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{string.Join(",", Enumerable.Repeat(leaf, 100))}]"))).Status, Is.EqualTo(200));
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{string.Join(",", Enumerable.Repeat(leaf, 101))}]"))).Errors, Is.EqualTo(new[] { "filter[100]:invalid_query" }));
+            Assert.That((await QueryRecordsAsync("Order", Filter($"{{ \"or\": [{string.Join(",", Enumerable.Repeat(leaf, 101))}] }}"))).Errors, Is.EqualTo(new[] { "filter[0].or[100]:invalid_query" }));
+
+            //containsAll のある一覧は、その一覧の条件と値を containsAll の値の数だけ余分に数える (値ごとの条件に展開され、同じ一覧のほかの条件がその数だけ複製される)
+            static string All(int count) => "{ \"field\": \"ReadOnlyItems.Kind\", \"comparison\": \"containsAll\", \"value\": [" + string.Join(",", Enumerable.Range(0, count).Select(e => "\"" + e + "\"")) + "] }";
+            static string ItemIn(int count) => In(count).Replace("\"Title\"", "\"ReadOnlyItems.Product\"");
+            Assert.That((await QueryRecordsAsync("Order", Filter(All(30)))).Status, Is.EqualTo(200), "30 + 30 × (1 + 30) = 960");
+            Assert.That((await QueryRecordsAsync("Order", Filter(All(31)))).Errors, Is.EqualTo(new[] { "filter:invalid_query" }), "31 + 31 × (1 + 31) = 1023");
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{All(2)}, {In(400)}]"))).Status, Is.EqualTo(200), "ほかの項目の条件は複製されないので掛けない: 402 + 2 × (1 + 2)");
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{All(2)}, {ItemIn(400)}]"))).Errors, Is.EqualTo(new[] { "filter:invalid_query" }), "同じ一覧の条件は掛ける: 402 + 2 × (2 + 402)");
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{ItemIn(400)}, {All(2)}]"))).Errors, Is.EqualTo(new[] { "filter:invalid_query" }), "書く順によらない");
+
+            //集計は、行を選ぶ集計の条件も合わせて数える
+            var aggregate = await AggregateAsync("Order", "{ \"measures\": [ { \"function\": \"count\" } ], \"filter\": " + In(600)
+                + ", \"withinGroupsOf\": { \"filter\": " + In(600) + ", \"groupBy\": [ { \"field\": \"Customer\" } ], \"measures\": [ { \"function\": \"count\" } ] } }");
+            Assert.That(aggregate.Errors, Is.EqualTo(new[] { "withinGroupsOf.filter[0]:invalid_query" }), aggregate.ToString());
+
+            (Options.MaxFilterConditions, Options.MaxFilterValues) = (1, 2);
+            Assert.That((await QueryRecordsAsync("Order", Filter(In(2)))).Status, Is.EqualTo(200));
+            Assert.That((await QueryRecordsAsync("Order", Filter(In(3)))).Errors, Is.EqualTo(new[] { "filter[0]:invalid_query" }));
+            Assert.That((await QueryRecordsAsync("Order", Filter($"[{leaf}, {leaf}]"))).Errors, Is.EqualTo(new[] { "filter[1]:invalid_query" }));
+        }
+
+        [TestCase("""[["机"]]""")]
+        [TestCase("""[{ "a": 1 }]""")]
+        [TestCase("""["机", ["椅子"]]""")]
+        public async Task 配列の中の配列とオブジェクトは値にならない(string value)
+        {
+            var reply = await QueryRecordsAsync("Order", "{ \"filter\": { \"field\": \"Title\", \"comparison\": \"in\", \"value\": " + value + " } }");
+            Assert.That((reply.Status, reply.Errors.Single()), Is.EqualTo((400, "filter[0]:invalid_query")), reply.ToString());
+        }
+
+        [Test]
+        public async Task 同じ項目を並びに2回書いても読める()
+        {
+            Assert.That(Titles((await ListAsync("Order", "sort=-Amount,Amount")).Json), Is.EqualTo(new[] { "棚", "机", "椅子" }), "先に書いた方で並ぶ");
+            var reply = await AggregateAsync("Order", new
+            {
+                groupBy = new object[] { new { field = "Customer" } },
+                measures = new object[] { new { function = "sum", field = "Amount" } },
+                sort = new object[] { new { target = "measure", index = 0, descending = true }, new { target = "measure", index = 0 } },
+            });
+            Assert.That(reply.Status, Is.EqualTo(200), reply.ToString());
+            Assert.That(reply.Json.GetProperty("groups").EnumerateArray().Select(e => e.GetProperty("key").GetProperty("Customer").GetString()), Is.EqualTo(new[] { "2", "1" }));
+        }
+
+        [Test]
+        public async Task limitを省いた続きは_始めたときの件数で続く()
+        {
+            //Id の無いモジュール (並びの指定が無くても、ページの番号で続く)
+            await ExecuteAsync("INSERT INTO LogLines VALUES ('a', NULL), ('b', NULL), ('c', NULL)");
+            Design.AddModule(Module("Line", "LogLines", Text("Name"), Text("Note")));
+            var first = await ListAsync("Line", "limit=2");
+            Assert.That(first.Status, Is.EqualTo(200), first.ToString());
+            Assert.That(first.Json.GetProperty("records").GetArrayLength(), Is.EqualTo(2));
+            var next = await ListAsync("Line", "cursor=" + Uri.EscapeDataString(Cursor(first.Json)!));
+            Assert.That(next.Status, Is.EqualTo(200), next.ToString());
+            Assert.That(next.Json.GetProperty("records").GetArrayLength(), Is.EqualTo(1));
+            Assert.That((await ListAsync("Line", "limit=3&cursor=" + Uri.EscapeDataString(Cursor(first.Json)!))).Errors, Is.EqualTo(new[] { "limit:invalid_query" }));
+
+            //Id の順に続く一覧も、省けば同じ件数
+            var byId = await ListAsync("Order", "limit=1");
+            var rest = await ListAsync("Order", "cursor=" + Uri.EscapeDataString(Cursor(byId.Json)!));
+            Assert.That(Titles(rest.Json), Is.EqualTo(new[] { "椅子" }), rest.ToString());
+            Assert.That(Cursor(rest.Json), Is.Not.Null);
+        }
+
         #endregion
     }
 }

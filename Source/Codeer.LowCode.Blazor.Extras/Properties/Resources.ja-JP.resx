@@ -2585,6 +2585,9 @@
   <data name="ApiClient_Failed" xml:space="preserve">
     <value>発行できませんでした。</value>
   </data>
+  <data name="ApiClient_SaveUnknown" xml:space="preserve">
+    <value>発行できたかを確かめられなかったので、秘密を表示できません。保存されていれば、前の秘密はもう使えません。この画面を開き直して、発行し直してください (発行済みなら「秘密を作り直す」)。</value>
+  </data>
   <data name="ApiClient_IssuedTitle" xml:space="preserve">
     <value>クライアント ID と秘密</value>
   </data>

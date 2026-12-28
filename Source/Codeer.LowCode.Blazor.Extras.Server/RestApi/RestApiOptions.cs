@@ -23,6 +23,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>集計で返すグループ数の上限。</summary>
         public int MaxGroups { get; set; } = 1000;
 
+        /// <summary>1 つの要求の条件 (filter。集計の withinGroupsOf の中も合わせる) に書ける、項目の比較の数の上限。超えたら 400。</summary>
+        public int MaxFilterConditions { get; set; } = 100;
+
+        /// <summary>
+        /// 1 つの要求の条件に書ける、配列の値 (in / notIn / containsAll) の数の合計の上限。超えたら 400。
+        /// 値は 1 つずつ SQL のパラメータになる。DB のパラメータの数の上限 (SQL Server は 2100) に収まる数にする。
+        /// 意味検索の項目のキーワードの語も、1 つずつ数える。containsAll があると、名前の先頭の項目 (Tags.Name なら Tags) がそれと同じ条件について、条件の数と値の数の合計を、containsAll の値 1 つにつき 1 回ずつ余分に数える
+        /// (値ごとの条件に展開され、同じ一覧のほかの条件がその数だけ複製される)。
+        /// </summary>
+        public int MaxFilterValues { get; set; } = 1000;
+
         /// <summary>batch に書ける操作の数の上限。</summary>
         public int MaxBatchOperations { get; set; } = 100;
 

@@ -80,6 +80,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         internal const string ApiClientClaim = "oauth_api_client";
         //クライアントの表示。トークンには入れず、要求を認証したときに付ける
         internal const string ClientDisplayClaim = "oauth_client_display";
+        //認可で実際に使った戻り先。設定から外したら、その戻り先で許可したトークンを止める (クライアントがほかの戻り先を持っていても)
+        internal const string RedirectUriClaim = "oauth_redirect_uri";
+        //認証を通したときのクライアント (トークンの口の処理へ持ち越す)
+        const string AuthenticatedClientProperty = "oauth_authenticated_client";
 
         static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
         const int MaxRegistrationBytes = 16 * 1024;
@@ -217,6 +221,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         internal static HttpContext Http(OpenIddictServerTransaction transaction)
             => transaction.GetHttpRequest()?.HttpContext ?? throw new InvalidOperationException("The OAuth server needs an HTTP request.");
 
+        internal static void SetAuthenticatedClient(OpenIddictServerTransaction transaction, OAuthClient client) => transaction.Properties[AuthenticatedClientProperty] = client;
+
+        static OAuthClient? GetAuthenticatedClient(OpenIddictServerTransaction transaction) => transaction.Properties.TryGetValue(AuthenticatedClientProperty, out var client) ? client as OAuthClient : null;
+
         static IDataProtectionProvider Protection(HttpContext http) => http.RequestServices.GetRequiredService<IDataProtectionProvider>();
 
         static void AttachMetadata(OpenIddictServerEvents.HandleConfigurationRequestContext context, OAuthServerState state)
@@ -291,11 +299,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
             //リフレッシュトークンは常に出す (要求に offline_access が無いクライアントでも、1 時間ごとにログインし直させない)
             context.SignIn(CreatePrincipal(userId, LoginPrincipal.GetDisplayName(login.Principal), LoginPrincipal.GetSessionStamp(login.Principal),
-                resourceUrls, scopes.Append(Scopes.OfflineAccess)));
+                resourceUrls, scopes.Append(Scopes.OfflineAccess), redirectUri: request.RedirectUri));
         }
 
         //トークンに入れるユーザー。守る口では Cookie と同じ形で読める (LoginPrincipal.GetUserId)
-        static ClaimsPrincipal CreatePrincipal(string userId, string displayName, string? sessionStamp, IEnumerable<string> resourceUrls, IEnumerable<string> scopes, OAuthRegisteredClient? actingClient = null)
+        static ClaimsPrincipal CreatePrincipal(string userId, string displayName, string? sessionStamp, IEnumerable<string> resourceUrls, IEnumerable<string> scopes, OAuthRegisteredClient? actingClient = null, string? redirectUri = null)
         {
             var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, ClaimTypes.Name, ClaimTypes.Role);
             identity.AddClaim(new Claim(Claims.Subject, userId));
@@ -304,6 +312,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if (!string.IsNullOrEmpty(sessionStamp)) identity.AddClaim(new Claim(LoginPrincipal.SessionStampClaimType, sessionStamp));
             if (actingClient?.Stamp is { } stamp) identity.AddClaim(new Claim(ApiClientClaim, stamp));
             else if (actingClient != null) identity.AddClaim(new Claim(ServiceAccountClaim, actingClient.ServiceAccount));
+            if (!string.IsNullOrEmpty(redirectUri)) identity.AddClaim(new Claim(RedirectUriClaim, redirectUri));
             identity.AddClaim(new Claim(FamilyClaim, Guid.NewGuid().ToString("N")));
             var principal = new ClaimsPrincipal(identity);
             principal.SetScopes(scopes);
@@ -324,6 +333,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if (principal == null || GetFamily(principal) is not { } family)
             {
                 context.Reject(Errors.InvalidGrant, "The token is not valid.");
+                return;
+            }
+            //認可で使った戻り先を設定から外したら、その認可コードもリフレッシュトークンも使えない
+            if (GetAuthenticatedClient(context.Transaction) is not { } client || !state.IsGrantAllowed(client, principal))
+            {
+                context.Reject(Errors.InvalidGrant, "The redirect_uri used for the authorization is no longer allowed.");
                 return;
             }
 
@@ -355,16 +370,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             }
 
             //認可コードは 1 回だけ、リフレッシュトークンも 1 回 (直後のやり直しは通す)。使い済みのものが来たら、どちらかが盗んだものなので、その認可から続くトークンを全部無効にする
-            var unused = context.Request.IsAuthorizationCodeGrantType()
-                ? await OAuthTokenStore.TryUseOnceAsync(http, "code", family, CodeLifetime)
-                : principal.GetClaim(RefreshIdClaim) is { Length: > 0 } refreshId && await state.Tokens.TryUseRefreshTokenAsync(http, refreshId, state.GetUtcNow(http));
-            if (!unused)
+            //次のリフレッシュトークンの番号。やり直しには最初に出した番号を付け直す (別の番号にすると、盗まれた系列が検知されないまま 2 本に分かれる)
+            string? nextRefreshId;
+            if (context.Request.IsAuthorizationCodeGrantType())
+                nextRefreshId = await OAuthTokenStore.TryUseOnceAsync(http, "code", family, CodeLifetime) ? Guid.NewGuid().ToString("N") : null;
+            else
+                nextRefreshId = principal.GetClaim(RefreshIdClaim) is { Length: > 0 } refreshId ? await state.Tokens.UseRefreshTokenAsync(http, refreshId, state.GetUtcNow(http)) : null;
+            if (nextRefreshId == null)
             {
                 await state.Tokens.RevokeFamilyAsync(http, family);
                 context.Reject(Errors.InvalidGrant, "The authorization code or refresh token has already been used.");
                 return;
             }
-            principal.SetClaim(RefreshIdClaim, Guid.NewGuid().ToString("N"));
+            principal.SetClaim(RefreshIdClaim, nextRefreshId);
         }
 
         //サーバー間連携 (client_credentials)。クライアントの認証は済んでいて、登録で決めたユーザーとして動く
@@ -375,6 +393,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if ((await state.FindClientAsync(http, context.Request.ClientId))?.Registered is not { ActsAsUser: true } registered)
             {
                 context.Reject(Errors.InvalidClient, "The client is not registered.");
+                return;
+            }
+            //認証の後に秘密を作り直されていたら、古い秘密で通った要求に新しい印のトークンを出さない
+            if (GetAuthenticatedClient(context.Transaction)?.Registered is not { } authenticated || authenticated.Stamp != registered.Stamp)
+            {
+                context.Reject(Errors.InvalidClient, "The client credentials are not valid.");
                 return;
             }
             var resources = state.FindRequestedResources(http.Request, context.Request);
@@ -584,12 +608,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         public bool IsSignInAllowed(OAuthClient client)
             => client.Registered != null ? client.RedirectUris.Length != 0 : client.RedirectUris.Any(IsAllowedRedirectUri);
 
-        /// <summary>発行済みのトークンの取り方を、そのクライアントに今も認めているか。</summary>
+        /// <summary>
+        /// 発行済みのトークンの取り方を、そのクライアントに今も認めているか。人が許可したトークンは、認可で使った戻り先を今も認めているか
+        /// (戻り先を持たないトークンは通さない)。
+        /// </summary>
         public bool IsGrantAllowed(OAuthClient client, ClaimsPrincipal principal)
             => principal.GetClaim(OAuthServer.ApiClientClaim) is { Length: > 0 } stamp ? stamp == client.Registered?.Stamp
                 : principal.GetClaim(OAuthServer.ServiceAccountClaim) is { Length: > 0 } serviceAccount
                 ? string.Equals(serviceAccount, client.Registered?.ServiceAccount, StringComparison.OrdinalIgnoreCase)
-                : IsSignInAllowed(client);
+                : principal.GetClaim(OAuthServer.RedirectUriClaim) is { Length: > 0 } redirectUri && client.HasRedirectUri(redirectUri) && IsAllowedRedirectUri(client, redirectUri);
 
         /// <summary>
         /// そのクライアントが動くユーザー。画面で登録したものはユーザーの Id で、設定に書いたものはサービスアカウントの名前で引く (引き方はジョブと同じ)。

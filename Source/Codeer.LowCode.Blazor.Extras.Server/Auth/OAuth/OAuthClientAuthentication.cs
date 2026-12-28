@@ -66,6 +66,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 }
             }
             request.ClientId = client.ClientId;
+            OAuthServer.SetAuthenticatedClient(context.Transaction, client);
             if (context.EndpointType != OpenIddictServerEndpointType.Token) return;
 
             if (request.IsClientCredentialsGrantType())

@@ -132,7 +132,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<(Plan, string)> PlanExistingAsync(ModuleDesign module, RecordOperation operation, string id)
             => operation.Method == RecordMethod.Delete
                 ? (await PlanDeleteAsync(module, operation, id), RecordWriteResult.Deleted)
-                : (await PlanUpdateAsync(module, operation, id, await ReadCurrentAsync(module, id, LinkedNames(module, [operation.Fields]))), RecordWriteResult.Updated);
+                : (await PlanUpdateAsync(module, operation, id, await ReadCurrentAsync(module, id, LinkedNames(module, [operation.Fields]), operation.Fields)), RecordWriteResult.Updated);
 
         static void ThrowIfInvalid(Plan plan)
         {
@@ -193,7 +193,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 ? RecordReader.IdCondition(module, (string)value)
                 : new FieldValueMatchCondition { SearchTargetVariable = field.Name + ".Value", Comparison = MatchComparison.Equal, Value = MultiTypeValue.Create(value) };
             var linked = LinkedNames(module, [operation.Fields]);
-            List<ModuleData> rows = condition == null ? [] : (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module, linked), LimitCount = module.MaxReadCount == 1 ? 1 : 2 }, 0)).Items;
+            var unreadFiles = UnreadFiles(module, [operation.Fields]);
+            List<ModuleData> rows = condition == null ? [] : (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module, linked, unreadFiles), LimitCount = module.MaxReadCount == 1 ? 1 : 2 }, 0)).Items;
             if (rows.Count > 1) throw new RecordException(StatusCodes.Status409Conflict, RecordErrorCodes.Duplicate, string.Format(Resources.RestApi_KeyNotUnique, module.Name, field.Name));
             //id も書かれていたら、キーで見つかったレコードのものであること
             if (operation.Id.Length > 0 && (rows.Count == 0 || ModuleDataValues.GetId(rows[0]) != operation.Id)) throw RecordException.Invalid("id", RecordErrorCodes.InvalidValue, Resources.RestApi_IdMismatch);
@@ -202,7 +203,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             {
                 //キーと違う値を書くと、次の同じ要求が別のレコードを足してしまう
                 if (operation.Fields.TryGetProperty(field.Name, out var sent) && !SameJson(sent, key)) throw RecordException.Invalid(field.Name, RecordErrorCodes.InvalidValue, Resources.RestApi_KeyMismatch);
-                await FillEmptyAsync(module, rows[0], linked);
+                await FillEmptyAsync(module, rows[0], linked, unreadFiles);
                 return (await PlanUpdateAsync(module, operation, ModuleDataValues.GetId(rows[0]), rows[0]), RecordWriteResult.Updated);
             }
             if (field.Name == SystemFieldNames.Id && field is not IdFieldDesign { IsManualInput: true, CompositeIdVariables.Count: 0 }) throw RecordException.RecordNotFound(module.Name, (string)value);
@@ -832,7 +833,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 
             if (id.Length > 0 && !IdFieldData.IsTemporaryId(id))
             {
-                var child = await FindCurrentAsync(module, id, LinkedNames(module, [row.Fields]));
+                var child = await FindCurrentAsync(module, id, LinkedNames(module, [row.Fields]), row.Fields);
                 if (child == null)
                 {
                     plan.Errors.Add(new RecordError(path, RecordErrorCodes.RecordNotFound, string.Format(Resources.RestApi_RecordNotFound, module.Name, id)));
@@ -928,7 +929,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var isReplaceAll = list.ReplaceMode == ListReplaceMode.All;
             var linked = LinkedNames(list.Module, rows.Select(e => e.Row.Fields));
             Dictionary<string, ModuleData>? existing = current == null ? [] : isReplaceAll ? await ReadAllRowsAsync(module, current, list, linked)
-                : await ReadRowsAsync(module, current, list, rows.Where(e => e.Row.Id != null).Select(e => e.Row.Id!).Distinct().ToList(), linked);
+                : await ReadRowsAsync(module, current, list, rows.Where(e => e.Row.Id != null).Select(e => e.Row.Id!).Distinct().ToList(), linked, rows.Select(e => e.Row.Fields));
             if (existing == null)
             {
                 //今の行の全部を読めない・見分けられないと、読まなかった行を知らせずに消すことになる
@@ -1331,27 +1332,44 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         #region 今の内容を読む
 
         //更新・削除の元にする、レコードの今の内容 (API が値を扱える項目の全部)
-        async Task<ModuleData> ReadCurrentAsync(ModuleDesign module, string id, List<string>? linked = null) => await FindCurrentAsync(module, id, linked ?? []) ?? throw RecordException.RecordNotFound(module.Name, id);
+        /// <param name="fields">要求に書かれた fields (削除では無い)</param>
+        async Task<ModuleData> ReadCurrentAsync(ModuleDesign module, string id, List<string>? linked = null, JsonElement fields = default)
+            => await FindCurrentAsync(module, id, linked ?? [], fields) ?? throw RecordException.RecordNotFound(module.Name, id);
 
-        async Task<ModuleData?> FindCurrentAsync(ModuleDesign module, string id, List<string> linked)
+        async Task<ModuleData?> FindCurrentAsync(ModuleDesign module, string id, List<string> linked, JsonElement fields)
         {
             var condition = RecordReader.IdCondition(module, id);
             if (condition == null) return null;
+            var unreadFiles = UnreadFiles(module, [fields]);
             ModuleData? row;
             try
             {
-                row = (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module, linked), LimitCount = 1 }, 0)).Items.FirstOrDefault();
+                row = (await io.GetListAsync(new SearchCondition(module.Name) { Condition = condition, SelectFields = CurrentFields(module, linked, unreadFiles), LimitCount = 1 }, 0)).Items.FirstOrDefault();
             }
             catch (Exception e) when (e is FormatException or OverflowException)
             {
                 return null;
             }
-            if (row != null) await FillEmptyAsync(module, row, linked);
+            if (row != null) await FillEmptyAsync(module, row, linked, unreadFiles);
             return row;
         }
 
-        List<string> CurrentFields(ModuleDesign module, List<string> linked)
-            => module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e)).Select(e => e.Name).Concat(_reader.ConditionFields(module)).Concat(linked).Distinct().ToList();
+        /// <param name="unreadFiles">今の値を読まない添付 (<see cref="UnreadFiles"/>)</param>
+        List<string> CurrentFields(ModuleDesign module, List<string> linked, HashSet<string> unreadFiles)
+            => module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e) && !unreadFiles.Contains(e.Name)).Select(e => e.Name).Concat(_reader.ConditionFields(module)).Concat(linked).Distinct().ToList();
+
+        /// <summary>
+        /// 中身を DB の列に入れる添付のうち、今の値を読まないもの。読むと中身までメモリに読むので、要るときだけ読む:
+        /// 要求に書かれた (今の値と比べる)・行を作り直す (新しい行に写す)・編集中の内容を保存に渡すモジュール。
+        /// </summary>
+        /// <param name="written">要求に書かれた fields (行ごと)</param>
+        /// <param name="recreates">読んだ行を作り直すことがある</param>
+        static HashSet<string> UnreadFiles(ModuleDesign module, IEnumerable<JsonElement> written, bool recreates = false)
+        {
+            if (recreates || UsesEditingData(module)) return [];
+            var sent = written.Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+            return module.Fields.OfType<FileFieldDesign>().Where(e => FieldRules.IsDbContent(e) && !sent.Any(x => x.TryGetProperty(e.Name, out _))).Select(e => e.Name).ToHashSet();
+        }
 
         bool IsCurrentField(FieldDesignBase field)
             => field is not PasswordFieldDesign && (field is OptimisticLockingFieldDesign { DbColumn.Length: > 0 }
@@ -1360,7 +1378,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 || ChildRecords.Of(design, field) is { IsDataOwner: true });
 
         //値が空の項目は行に載っていないので、空の値を足す (読む権限が無くて落とされた項目には足さない)
-        async Task FillEmptyAsync(ModuleDesign module, ModuleData row, List<string> linked)
+        async Task FillEmptyAsync(ModuleDesign module, ModuleData row, List<string> linked, HashSet<string> unreadFiles)
         {
             if (linked.Count > 0)
             {
@@ -1370,15 +1388,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 foreach (var name in linked.Except(_reader.ConditionFields(module)).ToList()) row.Fields.Remove(name);
             }
 
-            var missing = module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e) && !row.Fields.ContainsKey(e.Name)).ToList();
+            //読まなかった添付には足さない (空の添付として扱わせない)
+            var missing = module.Fields.Where(e => !e.Name.Contains('.') && IsCurrentField(e) && !unreadFiles.Contains(e.Name) && !row.Fields.ContainsKey(e.Name)).ToList();
             var denied = await _reader.FindDeniedAsync(module, row, missing.Select(e => e.Name).ToList());
             foreach (var field in missing.Where(e => !denied.Contains(e.Name))) row.Fields[field.Name] = FieldRules.EmptyData(field);
         }
 
         //一覧の行のうち、この親の行を Id で読む
-        async Task<Dictionary<string, ModuleData>> ReadRowsAsync(ModuleDesign module, ModuleData parent, ChildRecords list, List<string> ids, List<string> linked)
+        async Task<Dictionary<string, ModuleData>> ReadRowsAsync(ModuleDesign module, ModuleData parent, ChildRecords list, List<string> ids, List<string> linked, IEnumerable<JsonElement> written)
         {
             var rows = new Dictionary<string, ModuleData>();
+            var unreadFiles = UnreadFiles(list.Module, written, recreates: list.ReplaceMode != ListReplaceMode.None);
             var limit = Math.Min(100, list.Module.MaxReadCount ?? 100);
             foreach (var chunk in ids.Chunk(limit))
             {
@@ -1387,13 +1407,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 var condition = await _reader.CreateChildConditionAsync(module, parent, list);
                 var byId = idConditions.Count == 1 ? idConditions[0] : MultiMatchCondition.Or(idConditions.ToArray());
                 condition.Condition = condition.Condition == null ? byId : MultiMatchCondition.And(condition.Condition, byId);
-                condition.SelectFields = CurrentFields(list.Module, linked);
+                condition.SelectFields = CurrentFields(list.Module, linked, unreadFiles);
                 condition.LimitCount = limit;
                 try
                 {
                     foreach (var row in (await io.GetListAsync(condition, 0)).Items)
                     {
-                        await FillEmptyAsync(list.Module, row, linked);
+                        await FillEmptyAsync(list.Module, row, linked, unreadFiles);
                         rows[ModuleDataValues.GetId(row)] = row;
                     }
                 }
@@ -1409,11 +1429,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<Dictionary<string, ModuleData>?> ReadAllRowsAsync(ModuleDesign module, ModuleData parent, ChildRecords list, List<string> linked)
         {
             var condition = await _reader.CreateChildConditionAsync(module, parent, list);
-            condition.SelectFields = CurrentFields(list.Module, linked);
+            //行を作り直すので、添付の中身も読む
+            condition.SelectFields = CurrentFields(list.Module, linked, []);
             condition.LimitCount = ReplaceLimit(list);
             var page = await io.GetListAsync(condition, 0);
             if (page.TotalCount > page.Items.Count) return null;
-            foreach (var row in page.Items) await FillEmptyAsync(list.Module, row, linked);
+            foreach (var row in page.Items) await FillEmptyAsync(list.Module, row, linked, []);
             //Id の無い行は、キーが空の 1 つにまとまる
             return page.Items.GroupBy(ModuleDataValues.GetId).ToDictionary(e => e.Key, e => e.First());
         }
@@ -1421,7 +1442,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<bool> HasRowsAsync(ModuleDesign module, ModuleData parent, ChildRecords list)
         {
             var condition = await _reader.CreateChildConditionAsync(module, parent, list);
-            condition.SelectFields = CurrentFields(list.Module, []);
+            condition.SelectFields = CurrentFields(list.Module, [], UnreadFiles(list.Module, []));
             condition.LimitCount = 1;
             try
             {

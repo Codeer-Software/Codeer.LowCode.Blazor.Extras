@@ -169,6 +169,43 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That(state.IsAllowedRedirectUri("http://user@localhost/cb"), Is.False);
         }
 
+        //戻り先をいくつも登録したクライアント: 残っている戻り先があっても、外した戻り先で許可したトークンは止まる
+        [Test]
+        public async Task 認可で使った戻り先を設定から外すとその戻り先で取ったトークンだけが使えなくなる()
+        {
+            var registered = await SendAsync(HttpMethod.Post, "connect/register",
+                new StringContent(JsonSerializer.Serialize(new { client_name = "Multi", redirect_uris = new[] { "http://localhost/cb", Callback } }), Encoding.UTF8, "application/json"));
+            var clientId = (await JsonAsync(registered)).GetProperty("client_id").GetString()!;
+            await SendAsync(HttpMethod.Get, "test-login?user=u1");
+            async Task<(string Access, string Refresh)> TokensAsync(string redirect)
+            {
+                var (verifier, challenge) = Pkce();
+                var response = await CodeTokenAsync(clientId, await AuthorizeAsync(clientId, challenge, redirect), verifier, redirect);
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+                var token = await JsonAsync(response);
+                return (token.GetProperty("access_token").GetString()!, token.GetProperty("refresh_token").GetString()!);
+            }
+            var web = await TokensAsync(Callback);
+            var local = await TokensAsync("http://localhost:3118/cb");
+
+            //監査の表示のホストは、登録した最初の戻り先ではなく、認可で使った戻り先
+            async Task<string> ClientAsync(string access) => (await (await SendAsync(HttpMethod.Get, "mcp", bearer: access)).Content.ReadAsStringAsync()).Split('|').Last();
+            Assert.That(await ClientAsync(web.Access), Is.EqualTo("Multi (client.test)"));
+            Assert.That(await ClientAsync(local.Access), Is.EqualTo("Multi (localhost)"));
+
+            //更新しても、認可で使った戻り先を引き継ぐ
+            var refreshed = await JsonAsync(await RefreshAsync(clientId, web.Refresh));
+            var refreshedAccess = refreshed.GetProperty("access_token").GetString()!;
+            Assert.That(await ClientAsync(refreshedAccess), Is.EqualTo("Multi (client.test)"));
+
+            _app.Services.GetRequiredService<OAuthServerState>().Settings.RedirectUris = [];
+            foreach (var access in new[] { web.Access, refreshedAccess }) Assert.That(await CallAsync(access), Is.EqualTo(HttpStatusCode.Unauthorized));
+            await AssertErrorAsync(await RefreshAsync(clientId, refreshed.GetProperty("refresh_token").GetString()!), "invalid_grant");
+            //残っている戻り先で許可したトークンはそのまま
+            Assert.That(await CallAsync(local.Access), Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await RefreshAsync(clientId, local.Refresh)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
         [Test]
         public async Task 同意のトークンが無い許可と別の要求の同意のトークンは同意画面に戻る()
         {

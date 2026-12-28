@@ -264,17 +264,26 @@
   "UserWriteCondition": {
     "ModuleName": "AppUser",
     "Condition": {
-      "SearchTargetVariable": "Id.Value",
+      "SearchTargetVariable": "Role.Value",
       "Comparison": "Equal",
       "Value": {
-        "Value": "__nobody__",
+        "Value": "管理者",
         "TypeFullName": "Codeer.LowCode.Blazor.Repository.StringValue"
       },
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.FieldValueMatchCondition"
     }
   },
   "UserReadCondition": {
-    "ModuleName": ""
+    "ModuleName": "AppUser",
+    "Condition": {
+      "SearchTargetVariable": "Role.Value",
+      "Comparison": "Equal",
+      "Value": {
+        "Value": "管理者",
+        "TypeFullName": "Codeer.LowCode.Blazor.Repository.StringValue"
+      },
+      "TypeFullName": "Codeer.LowCode.Blazor.Repository.Match.FieldValueMatchCondition"
+    }
   },
   "DataWriteCondition": {
     "ModuleName": ""

@@ -36,9 +36,11 @@
 
 1. 登録の画面を作る
    - デザイナ: メニュー Tools > API クライアントのセットアップ
-   - CLI (headless): `"<デザイナexeのパス>" api-client-setup "<projectDir>" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-module AppUser] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "<path.sql>"]`
+   - CLI (headless): `"<デザイナexeのパス>" api-client-setup "<projectDir>" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "<path.sql>"]`
+   - 動くユーザーのリンク先は、アプリ設定 (app.clprj) のログインユーザーのモジュール (`CurrentUserModuleDesignName`)。選べない。未設定ならエラーになるので、先に設定する
 2. **DDL は自動実行されない**。`--ddl-out` に書き出し、`sql` CLI で流してテーブルを作る
-3. 登録できる人を管理者だけに絞る (生成したモジュールの `UserWriteCondition`)。このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れる
+3. 登録できる人を管理者だけに絞る (生成したモジュールの `UserWriteCondition`)。このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れる。
+   読める人も同じ条件で絞る (`UserReadCondition`)。`--admin-field` を指定すれば両方に入る。省いたときは、誰も登録できず全員が読める状態なので、両方に管理者の条件を入れる
 4. `designcheck` を実行する
 5. 口の有効化をユーザーに伝える (上の分担)
 
@@ -107,8 +109,9 @@ var created = await ReadAsync(await http.PostAsJsonAsync(records, new { fields =
 var id = created["id"]!.ToString();
 Console.WriteLine($"登録した Id: {id}");
 
-// ---- 4. 更新する (変える項目だけ送る)
-await ReadAsync(await http.PatchAsJsonAsync($"{records}/{id}", new { fields = new Dictionary<string, object> { ["Title"] = "APIから変更" } }));
+// ---- 4. 更新する (変える項目だけ送る)。楽観ロックのあるモジュールでは、登録の応答 (か、読んだレコード) の version を付ける
+var version = created["version"]?.ToString();   // 楽観ロックの無いモジュールでは応答に無い (null のまま送ってよい)
+await ReadAsync(await http.PatchAsJsonAsync($"{records}/{id}", new { version, fields = new Dictionary<string, object> { ["Title"] = "APIから変更" } }));
 
 // 失敗したら、サーバーが返した理由を付けて例外にする
 static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
@@ -118,6 +121,8 @@ static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
     return JsonNode.Parse(body)!;
 }
 ```
+
+楽観ロックのあるモジュールの更新には、読んだときの版が要る (無ければ 428)。本文の `version` か `If-Match` ヘッダーに書く。楽観ロックの無いモジュールでは省ける。削除 (`DELETE`) の版は `If-Match` ヘッダーだけ (本文は読まない)。
 
 トークンには期限がある (応答の `expires_in` 秒)。401 になったら取り直す。書き込みが 403 になるのは、「書き込みを許す」がオフ・ホストの `Scopes` に `data.write` が無い・動くユーザーに権限が無い、のどれか。
 
@@ -180,5 +185,5 @@ foreach (var text in result.Content.OfType<TextContentBlock>()) Console.WriteLin
 ## 仕様の全文
 
 - [レコード API](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras/blob/main/docs/RestApi.md): 値の書き方・条件・集計・楽観ロック・添付・誤りの形
-- [MCP サーバー](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras/blob/main/docs/McpServer.md): 道具・業務の説明の渡し方
+- [MCP サーバー](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras/blob/main/docs/McpServer.md): 道具・業務の説明の渡し方・ホストの結線
 - [認可サーバー](https://github.com/Codeer-Software/Codeer.LowCode.Blazor.Extras/blob/main/docs/OAuthServer.md): 結線・設定・トークン

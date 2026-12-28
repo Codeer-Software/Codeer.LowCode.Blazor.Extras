@@ -28,12 +28,19 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public Dictionary<string, RecordSelection> Records { get; } = [];
 
         /// <summary>値の項目の全部。withRecords なら子の一覧と埋め込みも (その先は値の項目だけ)。</summary>
-        public static RecordSelection All(DesignData design, ModuleDesign module, bool withRecords, bool isOwnedRow = false)
+        /// <param name="withFileContent">
+        /// 中身を DB の列に入れる添付も入れる。この添付は、読むと行ごとに中身までメモリに読む (応答に出すのは名前と大きさだけ) ので、
+        /// 1 件の読み出しのレコード自身でだけ入れる。一覧・子の行・埋め込みでは、fields に書かれたときだけ読む
+        /// </param>
+        public static RecordSelection All(DesignData design, ModuleDesign module, bool withRecords, bool isOwnedRow = false, bool withFileContent = false)
         {
             var selection = new RecordSelection();
             foreach (var field in module.Fields.Where(e => !e.Name.Contains('.')))
             {
-                if (FieldRules.IsReadable(module, field, isOwnedRow)) selection.Values.Add(field.Name);
+                if (FieldRules.IsReadable(module, field, isOwnedRow))
+                {
+                    if (withFileContent || field is not FileFieldDesign file || !FieldRules.IsDbContent(file)) selection.Values.Add(field.Name);
+                }
                 else if (withRecords && RecordModule(design, field) is { } target) selection.Records[field.Name] = All(design, target.Module, withRecords: false, target.IsOwned);
             }
             return selection;

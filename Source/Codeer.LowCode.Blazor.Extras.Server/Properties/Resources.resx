@@ -223,7 +223,7 @@
     <value>More than one record of '{0}' has this value in '{1}'.</value>
   </data>
   <data name="RestApi_LimitChanged" xml:space="preserve">
-    <value>limit cannot be changed while paging with sort. Use {0}.</value>
+    <value>limit cannot be changed while reading the next page of this list. Use {0}.</value>
   </data>
   <data name="RestApi_MethodNotAllowed" xml:space="preserve">
     <value>This operation is not allowed for '{0}'.</value>
@@ -260,6 +260,15 @@
   </data>
   <data name="RestApi_QueryListRequired" xml:space="preserve">
     <value>The value must be an array with at least one element, without null.</value>
+  </data>
+  <data name="RestApi_QueryTooManyConditions" xml:space="preserve">
+    <value>Too many conditions. A request can contain at most {0} field comparisons.</value>
+  </data>
+  <data name="RestApi_QueryTooManyValues" xml:space="preserve">
+    <value>Too many values. A request can contain at most {0} values in total (the array values of in / notIn / containsAll and the keywords for a semantic search field). With containsAll, the number of conditions plus their values whose field name starts with the same first field (Tags for Tags.Name) is counted once more for each containsAll value.</value>
+  </data>
+  <data name="RestApi_ReadScopeRequired" xml:space="preserve">
+    <value>Update and upsert (and delete with a version) compare the request with the current record, so the access token also needs the '{0}' scope.</value>
   </data>
   <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
     <value>'{0}' cannot be calculated for '{1}'.</value>

@@ -14,10 +14,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
         /// <summary>
         /// 監査に残す表示。自分で登録したクライアントの名前は誰でも名乗れるので、設定で認めた戻り先のホストを添える (前もって登録したクライアントの ID と紛れない)。
+        /// ホストは認可で実際に使った戻り先のもの (戻り先をいくつも登録したクライアントがある)。
         /// </summary>
-        public string Display => Registered != null ? ClientId : string.IsNullOrWhiteSpace(Name) ? RedirectHost : $"{Name} ({RedirectHost})";
+        public string GetDisplay(string? redirectUri)
+        {
+            if (Registered != null) return ClientId;
+            var host = HostOf(redirectUri);
+            return string.IsNullOrWhiteSpace(Name) ? host : $"{Name} ({host})";
+        }
 
-        string RedirectHost => Uri.TryCreate(RedirectUris.FirstOrDefault(), UriKind.Absolute, out var uri) ? uri.Host : string.Empty;
+        string RedirectHost => HostOf(RedirectUris.FirstOrDefault());
+
+        static string HostOf(string? uri) => Uri.TryCreate(uri, UriKind.Absolute, out var parsed) ? parsed.Host : string.Empty;
 
         /// <summary>認可要求の戻り先が登録したものか。PC の中に戻る URL はポートを見ない (クライアントが空いているポートを毎回選ぶ)。</summary>
         public bool HasRedirectUri(string? redirectUri)

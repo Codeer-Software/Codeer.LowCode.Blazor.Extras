@@ -29,12 +29,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             => await UseAsync(http, $"oauth.{kind}.{Hash(id)}", DateTimeOffset.UtcNow, lifetime + Margin) == null;
 
         /// <summary>
-        /// リフレッシュトークンを使う。使い済みなら、最初に使ってから <see cref="RefreshTokenReuseLeeway"/> 以内だけ true。
+        /// リフレッシュトークンを使い、次のリフレッシュトークンの番号を返す。使い済みなら、最初に使ってから <see cref="RefreshTokenReuseLeeway"/> 以内だけ、
+        /// 最初の使用で決めた番号を返す (やり直しで出すトークンも同じ番号 = 片方を使った後のもう片方は再使用になる)。それ以外は null。
         /// </summary>
-        public async Task<bool> TryUseRefreshTokenAsync(HttpContext http, string id, DateTimeOffset now)
+        public async Task<string?> UseRefreshTokenAsync(HttpContext http, string id, DateTimeOffset now)
         {
-            var usedAt = await UseAsync(http, "oauth.refresh." + Hash(id), now, refreshTokenLifetime + Margin);
-            return usedAt == null || now - usedAt.Value <= RefreshTokenReuseLeeway;
+            var next = Guid.NewGuid().ToString("N");
+            var used = await UseAsync(http, "oauth.refresh." + Hash(id), now, refreshTokenLifetime + Margin, next);
+            if (used == null) return next;
+            var (usedAt, first) = used.Value;
+            return first.Length != 0 && now - usedAt <= RefreshTokenReuseLeeway ? first : null;
         }
 
         /// <summary>系列 (1 回の認可から続くトークン全部) を無効にする。</summary>
@@ -46,8 +50,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
         static string FamilyKey(string family) => "oauth.revoked." + Hash(family);
 
-        //初めて使うなら使った時刻を書いて null、使い済みなら最初に使った時刻
-        static async Task<DateTimeOffset?> UseAsync(HttpContext http, string key, DateTimeOffset now, TimeSpan lifetime)
+        //初めて使うなら使った時刻 (と添える値) を書いて null、使い済みなら最初に使った時刻と、そのとき添えた値
+        static async Task<(DateTimeOffset At, string Value)?> UseAsync(HttpContext http, string key, DateTimeOffset now, TimeSpan lifetime, string value = "")
         {
             var cache = GetCache(http.RequestServices);
             var gate = _locks[(uint)key.GetHashCode() % _locks.Length];
@@ -56,8 +60,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             {
                 var used = await cache.GetAsync(key);
                 //読めない記録は「ずっと前に使った」とみなす
-                if (used != null) return used.Length == sizeof(long) ? DateTimeOffset.FromUnixTimeMilliseconds(BitConverter.ToInt64(used)) : DateTimeOffset.MinValue;
-                await SetAsync(cache, key, BitConverter.GetBytes(now.ToUnixTimeMilliseconds()), lifetime);
+                if (used != null)
+                {
+                    return used.Length >= sizeof(long)
+                        ? (DateTimeOffset.FromUnixTimeMilliseconds(BitConverter.ToInt64(used, 0)), Encoding.UTF8.GetString(used, sizeof(long), used.Length - sizeof(long)))
+                        : (DateTimeOffset.MinValue, string.Empty);
+                }
+                await SetAsync(cache, key, [.. BitConverter.GetBytes(now.ToUnixTimeMilliseconds()), .. Encoding.UTF8.GetBytes(value)], lifetime);
                 return null;
             }
             finally

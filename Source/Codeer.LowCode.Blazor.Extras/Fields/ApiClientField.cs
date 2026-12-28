@@ -99,11 +99,12 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                 var credential = ApiClientCredential.Create(clientId);
                 _issuing = new ApiClientFieldData { SecretHash = credential.SecretHash };
                 await ClientIdField.SetValueAsync(credential.ClientId);
-                if (await Module.SubmitAsync() != true)
+                if (!await SubmitAsync())
                 {
                     //変更の無い状態に戻す (値を入れ直すと、空が長さ 0 の文字になって次の保存に載り、一意制約に当たる)
                     await ClientIdField.InitializeDataAsync(new TextFieldData { Value = before });
-                    await Services.UIService.NotifyError(Properties.Resources.ApiClient_Failed);
+                    //保存が通った後の読み直しの失敗も、ここに来る。そのときは前の秘密がもう使えないので、「失敗」ではなく発行し直しを案内する
+                    await Services.UIService.NotifyError(Properties.Resources.ApiClient_SaveUnknown);
                     return false;
                 }
                 Issued = credential;
@@ -114,6 +115,20 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
                 _issuing = null;
                 IsBusy = false;
                 NotifyStateChanged();
+            }
+        }
+
+        //保存が通ったかは、本体の戻り値からは分からない (サーバーが断った・通信の失敗・保存の後の読み直しの失敗が、どれも false)。
+        //保存の後の読み直しが通信に失敗したときは例外で返るので、それも同じに扱う
+        async Task<bool> SubmitAsync()
+        {
+            try
+            {
+                return await Module!.SubmitAsync() == true;
+            }
+            catch
+            {
+                return false;
             }
         }
 

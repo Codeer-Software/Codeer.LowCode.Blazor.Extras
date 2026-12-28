@@ -41,8 +41,9 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
     ///
     /// api-client-setup:
     ///   &lt;designer.exe&gt; api-client-setup "&lt;projectDir&gt;" [--module-name ApiClient] [--table api_clients] [--data-source &lt;name&gt;]
-    ///     [--user-module AppUser] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "&lt;path.sql&gt;"]
+    ///     [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "&lt;path.sql&gt;"]
     ///   (API・MCP につなぐプログラムの登録のモジュールと、テーブル作成 DDL を生成するだけ。
+    ///    動くユーザーのリンク先は、アプリ設定のログインユーザーのモジュール (選べない。未設定ならエラー)。
     ///    --admin-field を省くと、UserWriteCondition を設定し直すまで誰も登録できない)
     ///
     /// --user-name-field の既定は UserModuleFields.DefaultDisplayNameField (Name があればそれ、無ければログインアカウント契約の DisplayName の役割)。
@@ -207,7 +208,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         {
             if (args.Length < 2)
             {
-                Console.Error.WriteLine($"usage: {ApiClientVerb} \"<projectDir>\" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-module AppUser] [--admin-field <BooleanField>] ...");
+                Console.Error.WriteLine($"usage: {ApiClientVerb} \"<projectDir>\" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--admin-field <BooleanField>] ...");
                 return 2;
             }
             var projectDir = Path.GetFullPath(args[1]);
@@ -215,14 +216,15 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
 
             var designData = LoadDesignData(projectDir);
             var (dataSourceName, dataSourceType) = ResolveDataSource(projectDir, named.GetValueOrDefault("--data-source"));
+            var userModule = ApiClientSetupService.GetLoginUserModule(designData);
 
             var options = new ApiClientSetupOptions
             {
                 ModuleName = named.GetValueOrDefault("--module-name", "ApiClient"),
                 TableName = named.GetValueOrDefault("--table", "api_clients"),
                 DataSourceName = dataSourceName,
-                UserModuleName = named.GetValueOrDefault("--user-module", SetupUi.CurrentUserModuleName(designData)),
-                UserDisplayNameField = named.GetValueOrDefault("--user-name-field", UserModuleFields.DefaultDisplayNameField(designData, named.GetValueOrDefault("--user-module"))),
+                UserModuleName = userModule.Name,
+                UserDisplayNameField = named.GetValueOrDefault("--user-name-field", UserModuleFields.DefaultDisplayNameField(userModule)),
                 AdminField = named.GetValueOrDefault("--admin-field", string.Empty),
                 AddPageFrameLink = !args.Contains("--no-pageframe"),
             };

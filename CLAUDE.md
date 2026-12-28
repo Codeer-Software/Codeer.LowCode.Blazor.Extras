@@ -393,7 +393,7 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(HttpContext)` が接続したユーザーの権限で動く道具 (`ModuleDataMcpTool` = `AIFunction` + Title / IsReadOnly / IsDestructive の印) を返す (結果は文字列のまま返す。JSON の文字列として包むと引用符とエスケープが付く)。書く道具 (`RecordWriteTools`) は data.write のスコープがある接続にだけ入れ、中身はレコード API の `RecordWriter`。Controller を通らないので監査は道具の呼び出しごとに自分で二段に書く (`AuditLog/AuditOperation` = ミドルウェアと共用)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function, options)` で道具にする)
 - **業務の説明**: `documents` (AI チャットの補足文書と同じ `AIChatDocument`) → `GetInstructions` に全文か抜粋 + 道具 `read_document`
 - **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
-  - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける
+  - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける (認可で実際に使った戻り先。人が許可したトークンはその戻り先をクレーム `oauth_redirect_uri` で持ち、設定から外すとその戻り先で取ったトークンだけが止まる = `IsGrantAllowed`)
   - 画面で登録 = `ApiClientStore` (下の ApiClientField)。`FindClientAsync` は 設定 → `cli_` の ID なら登録の表 → 自分で登録 の順に探す。行は要求のたびに読み、トークンに入れた印 (秘密のハッシュ + 動くユーザー) と照合する (停止・削除・作り直し・ユーザー変更が発行済みのトークンにも効く)
   - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
   - スコープと resource も自前 (`FindRequestedResources` / `IssuedScopes`)。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
@@ -407,9 +407,10 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **機能**: 1 行 = 1 つのプログラム (名前・動くユーザー・書き込みを許す・有効) のモジュールに置く。発行のボタンが ID と秘密を作り、通常の保存で ID と秘密の SHA-256 だけを送る (権限はモジュールの条件がそのまま効く・専用の入口は無い)。秘密は成功した直後のダイアログで 1 回だけ出す
 - **ID を TextField にしている理由**: 書き込み専用の列を持つフィールドは、フィールドごと読み出しに出ない (`SelectSqlCreator` がフィールド単位で外す)。同じフィールドに ID も持たせると、開き直した画面が発行済みと分からず ID を作り直す
 - **発行済みかは押したときに保存済みの行を読んで決める** (`ReadClientIdAsync`)。画面に ID を置いていない・開いた後にほかの画面で発行した行でも ID を変えないため。新規の行に写ってきた ID は使わない
+- **保存が false・例外のときは「発行できたか分からない」と案内する** (`ApiClient_SaveUnknown`)。本体の `Module.SubmitAsync` は、サーバーが断った・通信の失敗・保存の後の読み直しの失敗を区別せずに false (読み直しの通信の失敗は例外) で返す。保存されていれば前の秘密はもう使えない
 - **サーバー**: `Auth/OAuth/ApiClientStore` が表を直接読む (トークンを出すときは利用者がまだいない)。論理削除の条件・SQL の方言は `LoginAccountStore` と共用。置いたモジュールが 2 つ以上なら、画面で登録したプログラムだけを例外で止める (ほかのつなぎ方は止めない)
 - **守り**: このモジュールに書ける人は好きなユーザーとして動くプログラムを作れる → UserWriteCondition が空ならデザインチェックのエラー (`:3`)、セットアップの既定は誰も満たさない条件
-- **セットアップ** (`Setup/ApiClientSetupService` / `ApiClientSetupWindow` / CLI `api-client-setup`): テンプレート = Example の `ApiClient.mod.json` + `.mod.cs`。クライアント ID の一意制約は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
+- **セットアップ** (`Setup/ApiClientSetupService` / `ApiClientSetupWindow` / CLI `api-client-setup`): テンプレート = Example の `ApiClient.mod.json` + `.mod.cs`。動くユーザーのリンク先はログインユーザーのモジュール (`CurrentUserModuleDesignName`) だけ (選ばせない。未設定・違うモジュールなら書く前に例外)。登録できる人・読める人の条件はテンプレートのものを使わず `Run` が書く (管理者の項目があれば UserWriteCondition と UserReadCondition の両方・無ければ書く方だけ「誰も満たさない」。Example 自身は Role が管理者の人)。クライアント ID の一意制約は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
 - **ファイル**: `Designs/ApiClientFieldDesign.cs`, `Data/ApiClientFieldData.cs`, `Fields/ApiClientField.cs` (`ApiClientCredential` 同居), `Components/ApiClientFieldComponent.razor`, `Components/ApiClientCredentialView.razor`
 - **テスト**: `Extras.Test/Auth/ApiClientFieldTest` (発行からトークン・口まで。PostgreSQL は環境変数 `API_CLIENT_PG_CONNECTION` があるとき)・`Setup/ApiClientSetupServiceTest`
 

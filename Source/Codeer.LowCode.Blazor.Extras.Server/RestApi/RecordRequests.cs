@@ -242,6 +242,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 RecordQueryError.OtherFieldPlace => string.Format(Resources.RestApi_QueryOtherFieldPlace, e.Args[0], e.Args[1]),
                 RecordQueryError.SemanticSort => string.Format(Resources.RestApi_QuerySemanticSort, e.Args[0]),
                 RecordQueryError.ListRequired => Resources.RestApi_QueryListRequired,
+                RecordQueryError.TooManyConditions => string.Format(Resources.RestApi_QueryTooManyConditions, e.Args[0]),
+                RecordQueryError.TooManyValues => string.Format(Resources.RestApi_QueryTooManyValues, e.Args[0]),
                 RecordQueryError.SemanticLinked or RecordQueryError.SemanticNoColumns or RecordQueryError.SemanticOnlyLike or RecordQueryError.SemanticNoKeywords => string.Format(Resources.RestApi_QuerySemantic, e.Args[0]),
                 RecordQueryError.NotSortable => string.Format(Resources.RestApi_QueryNotSortable, e.Args[0]),
                 RecordQueryError.UnknownDateUnit or RecordQueryError.InvalidFiscalMonth or RecordQueryError.DateUnitNotDate => Resources.RestApi_QueryDateUnit,

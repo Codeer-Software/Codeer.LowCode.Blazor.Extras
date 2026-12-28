@@ -65,8 +65,9 @@ var created = await ReadAsync(await http.PostAsJsonAsync(records, new { fields =
 var id = created["id"]!.ToString();
 Console.WriteLine($"登録した Id: {id}");
 
-// ---- 4. 更新する (変える項目だけ送る)
-await ReadAsync(await http.PatchAsJsonAsync($"{records}/{id}", new { fields = new Dictionary<string, object> { ["Title"] = "APIから変更" } }));
+// ---- 4. 更新する (変える項目だけ送る)。楽観ロックのあるモジュールでは、登録の応答 (か、読んだレコード) の version を付ける
+var version = created["version"]?.ToString();   // 楽観ロックの無いモジュールでは応答に無い (null のまま送ってよい)
+await ReadAsync(await http.PatchAsJsonAsync($"{records}/{id}", new { version, fields = new Dictionary<string, object> { ["Title"] = "APIから変更" } }));
 
 // 失敗したら、サーバーが返した理由を付けて例外にする
 static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
@@ -78,7 +79,9 @@ static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
 ```
 
 - トークンには期限がある (応答の `expires_in` 秒)。切れると 401 になるので、同じ手順で取り直す
+- 楽観ロックのあるモジュールの更新には、読んだときの版が要る (無ければ 428)。本文の `version` か `If-Match` ヘッダーに書く。楽観ロックの無いモジュールでは省ける ([更新と楽観ロック](#更新と楽観ロック))
 - 書き込みが 403 になるのは、「書き込みを許す」がオフ・サーバーの設定がこの口に書き込みを許していない・動くユーザーにその権限が無い、のどれか。設定を直したらトークンを取り直す
+- 更新 (PATCH) と upsert (PUT) には、`data.write` と `data.read` の両方のスコープが要る (今の内容と比べるため。`data.write` だけなら 403)。追加・削除・添付のアップロードは `data.write` だけでよい (削除に版を書くなら `data.read` も要る。`If-Match: *` なら要らない)
 - 使えるモジュールは `GET modules`、項目の名前と型は `GET modules/{module}` で分かる ([アプリの説明](#アプリの説明-メタデータ))
 
 ## 口
@@ -142,6 +145,7 @@ IIS (Azure App Service の Windows を含む) では、`/`・`+`・`\` を含む
 | 時刻 | `"HH:mm:ss"`。「UTC で保存する」時刻の項目は UTC の時刻 |
 | 日時 (「UTC で保存する」) | 読むと `"2026-04-01T00:00:00Z"`。書くときは `Z`・時差つき・時差なし (UTC とみなす) のどれでもよい |
 | 日時 (それ以外) | 読むと時差なし `"2026-04-01T09:00:00"`。サーバーの現地時刻で、時差は `GET me` の `timeZone` (`"Asia/Tokyo"`) と `utcOffset` (今の時差。`"+09:00"`) で分かる。時差つきで書くと、サーバーの現地時刻に直して保存する |
+| 時差つきの日時 (`datetimeoffset`。アプリやほかのライブラリが作った項目の値) | 読むと時差つき `"2026-04-01T09:00:00+09:00"`。書くときは時差 (`+09:00` か `Z`) が必須 |
 | JSON | JSON のまま (オブジェクト)。書くと、書いたキーだけが変わる。書けるのは、キーの値を持つ項目があるものだけ |
 | パスワード | 読めない。書くのは文字列 (保存時にハッシュになる) |
 | 添付 | 読むと `{ "fileName", "fileSize" }`。書くのは `{ "fileToken": "..." }` (中身を DB の列に入れる項目は `{ "fileName", "content" }`) か、消すなら `null` ([添付](#添付)) |
@@ -151,6 +155,7 @@ IIS (Azure App Service の Windows を含む) では、`/`・`+`・`\` を含む
 
 書けない項目: 採番される Id・作成日時や更新者などサーバーが入れる項目・リンクの先の項目 (`Customer.Name`)・「更新禁止」の項目 (追加のときだけ書ける)・書き込み専用の列を持つ項目。
 追加で書くと `read_only` の誤りになる。更新では、今の値と同じなら変更なしとして通し、違えば `read_only` の誤りになる (読む・書く権限の無い項目は、値によらず同じ `read_only`)。
+このように更新と upsert は送られた内容を今のレコードと比べるので、アクセストークンの要求では、書くスコープ (`data.write`) に加えて読むスコープ (`data.read`) も要る。無ければ、何も読まず・何も書かずに 403 `access_denied` になる (batch は、更新・upsert・版を書いた削除が 1 つでもあれば全体)。追加・削除・添付のアップロードは、書くスコープだけでできる。ただし版を書いた削除は今の版と比べるので、読むスコープも要る (「今の版で」の `If-Match: *` は比べないので要らない)。
 楽観ロックの無いモジュールでは、読んだ後にほかの人が更新していると `UpdatedAt` などが今の値と違うので `read_only` になる。読み直すか、直す項目だけを送る。
 
 ### 値を複数持つ項目
@@ -188,7 +193,8 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order
 curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/records/Order/12?fields=Title,Customer.Name,Items.Product"
 ```
 
-`fields` を省くと、値の項目の全部と、子の一覧・埋め込みの値の項目の全部を返す。`fields` に書けるもの:
+`fields` を省くと、値の項目の全部と、子の一覧・埋め込みの値の項目の全部を返す。
+中身を DB の列に入れる添付は、読むたびにサーバーが中身まで読むので、子の一覧の行と埋め込みでは `fields` に書いたときだけ返る (`Items.Photo`)。`fields` に書けるもの:
 
 | 書き方 | 内容 |
 |---|---|
@@ -230,9 +236,9 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 { "records": [ { "module": "Order", "id": "12", "version": "bjM", "fields": { "Title": "机", "Amount": 1200 } } ], "nextCursor": "CfDJ8...", "totalCount": 431 }
 ```
 
-- `limit`: 省略は 100、上限は 500 (ホストの設定)。モジュールに「一度に読める最大件数」があれば、小さい方
-- `sort`: 項目名。`-` を付けると降順。同じ値の行は Id の順
-- `fields` を省くと値の項目の全部。子の一覧は、`fields` に書いたときだけ返る (行ごとに読むので、件数が多いと遅い)
+- `limit`: 省略は 100、上限は 500 (ホストの設定)。モジュールに「一度に読める最大件数」があれば、小さい方。`cursor` を付けた続きの要求で省くと、始めたときの件数
+- `sort`: 項目名。`-` を付けると降順。同じ値の行は Id の順。同じ項目を 2 回書くと、先に書いた方だけが効く
+- `fields` を省くと値の項目の全部。子の一覧と、中身を DB の列に入れる添付は、`fields` に書いたときだけ返る (子の一覧は行ごとに読むので、件数が多いと遅い。添付は行ごとに中身まで読む)
 - `totalCount`: 条件に合う件数。続きの要求では、最初に数えた件数が入る
 
 ### 条件
@@ -253,6 +259,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 `field` には、リンクの先の項目 (`Customer.Name`) と、子の一覧の行の項目 (`Items.Product` = 当てはまる行がある) も書ける。値を複数持つ項目は、中の値を指す (`Period.End`)。
 添付は、名前と大きさを指す (`File.fileName`・`File.fileSize`)。並びにも使えるが、集計には使えない。
 読む権限の無い項目での条件・並びは 403。
+1 つの要求に書ける項目の比較は 100 個まで、値 (`in`・`notIn`・`containsAll` の配列の値と、意味検索の項目のキーワードの語) は合わせて 1000 個まで (ホストの設定。集計の `withinGroupsOf` の中も合わせる)。`containsAll` があると、名前の先頭の項目 (`Tags.Name` なら `Tags`) がそれと同じ条件について、条件の数と値の数の合計を、`containsAll` の値 1 つにつき 1 回ずつ余分に数える (例: `Tags.Name` の `containsAll` に 3 つ、`Tags.Kind` の `in` に 10 個なら 13 + 3 × (2 + 13) = 58)。超えると 400 (`errors` の `code` は `invalid_query`)。
 
 **空の項目**: 空の項目は、`notEqual`・`notIn`・大小・`like` のどれにも当てはまらず、それを `not` で否定しても当てはまらない。空の行も含めるときは `or` で足す。
 
@@ -374,7 +381,19 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - 楽観ロックのあるモジュールでは、読んだときの版が要る。`If-Match` ヘッダーか、本文の `"version"` に書く。無ければ 428。
   読んだ後にほかの人が変えていたら 409 (`version_conflict`。書いた値の誤りより先に返る)。読み直してからやり直す
 - 版に `*` を書くと、今の版で保存する (ほかの人の変更を見ずに、書いた項目を上書きする)
-- 論理削除のモジュールの削除にも版が要る。物理削除は版が無くてもよい (書けば比べる)
+- `If-Match` と本文の `version` の両方を書くなら同じ値にする (違えば 400 `invalid_request`)
+
+### 削除
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $TOKEN" -H 'If-Match: "bjE"' "https://example.com/api/v1/records/Order/12"
+```
+
+`204 No Content` (本文なし)。
+
+- 版は `If-Match` ヘッダーだけに書く (本文は読まない)。`*` も書ける
+- 楽観ロックのあるモジュールでは、論理削除のモジュールの削除にも版が要る (無ければ 428)。物理削除は版が無くてもよい (書けば比べる)
+- 楽観ロックの無いモジュールでは `If-Match` は要らない
 
 ### 子の一覧
 
@@ -410,6 +429,7 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json
 
 - 読んだレコードを丸ごと送るときの `id` は、キーで見つかったレコードのものでなければ誤り
 - 無ければ追加 (201。キーの項目にも値が入る。`fields` にキーと違う値は書けない)、1 件なら更新 (200)、2 件以上なら 409 (`duplicate`)
+- キーに `Id` を指定できるが、追加になるのは Id を手で入力するモジュールだけ。採番の Id・複合キーの Id で無ければ 404 (`record_not_found`)
 - 楽観ロックのあるモジュールは、更新になったときのために版が要る (`*` でよい)。`*` 以外の版を書いて、レコードが無ければ 409
 - 探すのは、その人が読めるレコードだけ。読めないレコードに同じ値があると追加になるので、キーの列には DB の一意制約を付けておく (重なれば 409 になる)。同時に 2 つの要求が追加するときも、守るのは一意制約
 
@@ -514,7 +534,7 @@ curl -H "Authorization: Bearer $TOKEN" "https://example.com/api/v1/modules/Order
 | `link` | 値は `module` の `valueField` の値。画面には `displayField` が出る。読めない項目の名前は省かれる |
 | `list` | 子の一覧。`canCreate` / `canUpdate` / `canDelete`、`wholeReplace` (書いた配列が行の全部になる)、`presetFields` (サーバーが値を入れるので書かなくてよい行の項目。値を複数持つ項目の一部なら `Money.Currency`。読めない項目の名前は省かれる)、`fields` (行を親の列に JSON で持つ一覧だけ。それ以外は `module` の説明を見る) |
 | `module` | 埋め込んだレコードのモジュール |
-| `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く / `false` = 先にアップロードする) |
+| `file` | `maxSize` (バイト)・`extensions`・`content` (`true` = 中身を本文に書く。一覧・子の一覧の行・埋め込みでは、`fields` に書いたときだけ返る / `false` = 先にアップロードする) |
 | `keys` | JSON の項目に書けるキーと、同じ値を持つ項目 |
 | `members` | `object` の項目の中の値。`name`・`type`・`required` など。条件と並びでは `項目名.name` と指す |
 
@@ -552,7 +572,7 @@ OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) �
 | 状態 | code | 内容 |
 |---|---|---|
 | 400 | `validation_failed` | 指定か値の誤り。見つかった誤りの全部が `errors` に入る |
-| 400 | `invalid_request` | 本文が JSON でない・`If-Match` の書き方の誤り |
+| 400 | `invalid_request` | 本文が JSON でない・`If-Match` の書き方の誤り・`If-Match` と本文の `version` が違う |
 | 400 | `invalid_cursor` | `cursor` が使えない |
 | 400 | `rejected` | 保存・読み出しをアプリが断った (理由は `detail`) |
 | 403 | `access_denied` | 権限が無い |
@@ -565,11 +585,12 @@ OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) �
 | 500 | `server_error` | サーバーの失敗。原文は出さない (サーバーのログに `requestId` と一緒に残る) |
 | 元の状態 | `unreverted` | 保存は失敗したが、`unreverted` に並ぶレコードへの書き込みは残っている (トランザクションに入らない外部サービスのデータソース) |
 
-`errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query` / `too_many_records`。
+`errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query` / `too_many_records` / `too_large` (本文に書いた添付の中身が、項目の大きさの上限を超えた)。
 
-401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 (ホスト) が返す。
+401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 (ホスト) が返す。更新・upsert・版を書いた削除に読むスコープ (`data.read`) が無いときの 403 だけは、この API が `access_denied` で返す (足りないスコープは `detail` に書く)。
 
 保存の前に見るのは、必須・文字数・数値の範囲・候補・追加後の変更禁止・子の一覧の設定。画面のスクリプトで書いた検査は動かないので、API からも守りたい規則は DB の制約か、保存時に動く処理 (ExecuteSql など) に置く。
+DB の制約の違反のうち、見分けて返すのは一意制約 (409 `duplicate`) だけ。それ以外 (NOT NULL・CHECK・外部キー) の違反は 500 `server_error` になる (保存は取り消される。原文は返さず、サーバーのログに出る)。
 
 ## 監査ログ
 
@@ -661,6 +682,8 @@ public class RecordWritesController(RestApiService api) : ControllerBase
 | `MaxChildRecords` | 1000 | 1 レコードと一緒に返す子の一覧の行数の上限 (一覧ごと)。「完全洗い替え」の一覧を書ける行数の上限でもある |
 | `MaxTotalChildRecords` | 10000 | 1 回の応答で読む子の行の合計の上限 |
 | `MaxGroups` | 1000 | 集計のグループ数の上限 |
+| `MaxFilterConditions` | 100 | 1 つの要求の条件に書ける、項目の比較の数の上限 |
+| `MaxFilterValues` | 1000 | 1 つの要求の条件に書ける値の数の合計の上限 (`in`・`notIn`・`containsAll` の配列の値と、意味検索の項目のキーワードの語)。値は 1 つずつ SQL のパラメータになるので、DB のパラメータの数の上限 (SQL Server は 2100) に収まる数にする。`containsAll` があると、名前の先頭の項目 (`Tags.Name` なら `Tags`) がそれと同じ条件について、条件の数と値の数の合計を、`containsAll` の値 1 つにつき 1 回ずつ余分に数える (値ごとの条件に展開され、同じ一覧のほかの条件がその数だけ複製される) |
 | `MaxBatchOperations` | 100 | batch の操作の数の上限 |
 | `MaxRequestBodyBytes` | 16 MB | JSON の本文の大きさの上限 (本文に書く添付の base64 を含む) |
 | `FiscalYearStartMonth` | 1 | 集計の年度の開始月の既定 |

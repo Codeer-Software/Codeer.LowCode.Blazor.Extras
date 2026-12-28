@@ -54,6 +54,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             Assert.That(Errors(design), Is.Empty);
             Assert.That(string.Join("\n", result.Notes), Does.Contain("今は誰も登録できません"));
 
+            //閲覧は絞らない (絞る条件が決まらない)。絞るように案内する
+            Assert.That(module.UserReadCondition.Condition, Is.Null);
+            Assert.That(string.Join("\n", result.Notes), Does.Contain("閲覧も管理者に絞ってください"));
+
             var link = design.PageFrames.Find("Main")!.Left.Links.Single(e => e.Module == "ApiClient");
             Assert.That(link.ListPageDesign.UseNavigateToCreate, Is.True);
             var list = (ListFieldDesign)link.ListPageDesign.ListFieldDesign;
@@ -64,12 +68,17 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
         public void 管理者を表す項目とユーザーモジュールを差し替えられる()
         {
             CreateFixtureWithAdmin();
-            ApiClientSetupService.Run(Load(), ProjectDir, AdminOptions(), DataSourceType.SQLite);
+            var result = ApiClientSetupService.Run(Load(), ProjectDir, AdminOptions(), DataSourceType.SQLite);
 
             var design = Load();
             var module = design.Modules.Find("ApiClient")!;
-            var condition = (FieldValueMatchCondition)module.UserWriteCondition.Condition!;
-            Assert.That((module.UserWriteCondition.ModuleName, condition.SearchTargetVariable, ((BooleanValue)condition.Value).Value), Is.EqualTo(("Member", "IsAdmin.Value", (bool?)true)));
+            //登録できる人と読める人の両方を管理者に絞る
+            foreach (var allowed in new[] { module.UserWriteCondition, module.UserReadCondition })
+            {
+                var condition = (FieldValueMatchCondition)allowed.Condition!;
+                Assert.That((allowed.ModuleName, condition.SearchTargetVariable, ((BooleanValue)condition.Value).Value), Is.EqualTo(("Member", "IsAdmin.Value", (bool?)true)));
+            }
+            Assert.That(string.Join("\n", result.Notes), Does.Contain("登録と閲覧"));
             var user = module.Fields.OfType<LinkFieldDesign>().Single();
             Assert.That((user.SearchCondition.ModuleName, user.DisplayTextVariable), Is.EqualTo(("Member", "DisplayName.Value")));
             Assert.That(Errors(design), Is.Empty);
@@ -83,6 +92,29 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             options.AdminField = "DisplayName";
             Assert.Throws<InvalidOperationException>(() => ApiClientSetupService.Run(Load(), ProjectDir, options, DataSourceType.SQLite));
             Assert.That(Load().Modules.Find("ApiClient"), Is.Null);
+        }
+
+        //ログインユーザーのモジュール以外へのリンクは、生成した直後からデザインチェックのエラーになる
+        [Test]
+        public void ログインユーザーのモジュール以外を指定すると何も作らず例外()
+        {
+            CreateFixtureWithAdmin();
+            var options = AdminOptions();
+            options.UserModuleName = "Request";
+            var e = Assert.Throws<InvalidOperationException>(() => ApiClientSetupService.Run(Load(), ProjectDir, options, DataSourceType.SQLite))!;
+            Assert.That(e.Message, Does.Contain("'Request' is not the login user module").And.Contain("'Member'"));
+            Assert.That(Directory.GetFiles(Path.Combine(ProjectDir, "Modules"), "ApiClient.*"), Is.Empty);
+        }
+
+        [TestCase("{}", "is not set")]
+        [TestCase("""{ "CurrentUserModuleDesignName": "Nothing" }""", "does not exist")]
+        public void ログインユーザーのモジュールが決まっていなければ何も作らず例外(string appSettings, string message)
+        {
+            CreateFixture();
+            WriteFile("app.clprj", appSettings);
+            var e = Assert.Throws<InvalidOperationException>(() => ApiClientSetupService.Run(Load(), ProjectDir, DefaultOptions(), DataSourceType.SQLite))!;
+            Assert.That(e.Message, Does.Contain(message));
+            Assert.That(Directory.GetFiles(Path.Combine(ProjectDir, "Modules"), "ApiClient.*"), Is.Empty);
         }
 
         [Test]

@@ -120,6 +120,31 @@ var mcpTools = functions.Select(e => McpServerTool.Create(e, new McpServerToolCr
 
 印は手がかりで、守りではない (権限は呼び出しのたびに見る)。
 
+### MCP の SDK に載せる
+
+ホストは `ModelContextProtocol.AspNetCore` (2.5.0 以上) を参照し、要求ごとに、接続した人の道具と説明を SDK に渡す。
+
+```csharp
+builder.Services.AddMcpServer(options =>
+        options.ServerInfo = new() { Name = builder.Environment.ApplicationName, Version = "1.0" })
+    .WithHttpTransport(options =>
+    {
+        //セッションを持たない (要求ごとに、アクセストークンのユーザーの権限で動く道具を載せる)
+        options.Stateless = true;
+        options.ConfigureSessionOptions = (http, mcp, cancellationToken) =>
+        {
+            mcp.ServerInstructions = tools.GetInstructions();
+            mcp.ToolCollection = [.. tools.CreateTools(http).Select(tool => McpServerTool.Create(tool,
+                new McpServerToolCreateOptions { Title = tool.Title, ReadOnly = tool.IsReadOnly, Destructive = tool.IsDestructive }))];
+            return Task.CompletedTask;
+        };
+    });
+```
+
+- `tools` は上の `ModuleDataMcpTools` (アプリに 1 つ作って使い回す)
+- **セッションを持たないモードで使う** (`Stateless = true`)。道具は要求ごとに、その要求のアクセストークンのユーザーで作る前提。セッションを持つ設定にすると、最初の要求のユーザーの道具が使われ続ける
+- 口のパスと認可は [認可サーバーとの結線](#認可サーバーとの結線) の `app.MapMcp("/mcp")`
+
 ### 業務の説明
 
 設計から分からない決まり (用語の意味・状態の進め方・番号の付け方・計算して入れる項目など) は、文書で渡す。書き込みでは画面のスクリプトが動かないので、自動計算の決まりも書いておくと、AI が結果の値まで入れられる。
@@ -135,6 +160,9 @@ var tools = new ModuleDataMcpTools(openScope, design, options,
 ### 権限と、画面の制御
 
 効くのは、モジュール・行・項目の権限。スクリプトで隠す・読み取り専用にする制御は画面だけのもので、ここには効かない。守りたい項目は、モジュールの権限か PermissionField で絞る。
+
+読めないモジュールを指した読む道具は、指定 (条件・項目など) が合っていても誤っていても、権限のエラー (`accessDenied`) だけを返す (指定の誤りの文言から、読めないモジュールの項目を確かめられない)。意味検索できるモジュールの名前も、使い方の説明 (`GetInstructions()`) には並べず、読める人の `describe_module` に出す。
+サーバーの側の失敗 (DB のエラーなど) は決まった文言で返し、詳細は `loggerFactory` のログに書く。
 
 [監査ログ](AuditLog.md) (`AuditLogger`) が登録されていれば、道具の呼び出しごとに記録する。操作名は `Mcp.<道具の名前>`、分類は DataRead / DataWrite、対象のモジュールと Id、つないだクライアント。
 WebAPI と同じく実行の前と後の二段で書き、前の行が書けなければ (Strict) 実行しない。

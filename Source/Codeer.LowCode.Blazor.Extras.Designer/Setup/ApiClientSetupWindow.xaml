@@ -34,7 +34,7 @@
     <ComboBox x:Name="_comboDataSource" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
 
     <TextBlock x:Name="_labelUserModule" Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Margin="0,4"/>
-    <ComboBox x:Name="_comboUserModule" Grid.Row="3" Grid.Column="1" Margin="0,4"/>
+    <TextBlock x:Name="_textUserModule" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Margin="0,8"/>
 
     <TextBlock x:Name="_labelUserNameField" Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Margin="0,4"/>
     <ComboBox x:Name="_comboUserNameField" Grid.Row="4" Grid.Column="1" Margin="0,4"/>

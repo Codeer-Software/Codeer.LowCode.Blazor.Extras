@@ -209,6 +209,26 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That((await RefreshAsync(otherClient, otherRefresh)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }
 
+        //やり直しで出たトークンが別の番号を持つと、盗んだ側と正しい側が別々に更新を続けられる
+        [Test]
+        public async Task 猶予の中のやり直しで出たリフレッシュトークンは片方を使った後のもう片方が再使用になる()
+        {
+            var (clientId, _, refresh1) = await GetTokensAsync();
+            var refresh2 = (await JsonAsync(await RefreshAsync(clientId, refresh1))).GetProperty("refresh_token").GetString()!;
+            _time.Offset = TimeSpan.FromSeconds(20);
+            var refreshRetried = (await JsonAsync(await RefreshAsync(clientId, refresh1))).GetProperty("refresh_token").GetString()!;
+
+            var third = await JsonAsync(await RefreshAsync(clientId, refresh2));
+            var access3 = third.GetProperty("access_token").GetString()!;
+            Assert.That(await CallAsync(access3), Is.EqualTo(HttpStatusCode.OK));
+
+            //やり直しで出た方は、最初に出た方と同じ番号 = 使用済み
+            _time.Offset = TimeSpan.FromSeconds(60);
+            await AssertErrorAsync(await RefreshAsync(clientId, refreshRetried), "invalid_grant");
+            Assert.That(await CallAsync(access3), Is.EqualTo(HttpStatusCode.Unauthorized));
+            await AssertErrorAsync(await RefreshAsync(clientId, third.GetProperty("refresh_token").GetString()!), "invalid_grant");
+        }
+
         [Test]
         public async Task 更新の要求のスコープは認可したものとの共通部分だけが出て一つも無ければ断る()
         {

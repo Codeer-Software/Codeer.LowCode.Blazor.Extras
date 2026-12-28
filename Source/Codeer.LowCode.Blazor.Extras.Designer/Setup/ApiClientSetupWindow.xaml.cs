@@ -8,13 +8,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
     /// <summary>API クライアントのセットアップのオプション入力ダイアログ。</summary>
     public partial class ApiClientSetupWindow : MetroWindow
     {
-        readonly DesignData _designData;
         ApiClientSetupOptions? _result;
 
-        ApiClientSetupWindow(DesignData designData, List<string> dataSourceNames)
+        ApiClientSetupWindow(ModuleDesign userModule, List<string> dataSourceNames)
         {
             InitializeComponent();
-            _designData = designData;
 
             Title = Properties.Resources.SetupMenuApiClient;
             _labelModuleName.Text = Properties.Resources.SetupModuleName;
@@ -32,29 +30,20 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             foreach (var name in dataSourceNames) _comboDataSource.Items.Add(name);
             if (_comboDataSource.Items.Count > 0) _comboDataSource.SelectedIndex = 0;
 
-            var moduleNames = designData.Modules.GetModuleNames();
-            foreach (var name in moduleNames) _comboUserModule.Items.Add(name);
-            var userModule = SetupUi.CurrentUserModuleName(designData);
-            _comboUserModule.SelectedItem = moduleNames.Contains(userModule) ? userModule : moduleNames.FirstOrDefault();
-            _comboUserModule.SelectionChanged += (_, _) => FillUserFields();
-            FillUserFields();
-        }
+            //動くユーザーのリンク先はログインユーザーのモジュールに決まっているので、選ばせない (表示だけ)
+            _textUserModule.Text = userModule.Name;
 
-        //選んだユーザーモジュールのフィールドを候補にする (ユーザーリンクの表示名・管理者を表すフィールド)
-        void FillUserFields()
-        {
-            var module = _designData.Modules.Find((string?)_comboUserModule.SelectedItem ?? string.Empty);
-            SetupUi.FillFields(_comboUserNameField, module, null, UserModuleFields.DefaultDisplayNameField(module));
-
-            _comboAdminField.Items.Clear();
+            //ユーザーモジュールのフィールドを候補にする (ユーザーリンクの表示名・管理者を表すフィールド)
+            SetupUi.FillFields(_comboUserNameField, userModule, null, UserModuleFields.DefaultDisplayNameField(userModule));
             _comboAdminField.Items.Add(Properties.Resources.SetupApiClientNoAdminField);
-            foreach (var field in module?.Fields.OfType<BooleanFieldDesign>() ?? []) _comboAdminField.Items.Add(field.Name);
+            foreach (var field in userModule.Fields.OfType<BooleanFieldDesign>()) _comboAdminField.Items.Add(field.Name);
             _comboAdminField.SelectedIndex = 0;
         }
 
+        //ログインユーザーのモジュールが決まっていなければ例外 (ダイアログは出さない)
         internal static ApiClientSetupOptions? ShowDialog(DesignData designData, List<string> dataSourceNames)
         {
-            var window = new ApiClientSetupWindow(designData, dataSourceNames)
+            var window = new ApiClientSetupWindow(ApiClientSetupService.GetLoginUserModule(designData), dataSourceNames)
             {
                 Owner = Application.Current.MainWindow,
             };
@@ -65,7 +54,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         void OkClick(object sender, RoutedEventArgs e)
         {
             if (string.IsNullOrWhiteSpace(_textModuleName.Text) || string.IsNullOrWhiteSpace(_textTableName.Text)) return;
-            if (_comboDataSource.SelectedItem == null || _comboUserModule.SelectedItem == null) return;
+            if (_comboDataSource.SelectedItem == null) return;
             if (_comboUserNameField.SelectedItem == null) return;
 
             _result = new ApiClientSetupOptions
@@ -73,7 +62,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
                 ModuleName = _textModuleName.Text.Trim(),
                 TableName = _textTableName.Text.Trim(),
                 DataSourceName = (string)_comboDataSource.SelectedItem,
-                UserModuleName = (string)_comboUserModule.SelectedItem,
+                UserModuleName = _textUserModule.Text,
                 UserDisplayNameField = (string)_comboUserNameField.SelectedItem,
                 AdminField = _comboAdminField.SelectedIndex <= 0 ? string.Empty : (string)_comboAdminField.SelectedItem,
                 AddPageFrameLink = _checkPageFrame.IsChecked == true,

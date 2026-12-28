@@ -808,6 +808,33 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
+        ///   Too many conditions. A request can contain at most {0} field comparisons. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryTooManyConditions {
+            get {
+                return ResourceManager.GetString("RestApi_QueryTooManyConditions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too many values. The arrays of in / notIn / containsAll in a request can contain at most {0} values in total. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryTooManyValues {
+            get {
+                return ResourceManager.GetString("RestApi_QueryTooManyValues", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update and upsert compare the request with the current record, so the access token also needs the '{0}' scope. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ReadScopeRequired {
+            get {
+                return ResourceManager.GetString("RestApi_ReadScopeRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   '{0}' cannot be calculated for '{1}'. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RestApi_QueryMeasureNotApplicable {

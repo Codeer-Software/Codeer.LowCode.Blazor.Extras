@@ -9,9 +9,12 @@ API・MCP につなぐプログラム (夜間のバッチ・ほかの業務シ�
 
 - **モジュールはセットアップで作る** (手で組まない):
   - メニュー: Tools > API クライアントのセットアップ
-  - CLI (headless): `<designer.exe> api-client-setup "<projectDir>" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-module AppUser] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "<path.sql>"]`
+  - CLI (headless): `<designer.exe> api-client-setup "<projectDir>" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "<path.sql>"]`
+  - 動くユーザーのリンク先は、アプリ設定 (app.clprj) のログインユーザーのモジュール (`CurrentUserModuleDesignName`)。選べない。未設定ならセットアップはエラーになるので、先に設定する
 - **このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れる。** モジュールの UserWriteCondition で、書ける人を管理者だけに絞る。
   `--admin-field` を省いたときの条件は「誰も満たさない」なので、管理者の条件に変える。管理者かどうかの項目を本人が書き換えられないことも確かめる
+- **読める人も管理者だけに絞る** (UserReadCondition)。絞らないと、連携の名前・動くユーザー・クライアント ID をログインした全員が読める (秘密のハッシュは誰にも出ない)。
+  `--admin-field` を指定すると UserWriteCondition と同じ条件が入る。省いたときは空 (全員が読める) なので、管理者の条件を入れる
 - **動くユーザー**: 連携ごとに専用のユーザーを作り、要る権限だけを付ける。管理者を選ばない (秘密が漏れると、API からこのモジュールも書き換えられる)
 - **秘密**は画面が作り、サーバーへはハッシュだけを送る。後から見ることはできない。無くしたら作り直す
 - **止める**: 「有効」をオフにするか、行を削除する。発行済みのアクセストークンも次の要求から使えない

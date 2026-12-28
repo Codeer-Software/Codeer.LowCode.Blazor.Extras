@@ -128,7 +128,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var design = await _reader.OpenModuleAsync(module);
             var request = RecordRequests.Deserialize<RecordRequests.Aggregate>(await ReadBodyAsync(http), string.Empty);
             if (request.Limit is <= 0) throw RecordException.Invalid("limit", RecordErrorCodes.InvalidQuery, Resources.RestApi_InvalidValue);
-            var builder = new RecordQueryBuilder(_design, design, strict: true);
+            var builder = new RecordQueryBuilder(_design, design, strict: true, _options.MaxFilterConditions, _options.MaxFilterValues);
             var condition = builder.BuildAggregateCondition(RecordRequests.ParseFilter(request.Filter), request.GroupBy, request.Measures,
                 request.Having, request.Sort, request.Limit, _options.MaxGroups, _options.FiscalYearStartMonth);
             condition.WithinGroupsOf = builder.BuildGroupSelection(RecordRequests.ParseGroupSelection(request.WithinGroupsOf), _options.FiscalYearStartMonth);
@@ -172,7 +172,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
             var design = await _reader.OpenModuleAsync(module);
             id = Unescape(id);
             var fields = RecordRequests.Split(http.Request.Query["fields"].FirstOrDefault());
-            var selection = fields.Count == 0 ? RecordSelection.All(_design, design, withRecords: true) : RecordSelection.Parse(_design, design, fields);
+            var selection = fields.Count == 0 ? RecordSelection.All(_design, design, withRecords: true, withFileContent: true) : RecordSelection.Parse(_design, design, fields);
             AuditContext.Current?.AddTarget(module, id, "Read");
             var record = await _reader.ReadAsync(design, id, selection) ?? throw RecordException.RecordNotFound(module, id);
             return new RestApiResult(StatusCodes.Status200OK, record, record.GetValueOrDefault("version") as string);
@@ -189,6 +189,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>PATCH records/{module}/{id}: 書いた項目だけの更新。版は If-Match か本文の version。</summary>
         public Task<IActionResult> UpdateRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
         {
+            CheckCanCompare(http);
             id = Unescape(id);
             var (fields, version) = RecordRequests.ParseRecord(await ReadBodyAsync(http), module, id);
             return Saved(await WriteAsync(http, new RecordOperation { Method = RecordMethod.Update, Module = module, Id = id, Version = Version(http, version), Fields = fields }), null);
@@ -197,6 +198,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>PUT records/{module}/by/{field}/{value}: キーの項目の値で探して、あれば更新・無ければ追加。</summary>
         public Task<IActionResult> UpsertRecordAsync(HttpContext http, string module, string field, string value) => RunAsync(http, async () =>
         {
+            CheckCanCompare(http);
             var body = await ReadBodyAsync(http);
             //読んだレコードをそのまま送れるように id も受け取り、キーで見つかったレコードの id かを確かめる
             var id = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("id", out var sent) && sent.ValueKind == JsonValueKind.String ? sent.GetString()! : string.Empty;
@@ -209,7 +211,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         /// <summary>DELETE records/{module}/{id}: 削除。</summary>
         public Task<IActionResult> DeleteRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
         {
-            await WriteAsync(http, new RecordOperation { Method = RecordMethod.Delete, Module = module, Id = Unescape(id), Version = Version(http, null) });
+            var version = Version(http, null);
+            if (ComparesVersion(version)) CheckCanCompare(http);
+            await WriteAsync(http, new RecordOperation { Method = RecordMethod.Delete, Module = module, Id = Unescape(id), Version = version });
             return new RestApiResult(StatusCodes.Status204NoContent, null);
         });
 
@@ -217,6 +221,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public Task<IActionResult> BatchAsync(HttpContext http) => RunAsync(http, async () =>
         {
             var operations = RecordRequests.ParseBatch(await ReadBodyAsync(http), _options.MaxBatchOperations);
+            //1 つでも断る操作があれば、どれも実行しない
+            if (operations.Any(e => e.Method is RecordMethod.Update or RecordMethod.Upsert || ComparesVersion(e.Version))) CheckCanCompare(http);
             var results = await Writer(http).ExecuteAsync(operations, isBatch: true);
             return new RestApiResult(StatusCodes.Status200OK, new { results = results.Select(e => SavedBody(e, withStatus: true)) });
         });
@@ -267,14 +273,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         async Task<IActionResult> ReadListAsync(HttpContext http, string module, RecordRequests.Query query)
         {
             var design = await _reader.OpenModuleAsync(module);
-            var builder = new RecordQueryBuilder(_design, design, strict: true);
+            var builder = new RecordQueryBuilder(_design, design, strict: true, _options.MaxFilterConditions, _options.MaxFilterValues);
             var condition = builder.BuildCondition(query.Filters);
             condition.SortConditions = builder.BuildSorts(query.Sort);
             var selection = query.Fields == null ? RecordSelection.All(_design, design, withRecords: false) : RecordSelection.Parse(_design, design, query.Fields);
 
             var hash = RecordCursor.HashQuery(module, query.FilterText, string.Join(",", query.Sort.Select(e => (e.Descending ? "-" : string.Empty) + e.Field)));
             var cursor = query.Cursor == null ? null : RecordCursor.Read(http, query.Cursor, hash);
-            var limit = Math.Min(Math.Min(query.Limit ?? (query.Sort.Count > 0 ? cursor?.Limit : null) ?? _options.DefaultLimit, _options.MaxLimit), design.MaxReadCount ?? int.MaxValue);
+            //limit を省いた続きは、始めたときの件数で続ける
+            var limit = Math.Min(Math.Min(query.Limit ?? cursor?.Limit ?? _options.DefaultLimit, _options.MaxLimit), design.MaxReadCount ?? int.MaxValue);
 
             var idVariables = RecordReader.IdVariables(design);
             var byId = query.Sort.Count == 0 && idVariables.Count > 0;
@@ -354,6 +361,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 : throw new RecordException(StatusCodes.Status404NotFound, RecordErrorCodes.UnknownField, string.Format(Resources.RestApi_UnknownField, module, field));
 
         RecordWriter Writer(HttpContext http) => new(_io, _design, new RecordFiles(http, _io), _options.MaxChildRecords, _options.IsUniqueViolation, _logger);
+
+        //更新と upsert は、書かれた値を今の内容と比べる (同じ値は変更なし・違えば誤り) ので、応答から今の値が分かる。
+        //読むスコープの無いアクセストークンには、読む前に断る (Cookie などトークンでない要求は、その人の権限のまま)
+        //版を書いた削除も、今の版と比べる (合うかどうかで今の版が分かる)。「今の版で」(*) は比べない
+        static bool ComparesVersion(string? version) => !string.IsNullOrEmpty(version) && version != RecordOperation.AnyVersion;
+
+        static void CheckCanCompare(HttpContext http)
+        {
+            if (OAuthServer.GetClient(http.User) != null && !OAuthServer.HasScope(http.User, OAuthScopes.DataRead))
+                throw new RecordException(StatusCodes.Status403Forbidden, RecordErrorCodes.AccessDenied, string.Format(Resources.RestApi_ReadScopeRequired, OAuthScopes.DataRead));
+        }
 
         async Task<RecordWriteResult> WriteAsync(HttpContext http, RecordOperation operation) => (await Writer(http).ExecuteAsync([operation], isBatch: false))[0];
 

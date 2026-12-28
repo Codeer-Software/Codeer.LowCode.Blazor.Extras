@@ -53,6 +53,23 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             public Task DeleteAsync(Guid guid) { files.Remove(guid); return Task.CompletedTask; }
         }
 
+        /// <summary>読み出しが返した行を控える (どの項目まで読んだかを確かめる)。</summary>
+        protected sealed class ReadSpy : IModuleDataIOInterceptor
+        {
+            readonly List<(string Module, ModuleData Row)> _rows = [];
+
+            public Task<List<ModuleSubmitResult>> SubmitAsync(ModuleDataIO io, SubmitContext context, List<ModuleSubmitData> transactionData, Func<Task<List<ModuleSubmitResult>>> next) => next();
+
+            public Task GetListAsync(ModuleDataIO io, SearchCondition condition, Codeer.LowCode.Blazor.Utils.Paging<ModuleData> result)
+            {
+                _rows.AddRange(result.Items.Select(e => (condition.ModuleName, e)));
+                return Task.CompletedTask;
+            }
+
+            /// <summary>添付の中身まで読んだ行の数。</summary>
+            public int ContentCount(string module, string field) => _rows.Count(e => e.Module == module && e.Row.Fields.GetValueOrDefault(field) is FileFieldData { Content: not null });
+        }
+
         [SetUp]
         public async Task SetUpBase()
         {

@@ -289,6 +289,21 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That(await ReadAsync(await AccessTokenAsync(clientId, issued.Secret)), Is.EqualTo(HttpStatusCode.OK));
         }
 
+        //認証 (1 回目の読み出し) とトークンの発行 (2 回目の読み出し) の間に秘密を作り直された要求
+        [Test]
+        public async Task 認証の後に秘密を作り直された要求には新しい秘密のトークンを出さない()
+        {
+            var (_, clientId, secret) = await IssueAsync();
+            var reads = 0;
+            _apiClients = () =>
+            {
+                if (++reads == 2) ExecuteAsync($"UPDATE {Clients} SET secret_hash = '{new string('a', 64)}'").GetAwaiter().GetResult();
+                return ApiClientStore.Create(_design, _db);
+            };
+            await AssertErrorAsync(await RequestTokenAsync(clientId, secret), "invalid_client");
+            Assert.That(reads, Is.EqualTo(2));
+        }
+
         //画面に ID を置いていない・開いた後にほかの画面で発行した行
         [Test]
         public async Task 画面のIDが空でも保存済みのIDは変えない()
@@ -450,6 +465,28 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That(await Field(opened).IssueAsync(), Is.False);
             Assert.That(_client.SubmitCalls.Count, Is.EqualTo(submits));
             await AccessTokenAsync(clientId, secret);
+        }
+
+        //保存は通って読み直しだけが失敗すると、新しい秘密は誰も見ていない。「失敗」とは言わず、発行し直しを案内する
+        [Test]
+        public async Task 保存の後の読み直しに失敗したら発行し直しを案内する()
+        {
+            var module = await NewAsync();
+            _client.ReturnsNothing = true;
+            Assert.That(await Field(module).IssueAsync(), Is.False);
+            Assert.That(Field(module).Issued, Is.Null);
+            Assert.That((await RowAsync())["secret_hash"], Is.Not.Null.And.Not.EqualTo(DBNull.Value));
+            Assert.That(((DummyUIService)_client.Core.UIService).Errors, Is.EqualTo(new[] { Properties.Resources.ApiClient_SaveUnknown }));
+
+            //開き直せば、ID はそのままで秘密を作り直せる
+            _client.ReturnsNothing = false;
+            var opened = await _client.OpenAsync("ApiClient", (await RowAsync())["id"].ToString()!);
+            var clientId = ClientIdOf(opened);
+            Assert.That(clientId, Does.StartWith("cli_"));
+            ((DummyUIService)_client.Core.UIService).MessageBoxAnswer = _ => Properties.Resources.ApiClient_Reissue;
+            Assert.That(await Field(opened).IssueAsync(), Is.True, string.Join("\n", _client.Logger.ErrorList));
+            Assert.That(Field(opened).Issued!.ClientId, Is.EqualTo(clientId));
+            await AccessTokenAsync(clientId!, Field(opened).Issued!.Secret);
         }
 
         [Test]

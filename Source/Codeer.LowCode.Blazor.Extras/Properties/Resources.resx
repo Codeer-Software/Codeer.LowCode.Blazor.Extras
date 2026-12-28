@@ -2585,6 +2585,9 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
   <data name="ApiClient_Failed" xml:space="preserve">
     <value>Failed to issue the client ID and secret.</value>
   </data>
+  <data name="ApiClient_SaveUnknown" xml:space="preserve">
+    <value>Could not confirm whether the client ID and secret were issued, so the secret cannot be shown. If they were saved, the previous secret no longer works. Reopen this page and issue them again.</value>
+  </data>
   <data name="ApiClient_IssuedTitle" xml:space="preserve">
     <value>Client ID and secret</value>
   </data>

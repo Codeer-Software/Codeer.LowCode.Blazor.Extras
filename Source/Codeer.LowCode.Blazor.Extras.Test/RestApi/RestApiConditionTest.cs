@@ -299,6 +299,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(builder.BuildSorts([new RecordQuery.Sort { Field = "Search" }]).Single().Variable, Is.EqualTo("Search.Value"));
 
             Assert.That(await IdsAsync("Plan", """{ "field": "Search", "comparison": "like", "value": "納期" }"""), Is.EqualTo("1,2"));
+            //キーワードは語ごとに 1 つの値として、値の数の上限に数える
+            var words = await QueryRecordsAsync("Plan", "{ \"filter\": { \"field\": \"Search\", \"comparison\": \"like\", \"value\": \"" + string.Join(" ", Enumerable.Range(0, 1001).Select(e => "w" + e)) + "\" } }");
+            Assert.That(words.Errors, Is.EqualTo(new[] { "filter[0]:invalid_query" }), words.ToString());
             var sort = await QueryRecordsAsync("Plan", """{ "filter": { "field": "Search", "comparison": "like", "value": "納期" }, "sort": "Search" }""");
             Assert.That((sort.Status, sort.Errors.Single()), Is.EqualTo((400, "sort:invalid_query")), "近い順は similar と");
 
@@ -311,6 +314,20 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
                 Assert.That((reply.Status, reply.Code), Is.EqualTo((400, "rejected")), reply.ToString());
                 if (provider != null) Assert.That(provider.Inputs, Is.EqualTo(new[] { "納期" }));
             }
+        }
+
+        [Test]
+        public void 同じ並びの2回目からは除く()
+        {
+            //SQL Server は、order by に同じ列を 2 回書くと断る
+            var builder = new RecordQueryBuilder(Design, Design.Modules.Find("Plan")!, strict: true);
+            var sorts = builder.BuildSorts([new RecordQuery.Sort { Field = "Name" }, new RecordQuery.Sort { Field = "Name", Descending = true }, new RecordQuery.Sort { Field = "Planned", Descending = true }]);
+            Assert.That(sorts.Select(e => (e.Variable, e.IsDescending)), Is.EqualTo(new[] { ("Name.Value", false), ("Planned.Value", true) }));
+
+            var aggregate = builder.BuildAggregateCondition(null, [new RecordQuery.GroupBy { Field = "Name" }], [new RecordQuery.Measure { Function = "count" }], null,
+                [new RecordQuery.AggregateOrder { Target = "measure", Index = 0, Descending = true }, new RecordQuery.AggregateOrder { Target = "measure", Index = 0 }, new RecordQuery.AggregateOrder { Target = "group", Index = 0 }],
+                null, 100, 1);
+            Assert.That(aggregate.SortConditions.Select(e => (e.Target, e.Index, e.IsDescending)), Is.EqualTo(new[] { (AggregateSortTarget.Measure, 0, true), (AggregateSortTarget.Group, 0, false) }));
         }
     }
 }

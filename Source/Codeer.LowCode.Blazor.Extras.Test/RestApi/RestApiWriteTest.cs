@@ -1,7 +1,10 @@
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
+using Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
+using OpenIddict.Abstractions;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 
@@ -697,6 +700,86 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That((await UpdateAsync("Order", "1", F(new { Items = new[] { new { id = "1", fields = new { CreatedAt = "2020-01-01T00:00:00" } } } }), "*")).Errors, Is.EqualTo(new[] { "Items[0].CreatedAt:read_only" }));
             Assert.That((await CreateAsync("Order", F(new Dictionary<string, object?> { ["Title"] = "a", ["CreatedAt"] = fields.GetProperty("CreatedAt"), ["Customer.Name"] = "青空商事" }))).Errors,
                 Is.EquivalentTo(new[] { "CreatedAt:read_only", "Customer.Name:read_only" }));
+        }
+
+        [Test]
+        public async Task 更新とupsertは_アクセストークンなら読むスコープも要る()
+        {
+            await ExecuteAsync("UPDATE Orders SET Fixed = '固定' WHERE Id = 1");
+            Claim[] Token(params string[] scopes) => [.. scopes.Select(e => new Claim(OpenIddictConstants.Claims.Private.Scope, e)), new Claim(OAuthServer.ClientDisplayClaim, "t")];
+            Task<Reply> PatchAsync(object fields, Claim[] claims) => CallAsync((s, h) => s.UpdateRecordAsync(h, "Order", "1"), CreateHttp(body: Json(F(fields)), ifMatch: "*", claims: claims));
+            Task<Reply> PutAsync(object fields, Claim[] claims) => CallAsync((s, h) => s.UpsertRecordAsync(h, "Code", "Email", "a@example.com"), CreateHttp("/api/v1/records/Code/by/Email/a@example.com", body: Json(F(fields)), claims: claims));
+            Task<Reply> PostBatchAsync(Claim[] claims, params object[] operations) => CallAsync((s, h) => s.BatchAsync(h), CreateHttp(body: Json(new { operations }), claims: claims));
+
+            //読むスコープがあれば (トークンでない要求も)、今と同じ値は変更なし
+            foreach (var claims in new[] { Token("data.read", "data.write"), Array.Empty<Claim>() })
+            {
+                var same = await PatchAsync(new { Fixed = "固定" }, claims);
+                Assert.That(same.Status, Is.EqualTo(200), same.ToString());
+                Assert.That((await PatchAsync(new { Fixed = "違う" }, claims)).Errors, Is.EquivalentTo(new[] { "Fixed:read_only" }));
+                Assert.That((await PutAsync(new { Name = "えー" }, claims)).Status, Is.EqualTo(200));
+            }
+
+            //書くスコープだけなら、今の内容と比べる操作は、値によらず読む前に断る
+            var writeOnly = Token("data.write");
+            var orders = await ScalarAsync("SELECT COUNT(*) FROM Orders");
+            foreach (var reply in new[]
+            {
+                await PatchAsync(new { Fixed = "固定" }, writeOnly),
+                await PatchAsync(new { Fixed = "違う" }, writeOnly),
+                await PatchAsync(new { Title = "書ける" }, writeOnly),
+                await PutAsync(new { Name = "変更" }, writeOnly),
+                await PutAsync(new { Name = "えー" }, writeOnly),
+                //batch は、更新か upsert が 1 つでもあれば、前の操作も実行しない
+                await PostBatchAsync(writeOnly, new { method = "create", module = "Customer", fields = new { Name = "足さない" } }, new { method = "update", module = "Order", id = "1", version = "*", fields = new { Title = "変更" } }),
+                await PostBatchAsync(writeOnly, new { method = "delete", module = "Order", id = "2" }, new { method = "upsert", module = "Code", key = new { field = "Email", value = "a@example.com" }, fields = new { Name = "変更" } }),
+            })
+            {
+                Assert.That((reply.Status, reply.Code), Is.EqualTo((403, "access_denied")), reply.ToString());
+                Assert.That(reply.ToString(), Does.Contain("data.read"));
+            }
+            Assert.That(await ScalarAsync("SELECT Title FROM Orders WHERE Id = 1"), Is.EqualTo("机"));
+            Assert.That(await ScalarAsync("SELECT Name FROM Codes WHERE Code = 'A/1'"), Is.EqualTo("えー"));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Customers"), Is.EqualTo(2));
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Orders"), Is.EqualTo(orders));
+
+            //追加と削除は、書くスコープだけでできる (batch でも)
+            var created = await CallAsync((s, h) => s.CreateRecordAsync(h, "Customer"), CreateHttp("/api/v1/records/Customer", body: Json(F(new { Name = "新しい客" })), claims: writeOnly));
+            Assert.That(created.Status, Is.EqualTo(201), created.ToString());
+            //版を書いた削除は、今の版と比べるので読むスコープも要る (合うかどうかで今の版が分かる)。「今の版で」(*) は比べない
+            foreach (var reply in new[]
+            {
+                await CallAsync((s, h) => s.DeleteRecordAsync(h, "Customer", created.Id), CreateHttp(ifMatch: "\"n1\"", claims: writeOnly)),
+                await PostBatchAsync(writeOnly, new { method = "delete", module = "Customer", id = created.Id, version = "n1" }, new { method = "delete", module = "Customer", id = created.Id }),
+            })
+            {
+                Assert.That((reply.Status, reply.Code), Is.EqualTo((403, "access_denied")), reply.ToString());
+            }
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Customers"), Is.EqualTo(3));
+            var deleted = await CallAsync((s, h) => s.DeleteRecordAsync(h, "Customer", created.Id), CreateHttp(ifMatch: "*", claims: writeOnly));
+            Assert.That(deleted.Status, Is.EqualTo(204), deleted.ToString());
+            var batch = await PostBatchAsync(writeOnly, new { method = "create", module = "Customer", fields = new { Name = "batch の客" } });
+            Assert.That(batch.Status, Is.EqualTo(200), batch.ToString());
+            Assert.That(await ScalarAsync("SELECT COUNT(*) FROM Customers"), Is.EqualTo(3));
+        }
+
+        [Test]
+        public async Task 更新は_書いていないDBの列の添付の中身を読まない()
+        {
+            await ExecuteAsync("ALTER TABLE Blobs ADD COLUMN Note TEXT");
+            Design.Modules.Find("Blob")!.Fields.Add(Text("Note"));
+            var created = await CreateAsync("Blob", F(new { File = new { fileName = "b.bin", content = Base64("列の中") } }));
+            Assert.That(created.Status, Is.EqualTo(201), created.ToString());
+
+            var spy = new ReadSpy();
+            Interceptor = spy;
+            Assert.That((await UpdateAsync("Blob", created.Id, F(new { Note = "変更" }))).Status, Is.EqualTo(200));
+            Assert.That((await UpsertAsync("Blob", "Id", created.Id, F(new { Note = "変更 2" }))).Status, Is.EqualTo(200));
+            Assert.That(spy.ContentCount("Blob", "File"), Is.EqualTo(0), "中身を読んでいない");
+            Assert.That(await ScalarAsync($"SELECT Note FROM Blobs WHERE Id = {created.Id}"), Is.EqualTo("変更 2"));
+            Assert.That(await ContentAsync(created.Id), Is.EqualTo("列の中"), "書いていない添付は残る");
+
+            Assert.That((await DeleteAsync("Blob", created.Id)).Status, Is.EqualTo(204));
         }
 
         [Test]

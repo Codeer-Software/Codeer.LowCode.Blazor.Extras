@@ -6052,6 +6052,15 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
+        ///   Could not confirm whether the client ID and secret were issued, so the secret cannot be shown. If they were saved, the previous secret no longer works. Reopen this page and issue them again. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_SaveUnknown {
+            get {
+                return ResourceManager.GetString("ApiClient_SaveUnknown", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Client ID and secret に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiClient_IssuedTitle {

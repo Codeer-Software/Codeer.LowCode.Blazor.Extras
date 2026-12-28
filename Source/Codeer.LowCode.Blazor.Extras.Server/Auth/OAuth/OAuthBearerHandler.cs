@@ -48,7 +48,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if (!await state.IsSessionValidAsync(Context, principal)) return AuthenticateResult.Fail("The sign-in is no longer valid.");
 
             principal.SetScopes(OAuthServerState.AllowedScopes([resource], client).Intersect(principal.GetScopes(), StringComparer.Ordinal));
-            ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(OAuthServer.ClientDisplayClaim, client.Display));
+            ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(OAuthServer.ClientDisplayClaim, client.GetDisplay(principal.GetClaim(OAuthServer.RedirectUriClaim))));
             return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
         }
 
