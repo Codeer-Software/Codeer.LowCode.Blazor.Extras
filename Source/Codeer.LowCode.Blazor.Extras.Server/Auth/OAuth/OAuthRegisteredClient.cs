@@ -7,7 +7,10 @@ using System.Text;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
-    /// <summary>前もって登録したクライアント。設定を起動時に確かめ、鍵を読んでおく (誤りは例外で知らせる)。</summary>
+    /// <summary>
+    /// 前もって登録したクライアント。設定に書いたもの (起動時に確かめ、鍵を読んでおく。誤りは例外で知らせる) と、
+    /// 画面で登録したもの (要求のたびに <see cref="ApiClientStore"/> が作る)。
+    /// </summary>
     internal sealed class OAuthRegisteredClient
     {
         const int MinSecretLength = 32;
@@ -16,6 +19,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         public OAuthClient Client { get; }
         public IReadOnlyList<string> Scopes { get; }
         public string ServiceAccount { get; }
+        /// <summary>画面で登録したプログラムが動くユーザーの Id。設定に書いたものは null (ServiceAccount が名前で指す)。</summary>
+        public string? UserId { get; }
+        /// <summary>画面で登録したプログラムの、秘密と動くユーザーの指紋。どちらかを替えると変わる (発行済みのトークンを断る)。</summary>
+        public string? Stamp { get; }
+        /// <summary>人がログインせずにトークンを取れるか (client_credentials)。</summary>
+        public bool ActsAsUser => UserId != null || ServiceAccount.Length != 0;
         public IReadOnlyList<SecurityKey> Keys { get; }
         public bool HasSecrets => _secretHashes.Length != 0;
 
@@ -29,6 +38,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             ServiceAccount = settings.ServiceAccount;
             Keys = keys;
             _secretHashes = settings.Secrets.Select(Hash).ToArray();
+        }
+
+        /// <summary>画面で登録したもの。戻り先を持たないので、人がログインして許可する流れには使えない。</summary>
+        internal OAuthRegisteredClient(string clientId, string name, string userId, byte[] secretHash, IReadOnlyList<string> scopes, string stamp)
+        {
+            Client = new OAuthClient(clientId, name, [], this);
+            Scopes = scopes;
+            ServiceAccount = string.Empty;
+            UserId = userId;
+            Stamp = stamp;
+            Keys = [];
+            _secretHashes = [secretHash];
         }
 
         static byte[] Hash(string secret) => SHA256.HashData(Encoding.UTF8.GetBytes(secret));

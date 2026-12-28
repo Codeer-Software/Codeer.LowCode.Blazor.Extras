@@ -316,7 +316,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         public void 守る口の設定の誤りは起動時に例外()
         {
             foreach (var resources in new OAuthResource[][] { [], [new("mcp", ["data.read"])], [new("/", ["data.read"])], [new("/mcp", [])], [new("/mcp", ["data.read"]), new("/MCP/", ["data.read"])] })
-                Assert.Throws<InvalidOperationException>(() => new OAuthServerState(new OAuthServerSettings(), resources, _ => null, [], "Cookies"));
+                Assert.Throws<InvalidOperationException>(() => new OAuthServerState(new OAuthServerSettings(), resources, _ => null, [], null, "Cookies"));
         }
     }
 }

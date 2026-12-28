@@ -394,12 +394,24 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **業務の説明**: `documents` (AI チャットの補足文書と同じ `AIChatDocument`) → `GetInstructions` に全文か抜粋 + 道具 `read_document`
 - **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
   - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける
+  - 画面で登録 = `ApiClientStore` (下の ApiClientField)。`FindClientAsync` は 設定 → `cli_` の ID なら登録の表 → 自分で登録 の順に探す。行は要求のたびに読み、トークンに入れた印 (秘密のハッシュ + 動くユーザー) と照合する (停止・削除・作り直し・ユーザー変更が発行済みのトークンにも効く)
   - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
   - スコープと resource も自前 (`FindRequestedResources` / `IssuedScopes`)。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
   - 系列 (1 回の認可から続くトークン全部) の番号をトークンに入れ、使用済みと失効を `OAuthTokenStore` (`IDistributedCache`) に置く。`OAuthBearerHandler` が要求のたびに 宛先・クライアント・系列・セッションの印 (`LoginAccountStore.IsSessionValidAsync`) を見て、スコープをその口の分に絞る。キャッシュの失敗は例外のまま上げる (通さない)
   - client_credentials のユーザーはジョブと同じ `ServiceAccounts` から引く。印が空のユーザーには採番する (`LoginAccountStore.SignInByLoginNameAsync`)
   - 認証スキーム `OAuthBearer` は `ReadPolicy` / `WritePolicy` だけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
-- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)・`ApiClientFieldTest` (画面で登録したプログラム)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+
+#### ApiClientField - API・MCP につなぐプログラムの登録
+- **状態**: 実装済み・未公開 (docs/OAuthServer.md「アプリの画面で登録する」, Extras.Designer FieldDocs/ApiClientFieldDesign.md)
+- **機能**: 1 行 = 1 つのプログラム (名前・動くユーザー・書き込みを許す・有効) のモジュールに置く。発行のボタンが ID と秘密を作り、通常の保存で ID と秘密の SHA-256 だけを送る (権限はモジュールの条件がそのまま効く・専用の入口は無い)。秘密は成功した直後のダイアログで 1 回だけ出す
+- **ID を TextField にしている理由**: 書き込み専用の列を持つフィールドは、フィールドごと読み出しに出ない (`SelectSqlCreator` がフィールド単位で外す)。同じフィールドに ID も持たせると、開き直した画面が発行済みと分からず ID を作り直す
+- **発行済みかは押したときに保存済みの行を読んで決める** (`ReadClientIdAsync`)。画面に ID を置いていない・開いた後にほかの画面で発行した行でも ID を変えないため。新規の行に写ってきた ID は使わない
+- **サーバー**: `Auth/OAuth/ApiClientStore` が表を直接読む (トークンを出すときは利用者がまだいない)。論理削除の条件・SQL の方言は `LoginAccountStore` と共用。置いたモジュールが 2 つ以上なら、画面で登録したプログラムだけを例外で止める (ほかのつなぎ方は止めない)
+- **守り**: このモジュールに書ける人は好きなユーザーとして動くプログラムを作れる → UserWriteCondition が空ならデザインチェックのエラー (`:3`)、セットアップの既定は誰も満たさない条件
+- **セットアップ** (`Setup/ApiClientSetupService` / `ApiClientSetupWindow` / CLI `api-client-setup`): テンプレート = Example の `ApiClient.mod.json` + `.mod.cs`。クライアント ID の一意制約は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
+- **ファイル**: `Designs/ApiClientFieldDesign.cs`, `Data/ApiClientFieldData.cs`, `Fields/ApiClientField.cs` (`ApiClientCredential` 同居), `Components/ApiClientFieldComponent.razor`, `Components/ApiClientCredentialView.razor`
+- **テスト**: `Extras.Test/Auth/ApiClientFieldTest` (発行からトークン・口まで。PostgreSQL は環境変数 `API_CLIENT_PG_CONNECTION` があるとき)・`Setup/ApiClientSetupServiceTest`
 
 #### レコード API (フィールドなし。Extras.Server `RestApi/`)
 - **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)

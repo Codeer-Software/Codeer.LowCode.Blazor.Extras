@@ -5,7 +5,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.43.0-mcp27</Version>
+		<Version>0.43.0-mcp28</Version>
 		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>

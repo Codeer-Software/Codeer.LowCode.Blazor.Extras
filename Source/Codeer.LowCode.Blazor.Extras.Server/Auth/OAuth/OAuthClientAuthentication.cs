@@ -36,7 +36,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             var request = context.Request;
             var assertion = request.ClientAssertion;
             var clientId = string.IsNullOrEmpty(request.ClientId) && !string.IsNullOrEmpty(assertion) ? ReadIssuer(assertion) : request.ClientId;
-            var client = state.FindClient(http, clientId);
+            var client = await state.FindClientAsync(http, clientId);
             if (client == null)
             {
                 context.Reject(Errors.InvalidClient, "The client is not registered.");
@@ -78,7 +78,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             }
         }
 
-        static bool IsServiceAccountAllowed(this OAuthClient client) => !string.IsNullOrEmpty(client.Registered?.ServiceAccount);
+        static bool IsServiceAccountAllowed(this OAuthClient client) => client.Registered?.ActsAsUser == true;
 
         static JsonWebToken? Read(string assertion)
         {

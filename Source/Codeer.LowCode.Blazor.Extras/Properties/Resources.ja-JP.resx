@@ -2546,4 +2546,82 @@
   <data name="AppMetadata_BandBottom" xml:space="preserve">
     <value>画面の下の帯 (`{0}` の中)</value>
   </data>
+  <data name="ApiClientField" xml:space="preserve">
+    <value>API クライアント</value>
+  </data>
+  <data name="ApiClientNameField" xml:space="preserve">
+    <value>名前のフィールド (必須)</value>
+  </data>
+  <data name="ApiClientUserField" xml:space="preserve">
+    <value>動くユーザーのフィールド (必須)</value>
+  </data>
+  <data name="ApiClientAllowWriteField" xml:space="preserve">
+    <value>書き込みを許すフィールド (必須)</value>
+  </data>
+  <data name="ApiClientIsEnabledField" xml:space="preserve">
+    <value>有効のフィールド (必須)</value>
+  </data>
+  <data name="ApiClientClientIdField" xml:space="preserve">
+    <value>クライアント ID のフィールド (必須)</value>
+  </data>
+  <data name="ApiClientDbColumnSecretHash" xml:space="preserve">
+    <value>秘密のハッシュの列 (必須)</value>
+  </data>
+  <data name="ApiClientIssueText" xml:space="preserve">
+    <value>発行ボタンの文字</value>
+  </data>
+  <data name="ApiClientReissueText" xml:space="preserve">
+    <value>作り直すボタンの文字</value>
+  </data>
+  <data name="ApiClientReissueConfirmMessage" xml:space="preserve">
+    <value>作り直しの確認メッセージ</value>
+  </data>
+  <data name="ApiClientVariant" xml:space="preserve">
+    <value>ボタンの種類</value>
+  </data>
+  <data name="ApiClient_Reissue" xml:space="preserve">
+    <value>作り直す</value>
+  </data>
+  <data name="ApiClient_Failed" xml:space="preserve">
+    <value>発行できませんでした。</value>
+  </data>
+  <data name="ApiClient_IssuedTitle" xml:space="preserve">
+    <value>クライアント ID と秘密</value>
+  </data>
+  <data name="ApiClient_SecretOnce" xml:space="preserve">
+    <value>秘密が表示されるのはこの画面だけです。今コピーして、つなぐプログラムの担当者に安全な方法で渡してください。閉じた後は表示できません (作り直しになります)。</value>
+  </data>
+  <data name="ApiClient_TokenUrl" xml:space="preserve">
+    <value>トークンの URL</value>
+  </data>
+  <data name="ApiClient_ClientId" xml:space="preserve">
+    <value>クライアント ID</value>
+  </data>
+  <data name="ApiClient_Secret" xml:space="preserve">
+    <value>秘密</value>
+  </data>
+  <data name="ApiClient_AppUrl" xml:space="preserve">
+    <value>(アプリの URL)</value>
+  </data>
+  <data name="ApiClient_Copy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="ApiClient_Close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="ApiClientCheck_RequiredFormat" xml:space="preserve">
+    <value>ApiClientField の {0} を設定してください。</value>
+  </data>
+  <data name="ApiClientCheck_UserLinkFormat" xml:space="preserve">
+    <value>'{0}' は、ログインユーザーモジュール (AppSettings.CurrentUserModuleDesignName) の Id へのリンクにしてください。</value>
+  </data>
+  <data name="ApiClientCheck_UserWriteCondition" xml:space="preserve">
+    <value>ApiClientField を置いたモジュールには UserWriteCondition を設定してください。このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れます。</value>
+  </data>
+  <data name="ApiClientCheck_DuplicatedFormat" xml:space="preserve">
+    <value>ApiClientField は、アプリに 1 つだけ置いてください ({0})。</value>
+  </data>
+  <data name="ApiClientCheck_NoTable" xml:space="preserve">
+    <value>ApiClientField は、DB の表を持つモジュールに置いてください (クエリのモジュールには置けません)。</value>
+  </data>
 </root>

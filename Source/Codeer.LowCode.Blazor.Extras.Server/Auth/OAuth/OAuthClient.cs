@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
     /// <summary>
-    /// クライアント。前もって登録したもの (設定の <see cref="OAuthServerSettings.Clients"/>。<see cref="Registered"/> がある) か、
+    /// クライアント。前もって登録したもの (設定の <see cref="OAuthServerSettings.Clients"/> か画面。<see cref="Registered"/> がある) か、
     /// 自分で登録したもの (秘密を持たない公開クライアント。PKCE が必須)。
     /// </summary>
     internal sealed record OAuthClient(string ClientId, string Name, string[] RedirectUris, OAuthRegisteredClient? Registered = null)

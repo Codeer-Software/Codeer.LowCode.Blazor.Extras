@@ -91,7 +91,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             _deletedMarkerColumn = _logicalDeleteColumn != null ? null : DbColumnOf(userModule, SystemFieldNames.DeletedAt) ?? DbColumnOf(userModule, SystemFieldNames.Deleter);
         }
 
-        static string? DbColumnOf(ModuleDesign module, string fieldName)
+        internal static string? DbColumnOf(ModuleDesign module, string fieldName)
         {
             var field = module.Fields.OfType<DbValueFieldDesignBase>().FirstOrDefault(f => f.Name == fieldName);
             return field == null || string.IsNullOrWhiteSpace(field.DbColumn) ? null : field.DbColumn;
@@ -155,6 +155,16 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         internal async Task<LoginAccount?> SignInByLoginNameAsync(string loginName)
         {
             var row = await FindRowAsync(_loginNameColumn, loginName);
+            return row == null || !IsActive(row) ? null : await ToLoginAccountAsync(row);
+        }
+
+        /// <summary>ユーザー Id のアカウントのログイン (画面で登録したプログラムが動くユーザー)。ほかは <see cref="SignInByLoginNameAsync"/> と同じ。</summary>
+        internal async Task<LoginAccount?> SignInByUserIdAsync(string userId)
+        {
+            //コネクターでは FindRowAsync が列の型にする
+            var id = _db.GetConnector(_dataSourceName) != null ? userId : await IdParameterAsync(userId);
+            if (id == null) return null;
+            var row = await FindRowAsync(_idColumn, id);
             return row == null || !IsActive(row) ? null : await ToLoginAccountAsync(row);
         }
 
@@ -242,7 +252,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             return row == null ? string.Empty : ToAccount(row).UserId;
         }
 
-        async Task<IDictionary<string, object>?> FindRowAsync(string keyColumn, string key)
+        async Task<IDictionary<string, object>?> FindRowAsync(string keyColumn, object key)
         {
             var columns = new List<string> { _idColumn, _loginNameColumn };
             if (_displayNameColumn != null) columns.Add(_displayNameColumn);
@@ -313,15 +323,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         }
 
         //削除済みの行を除く WHERE の断片 (本体の読み出しと同じ判定: LogicalDelete 優先、無ければ DeletedAt / Deleter)。論理削除したユーザーはログインも Cookie の照合も通らない
-        string NotDeleted()
+        string NotDeleted() => NotDeleted(GetDataSourceType(), _logicalDeleteColumn, _deletedMarkerColumn);
+
+        internal static string NotDeleted(DataSourceType type, string? logicalDeleteColumn, string? deletedMarkerColumn)
         {
-            var (q, _) = Sql();
-            if (_logicalDeleteColumn != null)
+            var (q, _) = Sql(type);
+            if (logicalDeleteColumn != null)
             {
-                var falseLiteral = GetDataSourceType() == DataSourceType.PostgreSQL ? "false" : "0";
-                return $" and ({q(_logicalDeleteColumn)} is null or {q(_logicalDeleteColumn)} = {falseLiteral})";
+                var falseLiteral = type == DataSourceType.PostgreSQL ? "false" : "0";
+                return $" and ({q(logicalDeleteColumn)} is null or {q(logicalDeleteColumn)} = {falseLiteral})";
             }
-            return _deletedMarkerColumn == null ? string.Empty : $" and {q(_deletedMarkerColumn)} is null";
+            return deletedMarkerColumn == null ? string.Empty : $" and {q(deletedMarkerColumn)} is null";
         }
 
         bool IsActive(IDictionary<string, object> row)
@@ -360,9 +372,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         }
 
         //識別子の引用符とパラメータ接頭辞は DB の種類で変わる (TemporaryFileManager と同じ)
-        (Func<string, string> Quote, string ParameterPrefix) Sql()
+        (Func<string, string> Quote, string ParameterPrefix) Sql() => Sql(GetDataSourceType());
+
+        internal static (Func<string, string> Quote, string ParameterPrefix) Sql(DataSourceType type)
         {
-            var type = GetDataSourceType();
             Func<string, string> quote = x => type == DataSourceType.SQLServer ? $"[{x}]" : type == DataSourceType.MySQL ? $"`{x}`" : $"\"{x}\"";
             return (quote, type == DataSourceType.Oracle ? ":p" : "@p");
         }
@@ -414,7 +427,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             return type;
         }
 
-        static object? Value(IDictionary<string, object>? row, string column)
+        internal static object? Value(IDictionary<string, object>? row, string column)
         {
             if (row == null) return null;
             if (row.TryGetValue(column, out var v)) return v is DBNull ? null : v;

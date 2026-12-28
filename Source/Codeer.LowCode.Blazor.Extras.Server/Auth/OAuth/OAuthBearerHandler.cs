@@ -41,7 +41,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 return AuthenticateResult.Fail("The endpoint is not a resource of the OAuth server.");
             }
             if (!principal.HasAudience(OAuthServerState.ResourceUrl(Request, resource))) return AuthenticateResult.Fail("The access token was not issued for this resource.");
-            var client = state.FindClient(Context, principal.GetClaim(OpenIddictConstants.Claims.ClientId));
+            var client = await state.FindClientAsync(Context, principal.GetClaim(OpenIddictConstants.Claims.ClientId));
             if (client == null || !state.IsGrantAllowed(client, principal)) return AuthenticateResult.Fail("The client is no longer registered.");
             var family = OAuthServer.GetFamily(principal);
             if (family == null || await OAuthTokenStore.IsFamilyRevokedAsync(Context, family)) return AuthenticateResult.Fail("The access token has been revoked.");

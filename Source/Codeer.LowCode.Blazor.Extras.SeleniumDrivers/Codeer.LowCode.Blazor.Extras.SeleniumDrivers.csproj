@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.11.0-mcp3</Version>
+    <Version>0.11.0-mcp5</Version>
     <PackageIcon>IconNuget.png</PackageIcon>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>Codeer.LowCode.Blazor.Extras.SeleniumDrivers</PackageId>
@@ -14,7 +14,7 @@
     <PackageTags>Codeer.LowCode.Blazor;Selenium;Elaphos</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
-    <PackageReleaseNotes>AppMetadataFieldDriver. JsonTransferFieldDriver: SchemaButton.</PackageReleaseNotes>
+    <PackageReleaseNotes>ApiClientFieldDriver. AppMetadataFieldDriver. JsonTransferFieldDriver: SchemaButton.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

@@ -5933,5 +5933,239 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
                 return ResourceManager.GetString("AppMetadata_BandBottom", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   API Client に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientField {
+            get {
+                return ResourceManager.GetString("ApiClientField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Name Field (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientNameField {
+            get {
+                return ResourceManager.GetString("ApiClientNameField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Run As User Field (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientUserField {
+            get {
+                return ResourceManager.GetString("ApiClientUserField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Allow Write Field (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientAllowWriteField {
+            get {
+                return ResourceManager.GetString("ApiClientAllowWriteField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Enabled Field (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientIsEnabledField {
+            get {
+                return ResourceManager.GetString("ApiClientIsEnabledField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Client ID Field (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientClientIdField {
+            get {
+                return ResourceManager.GetString("ApiClientClientIdField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Secret Hash Column (required) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientDbColumnSecretHash {
+            get {
+                return ResourceManager.GetString("ApiClientDbColumnSecretHash", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Issue Button Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientIssueText {
+            get {
+                return ResourceManager.GetString("ApiClientIssueText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Reissue Button Text に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientReissueText {
+            get {
+                return ResourceManager.GetString("ApiClientReissueText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Reissue Confirmation に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientReissueConfirmMessage {
+            get {
+                return ResourceManager.GetString("ApiClientReissueConfirmMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Button Style に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientVariant {
+            get {
+                return ResourceManager.GetString("ApiClientVariant", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recreate に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_Reissue {
+            get {
+                return ResourceManager.GetString("ApiClient_Reissue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Failed to issue the client ID and secret. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_Failed {
+            get {
+                return ResourceManager.GetString("ApiClient_Failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Client ID and secret に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_IssuedTitle {
+            get {
+                return ResourceManager.GetString("ApiClient_IssuedTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The secret is shown only here. Copy it now; after this dialog is closed it cannot be shown again (you can only recreate it). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_SecretOnce {
+            get {
+                return ResourceManager.GetString("ApiClient_SecretOnce", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Token URL に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_TokenUrl {
+            get {
+                return ResourceManager.GetString("ApiClient_TokenUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Client ID に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_ClientId {
+            get {
+                return ResourceManager.GetString("ApiClient_ClientId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Secret に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_Secret {
+            get {
+                return ResourceManager.GetString("ApiClient_Secret", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   (application URL) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_AppUrl {
+            get {
+                return ResourceManager.GetString("ApiClient_AppUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Copy に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_Copy {
+            get {
+                return ResourceManager.GetString("ApiClient_Copy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Close に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClient_Close {
+            get {
+                return ResourceManager.GetString("ApiClient_Close", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Set '{0}' of the ApiClientField. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientCheck_RequiredFormat {
+            get {
+                return ResourceManager.GetString("ApiClientCheck_RequiredFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' must be a link to the ID of the login user module (AppSettings.CurrentUserModuleDesignName). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientCheck_UserLinkFormat {
+            get {
+                return ResourceManager.GetString("ApiClientCheck_UserLinkFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Set the UserWriteCondition of the module that has an ApiClientField. Anyone who can write to it can create a program that acts as any user. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientCheck_UserWriteCondition {
+            get {
+                return ResourceManager.GetString("ApiClientCheck_UserWriteCondition", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Only one ApiClientField can be placed in the application ({0}). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientCheck_DuplicatedFormat {
+            get {
+                return ResourceManager.GetString("ApiClientCheck_DuplicatedFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Place the ApiClientField in a module that has a database table (query modules are not supported). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiClientCheck_NoTable {
+            get {
+                return ResourceManager.GetString("ApiClientCheck_NoTable", resourceCulture);
+            }
+        }
     }
 }

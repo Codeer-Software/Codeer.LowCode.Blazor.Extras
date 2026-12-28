@@ -22,7 +22,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             new OAuthResource("/api/v1", [OAuthScopes.DataRead, OAuthScopes.DataWrite]),
         ],
         http => LoginAccountStore.Create(designData, dbAccessor),   //Cookie の OnValidatePrincipal に渡しているものと同じ
-        serviceAccounts);
+        serviceAccounts,
+        http => ApiClientStore.Create(designData, dbAccessor));     //画面で登録したプログラム
 ...
 app.UseAuthentication();
 app.UseAuthorization();
@@ -35,7 +36,7 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 - ポリシーは `OAuthResource` のパスの下の口にだけ付ける。どの `OAuthResource` にも入らない口では、正しいトークンでも 401 になる
 - 既定の認証スキームは Cookie のまま。アクセストークンでは画面用の API に入れない
 - 口の中では、ログインした人は Cookie と同じに `LoginPrincipal.GetUserId(HttpContext.User)`、呼んだクライアントは `OAuthServer.GetClient(HttpContext.User)` で取れる (監査に残す)。
-  前もって登録したクライアントはクライアント ID、自分で登録したクライアントは名乗った名前と戻り先のホスト (`Claude (claude.ai)`)
+  画面か設定で登録したクライアントはクライアント ID、自分で登録したクライアントは名乗った名前と戻り先のホスト (`Claude (claude.ai)`)
 
 ## 出す口
 
@@ -57,7 +58,7 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 
 - **宛先** (RFC 8707): 要求の `resource` で口の URL を 1 つ指定すると、その口だけのトークンになる。指定が無ければ全部の口。知らない URL・複数の指定は `invalid_target`。
   トークンの要求の `resource` は、認可された口の中から絞ることだけができる
-- **効くスコープ** = トークンのスコープ ∩ その口のスコープ (前もって登録したクライアントなら ∩ その `Scopes`)。要求のたびに計算する。`data.write` は `data.read` を含まない
+- **効くスコープ** = トークンのスコープ ∩ その口のスコープ (画面で登録したプログラムなら ∩ 「書き込みを許す」の範囲、設定で登録したクライアントなら ∩ その `Scopes`)。要求のたびに計算する。`data.write` は `data.read` を含まない
 - 要求のスコープのうち、出せるものだけを出す (実際に出したものは応答の `scope`)。1 つも出せなければ `invalid_scope`。指定が無ければ出せるもの全部
 - トークンは `Authorization: Bearer` ヘッダーだけで受ける (URL・本文では受けない)
 
@@ -67,17 +68,47 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 | 無効なトークン 401 (期限切れ・失効・宛先違い・使えなくなったクライアント) | `Bearer error="invalid_token", resource_metadata="..."` |
 | スコープ不足 403 | `Bearer error="insufficient_scope", scope="data.write", resource_metadata="..."` |
 
-## クライアント: 前もって登録するか、自分で登録するか
+## クライアントの登録のしかた
 
-| | 自分で登録 (`/connect/register`) | 前もって登録 (`Clients`) |
-|---|---|---|
-| 使う場面 | 利用者が選んで使う MCP のクライアント (claude.ai・Claude Code など) | 相手が決まっている連携。夜間のバッチ・ほかの業務システム・自社の Web アプリ |
-| 動く人 | ログインして許可した人 | サービスアカウントのユーザー (client_credentials) か、ログインして許可した人 |
-| 認証 | 無し (公開クライアント。PKCE で守る) | 鍵 (private_key_jwt) か秘密 |
-| 認める範囲 | `RedirectUris` と `AllowLoopbackRedirect` で戻り先を決める | クライアントごとに `Scopes`・`RedirectUris` |
-| やめさせる | 戻り先を `RedirectUris` から外す | 設定から消す (発行済みのトークンもその時点で使えなくなる) |
+| | 自分で登録 (`/connect/register`) | アプリの画面で登録 (ApiClientField) | 設定で登録 (`Clients`) |
+|---|---|---|---|
+| 使う場面 | 利用者が選んで使う MCP のクライアント (claude.ai・Claude Code など) | 人がログインしない連携。夜間のバッチ・ほかの業務システム | 鍵で認証する連携・ログインを使う自社の Web アプリ |
+| 登録する人 | クライアント自身 | アプリの管理者 (再起動は要らない) | サーバーの設定を持つ人 |
+| 動く人 | ログインして許可した人 | 登録で選んだユーザー (client_credentials) | サービスアカウントのユーザー (client_credentials) か、ログインして許可した人 |
+| 認証 | 無し (公開クライアント。PKCE で守る) | 秘密 | 鍵 (private_key_jwt) か秘密 |
+| 認める範囲 | `RedirectUris` と `AllowLoopbackRedirect` で戻り先を決める | 登録の「書き込みを許す」 | クライアントごとに `Scopes`・`RedirectUris` |
+| やめさせる | 戻り先を `RedirectUris` から外す | 登録を無効にするか削除する (発行済みのトークンもその時点で使えなくなる) | 設定から消す (同じ) |
+
+どの登録のしかたでも、レコード API と MCP の両方の口に使える。
 
 自分で登録するクライアントは誰でも作れるので、認可コードの届け先を戻り先の設定で決める。同意画面には名乗った名前と戻り先のホストを両方出す。
+
+## アプリの画面で登録する
+
+### 準備 (アプリを作る人が一度だけ)
+
+1. デザイナの **Tools > API クライアントのセットアップ** で、登録のモジュールと表を作る
+   (CLI は `api-client-setup`。[ApiClientField](../Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiClientFieldDesign.md)を置いたモジュールができる)
+2. 登録できる人を決める。登録のモジュールの UserWriteCondition を、管理者だけが満たす条件にする。
+   **このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れる**
+3. `AddOAuthServer` に `ApiClientStore` を渡し ([結線](#結線))、使う口 (レコード API・MCP) を有効にする
+
+### プログラムを 1 つ足す (管理者)
+
+1. その連携だけに使うユーザーを作り、要る権限だけを付ける。**管理者のユーザーを選ばない** (秘密が漏れると、API からこの登録も書き換えられる)
+2. 登録の画面で新規作成し、名前・動くユーザー・書き込みを許すかを入れて「ID と秘密を発行」を押す
+3. 1 回だけ表示される トークンの URL・クライアント ID・秘密 を、つなぐ側に渡す
+
+つなぐ側は [サーバー間連携](#サーバー間連携-client_credentials) の手順でトークンを取り、`Authorization: Bearer` を付けて口を呼ぶ。
+
+### 止める・入れ替える
+
+- 「有効」をオフにするか登録を削除すると、発行済みのアクセストークンも次の要求から使えない。動くユーザーを替えたときも同じ (新しいユーザーで取り直す)
+- 「秘密を作り直す」は ID を変えずに秘密だけを替える。前の秘密と、それで取ったアクセストークンはすぐ使えなくなる
+- 相手を止めずに入れ替えるなら、同じユーザーでもう 1 件登録し、相手を切り替えてから古い方を止める
+
+秘密は 32 バイトの乱数で、画面が作る。サーバーへ送り、表に残すのは SHA-256 のハッシュだけ。登録の表は SQL のデータソースに置く。
+登録は要求のたびに読む (ID での 1 行の読み出し)。
 
 ## 設定 (OAuthServerSettings)
 
@@ -88,7 +119,7 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 | `AccessTokenMinutes` | 60 | アクセストークンの寿命 |
 | `RefreshTokenDays` | 30 | リフレッシュトークンの寿命。使うたびに新しいものを返し、そこからこの日数 |
 | `LoginPath` | `/login.html` | 未ログインのときに送るログイン画面 (`returnUrl` に戻り先を付ける) |
-| `Clients` | 空 | 前もって登録するクライアント |
+| `Clients` | 空 | 設定で登録するクライアント |
 
 ### Clients (OAuthClientSettings)
 
@@ -168,14 +199,14 @@ curl -d grant_type=client_credentials -d scope=data.read \
 | `exp` | 10 分以内 |
 | `jti` | 要求ごとに違う値。同じ値は 1 回しか使えない |
 
-返るのはアクセストークンだけ (リフレッシュトークンは無い。切れたら取り直す)。サービスアカウントのユーザーが見つからない・停止中なら `invalid_grant`。
+返るのはアクセストークンだけ (リフレッシュトークンは無い。切れたら取り直す)。動くユーザーが見つからない・停止中なら `invalid_grant`。
 
 ## 更新と失効
 
 - リフレッシュトークンは使うたびに新しいものに替わる。使い済みのものがもう一度来たら、盗まれたとみなして、その認可から続くトークンを全部使えなくする。
   応答を受け取れなかったクライアントのやり直しのため、最初に使ってから 30 秒以内の再使用は通す。認可コードの再使用も同じ (こちらは猶予なし)
 - `/connect/revoke` は、アクセストークン・リフレッシュトークンのどちらを渡しても、その認可から続くトークンを全部使えなくする。
-  前もって登録したクライアントは、ここでも認証が要る。ほかのクライアントのトークンは無効にしない (応答は 200)
+  画面か設定で登録したクライアントは、ここでも認証が要る。ほかのクライアントのトークンは無効にしない (応答は 200)
 - ログインアカウント契約の「セッションの印」(`DbColumnSessionStamp`) があれば、トークンにも積んで要求のたびに照合する。
   パスワードの変更・ユーザーの停止で Cookie が失効するのと同じ時点で、発行済みのトークンも使えなくなる。
   印の列が無いアプリでは照合しないので、ユーザーを停止しても、発行済みのトークンは残る。トークンを発行するアプリには印の列を置く

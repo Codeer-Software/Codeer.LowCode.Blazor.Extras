@@ -40,6 +40,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         protected string? _cookie;
         //セッションの印を照合するユーザーの表 (null = 契約なし = 照合しない)
         protected LoginAccountStore? _accounts;
+        //画面で登録したプログラム (null = 登録のモジュールが無い)
+        protected Func<ApiClientStore?>? _apiClients;
         protected readonly ShiftedTimeProvider _time = new();
         protected FailableCache _cache = null!;
         IDataProtectionProvider _protection = null!;
@@ -77,6 +79,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         {
             _cookie = null;
             _accounts = null;
+            _apiClients = null;
             _time.Offset = TimeSpan.Zero;
             _cache = new FailableCache();
             _protection = new EphemeralDataProtectionProvider();
@@ -100,7 +103,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             builder.Services.AddSingleton(_protection);
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o => o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; })
-                .AddOAuthServer(settings, resources ?? CreateResources(), _ => _accounts, CreateServiceAccounts());
+                .AddOAuthServer(settings, resources ?? CreateResources(), _ => _accounts, CreateServiceAccounts(), _ => _apiClients?.Invoke());
             builder.Services.AddRouting();
             _app = builder.Build();
             _app.UseRouting();

@@ -144,6 +144,12 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Properties
 
         public static string SetupMenuAuditLog => GetString("SetupMenuAuditLog");
 
+        public static string SetupMenuApiClient => GetString("SetupMenuApiClient");
+
+        public static string SetupApiClientAdminField => GetString("SetupApiClientAdminField");
+
+        public static string SetupApiClientNoAdminField => GetString("SetupApiClientNoAdminField");
+
         public static string SetupTableName => GetString("SetupTableName");
 
         public static string CrossTabSetting_Rows => GetString("CrossTabSetting_Rows");

@@ -79,6 +79,9 @@ app.MapOAuthServer();
 app.MapMcp("/mcp").RequireAuthorization(OAuthServer.ReadPolicy);
 ```
 
+人がログインせずに動くプログラムから MCP の道具を呼ぶなら、アプリの画面で ID と秘密を発行し、client_credentials で取ったトークンでつなぐ
+([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する)。`AddOAuthServer` に `ApiClientStore` を渡す)。道具は、登録で選んだユーザーの権限で動く。
+
 クライアントに入力してもらう URL は `OAuthResource` のパスまで (`https://app.example.com/mcp`)。
 
 ## 配置の条件

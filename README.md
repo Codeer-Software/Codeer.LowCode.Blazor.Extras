@@ -49,6 +49,7 @@
 | [MCP サーバー](docs/McpServer.md) | Claude などの MCP のクライアントが、ログインした人の権限でアプリのデータを読み書きするための道具の入口 |
 | [レコード API](docs/RestApi.md) | アプリのレコードを、ログインした人の権限で読み書きする REST の API。一覧・集計・追加・更新・upsert・削除・一括・添付と、アプリの説明 (モジュールと項目・OpenAPI)。ほかのシステムとの連携に使う |
 | [認可サーバー](docs/OAuthServer.md) | 外部のプログラム (MCP のクライアント・ほかのシステムとの連携) に、アプリのユーザーの権限で動くアクセストークンを発行する OAuth 2.1 の認可サーバー |
+| [ApiClientField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiClientFieldDesign.md) | API・MCP につなぐプログラム (人がログインしないもの) を画面で登録し、ID と秘密を発行・停止・作り直しする ([使い方](docs/OAuthServer.md#アプリの画面で登録する)) |
 | [TotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/TotpResetButtonFieldDesign.md) | 表示中のユーザーの認証アプリ (TOTP) 登録を解除するボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
 | [MyTotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/MyTotpResetButtonFieldDesign.md) | ログイン中の自分の認証アプリ登録を解除するボタン (本人用)。設定画面などどのモジュールにも置ける |
 | [SessionRevokeButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/SessionRevokeButtonFieldDesign.md) | 表示中のユーザーを全端末からログアウトさせるボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
@@ -240,9 +241,9 @@ ExtrasDesignerInitializer.Initialize(BlazorRuntime);
 ExtrasDesignerInitializer.Setup(DesignerEnvironment);
 ```
 
-セットアップメニューは承認フロー・メール履歴・編集履歴・監査ログ・タグに必要なモジュール群をテンプレートから生成し、
+セットアップメニューは承認フロー・メール履歴・編集履歴・監査ログ・タグ・API クライアントに必要なモジュール群をテンプレートから生成し、
 テーブル作成 DDL の提示 (その場で実行可) と次にやることの案内まで行います
-(headless CLI の `approval-setup` / `mail-setup` / `edit-history-setup` / `audit-log-setup` / `tag-setup` verb からも同じ生成を実行できます)。
+(headless CLI の `approval-setup` / `mail-setup` / `edit-history-setup` / `audit-log-setup` / `tag-setup` / `api-client-setup` verb からも同じ生成を実行できます)。
 
 ### 3. セットアップ完了
 

@@ -38,7 +38,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
     /// メタデータ <c>.well-known/oauth-authorization-server</c> と、守る口ごとの <c>.well-known/oauth-protected-resource{Path}</c>。
     /// </para>
     /// <para>
-    /// クライアントは 2 種類: 自分で登録する公開クライアント (認可コード + PKCE) と、設定に書いて前もって登録するクライアント
+    /// クライアントは 3 種類: 自分で登録する公開クライアント (認可コード + PKCE)、画面で登録するプログラム
+    /// (<see cref="ApiClientStore"/>。秘密で認証し、登録の行のユーザーで動く client_credentials)、設定に書いて前もって登録するクライアント
     /// (<see cref="OAuthServerSettings.Clients"/>。鍵か秘密で認証し、サービスアカウントで動く client_credentials か認可コード + PKCE)。
     /// </para>
     /// <para>
@@ -75,6 +76,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         const string RefreshIdClaim = "oauth_refresh_id";
         //client_credentials で取ったトークンの、サービスアカウントの名前
         internal const string ServiceAccountClaim = "oauth_service_account";
+        //画面で登録したプログラムが取ったトークンの、秘密と動くユーザーの指紋
+        internal const string ApiClientClaim = "oauth_api_client";
         //クライアントの表示。トークンには入れず、要求を認証したときに付ける
         internal const string ClientDisplayClaim = "oauth_client_display";
 
@@ -89,13 +92,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         /// <param name="resources">アクセストークンで守る口。</param>
         /// <param name="accounts">ユーザーの表 (Cookie の OnValidatePrincipal に渡しているものと同じ。契約が無ければ null)。セッションの印の照合と、サービスアカウントのユーザーを探すのに使う。</param>
         /// <param name="serviceAccounts">サービスアカウント (appsettings の ServiceAccounts)。設定の Clients が名前で指す。</param>
+        /// <param name="apiClients">画面で登録したプログラム (<see cref="ApiClientStore.Create"/>)。渡さなければ、画面での登録は受けない。</param>
         /// <param name="signInScheme">ログイン済みかを見る Cookie のスキーム。</param>
         public static AuthenticationBuilder AddOAuthServer(this AuthenticationBuilder builder, OAuthServerSettings settings, IReadOnlyList<OAuthResource> resources,
             Func<HttpContext, LoginAccountStore?> accounts, IReadOnlyList<ServiceAccount>? serviceAccounts = null,
-            string signInScheme = CookieAuthenticationDefaults.AuthenticationScheme)
+            Func<HttpContext, ApiClientStore?>? apiClients = null, string signInScheme = CookieAuthenticationDefaults.AuthenticationScheme)
         {
             var services = builder.Services;
-            var state = new OAuthServerState(settings, resources, accounts, serviceAccounts ?? [], signInScheme);
+            var state = new OAuthServerState(settings, resources, accounts, serviceAccounts ?? [], apiClients, signInScheme);
             services.AddSingleton(state);
             services.AddDataProtection();
 
@@ -107,7 +111,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                         .SetRevocationEndpointUris(RevocationPath)
                         .SetConfigurationEndpointUris(ServerMetadataPath, ".well-known/openid-configuration");
                     options.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow();
-                    if (state.Clients.Any(c => c.ServiceAccount.Length != 0)) options.AllowClientCredentialsFlow();
+                    if (apiClients != null || state.Clients.Any(c => c.ActsAsUser)) options.AllowClientCredentialsFlow();
                     options.RequireProofKeyForCodeExchange();
                     //検証の値は S256 だけ (そのまま送る plain は受けない)
                     options.Configure(o => o.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
@@ -132,14 +136,13 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                     options.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
                     options.UseAspNetCore();
 
-                    options.AddEventHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>(b => b.UseInlineHandler(context =>
+                    options.AddEventHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>(b => b.UseInlineHandler(async context =>
                     {
-                        var client = state.FindClient(Http(context.Transaction), context.ClientId);
+                        var client = await state.FindClientAsync(Http(context.Transaction), context.ClientId);
                         if (client == null) context.Reject(Errors.InvalidClient, "The client is not registered.");
                         else if (!client.HasRedirectUri(context.RedirectUri)) context.Reject(Errors.InvalidRequest, "The redirect_uri is not registered for the client.");
                         //登録の後で設定から外した戻り先には送らない (クライアント ID は保存していないので、外した時点で止める所はここ)
                         else if (!state.IsAllowedRedirectUri(client, context.RedirectUri!)) context.Reject(Errors.InvalidRequest, "The redirect_uri is not allowed by this server.");
-                        return default;
                     }));
                     //クライアントの認証は、OpenIddict が証明の JWT を断る前に行う
                     options.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(b => b
@@ -224,7 +227,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
             var methods = new List<string>();
             if (state.CanRegisterClients) methods.Add(ClientAuthenticationMethods.None);
-            if (state.Clients.Any(c => c.HasSecrets)) methods.AddRange([ClientAuthenticationMethods.ClientSecretBasic, ClientAuthenticationMethods.ClientSecretPost]);
+            var usesApiClients = state.UsesApiClients(Http(context.Transaction));
+            if (!usesApiClients && !state.Clients.Any(c => c.ActsAsUser)) context.GrantTypes.Remove(GrantTypes.ClientCredentials);
+            if (usesApiClients || state.Clients.Any(c => c.HasSecrets)) methods.AddRange([ClientAuthenticationMethods.ClientSecretBasic, ClientAuthenticationMethods.ClientSecretPost]);
             var useKeys = state.Clients.Any(c => c.Keys.Count != 0);
             if (useKeys) methods.Add(ClientAuthenticationMethods.PrivateKeyJwt);
             foreach (var supported in new[] { context.TokenEndpointAuthenticationMethods, context.RevocationEndpointAuthenticationMethods })
@@ -242,7 +247,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         {
             var http = Http(context.Transaction);
             var request = context.Request;
-            var client = state.FindClient(http, request.ClientId)!;
+            var client = (await state.FindClientAsync(http, request.ClientId))!;
 
             var resources = state.FindRequestedResources(http.Request, request);
             if (resources == null)
@@ -290,14 +295,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         }
 
         //トークンに入れるユーザー。守る口では Cookie と同じ形で読める (LoginPrincipal.GetUserId)
-        static ClaimsPrincipal CreatePrincipal(string userId, string displayName, string? sessionStamp, IEnumerable<string> resourceUrls, IEnumerable<string> scopes, string? serviceAccount = null)
+        static ClaimsPrincipal CreatePrincipal(string userId, string displayName, string? sessionStamp, IEnumerable<string> resourceUrls, IEnumerable<string> scopes, OAuthRegisteredClient? actingClient = null)
         {
             var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, ClaimTypes.Name, ClaimTypes.Role);
             identity.AddClaim(new Claim(Claims.Subject, userId));
             identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, userId));
             identity.AddClaim(new Claim(ClaimTypes.Name, displayName));
             if (!string.IsNullOrEmpty(sessionStamp)) identity.AddClaim(new Claim(LoginPrincipal.SessionStampClaimType, sessionStamp));
-            if (!string.IsNullOrEmpty(serviceAccount)) identity.AddClaim(new Claim(ServiceAccountClaim, serviceAccount));
+            if (actingClient?.Stamp is { } stamp) identity.AddClaim(new Claim(ApiClientClaim, stamp));
+            else if (actingClient != null) identity.AddClaim(new Claim(ServiceAccountClaim, actingClient.ServiceAccount));
             identity.AddClaim(new Claim(FamilyClaim, Guid.NewGuid().ToString("N")));
             var principal = new ClaimsPrincipal(identity);
             principal.SetScopes(scopes);
@@ -361,32 +367,36 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             principal.SetClaim(RefreshIdClaim, Guid.NewGuid().ToString("N"));
         }
 
-        //サーバー間連携 (client_credentials)。クライアントの認証は済んでいて、サービスアカウントのユーザーとして動く
+        //サーバー間連携 (client_credentials)。クライアントの認証は済んでいて、登録で決めたユーザーとして動く
         static async ValueTask HandleClientCredentialsAsync(OpenIddictServerEvents.HandleTokenRequestContext context, OAuthServerState state)
         {
             var http = Http(context.Transaction);
-            var client = state.FindClient(http, context.Request.ClientId)!;
+            //画面で登録したプログラムは、認証の直後に停止・削除されることがある
+            if ((await state.FindClientAsync(http, context.Request.ClientId))?.Registered is not { ActsAsUser: true } registered)
+            {
+                context.Reject(Errors.InvalidClient, "The client is not registered.");
+                return;
+            }
             var resources = state.FindRequestedResources(http.Request, context.Request);
             if (resources == null)
             {
                 context.Reject(Errors.InvalidTarget, "The resource is not served by this server.");
                 return;
             }
-            var scopes = OAuthServerState.IssuedScopes(resources, client, context.Request);
+            var scopes = OAuthServerState.IssuedScopes(resources, registered.Client, context.Request);
             if (scopes.Count == 0)
             {
                 context.Reject(Errors.InvalidScope, "None of the requested scopes can be issued.");
                 return;
             }
-            var serviceAccount = client.Registered!.ServiceAccount;
-            var account = await state.FindServiceAccountAsync(http, serviceAccount);
+            var account = await state.FindActingUserAsync(http, registered);
             if (account == null)
             {
-                context.Reject(Errors.InvalidGrant, "The user of the service account is not available.");
+                context.Reject(Errors.InvalidGrant, "The user of the client is not available.");
                 return;
             }
             //リフレッシュトークンは出さない (offline_access を入れない)。クライアントはいつでも取り直せる
-            context.SignIn(CreatePrincipal(account.UserId, account.DisplayName, account.SessionStamp, resources.Select(r => OAuthServerState.ResourceUrl(http.Request, r)), scopes, serviceAccount));
+            context.SignIn(CreatePrincipal(account.UserId, account.DisplayName, account.SessionStamp, resources.Select(r => OAuthServerState.ResourceUrl(http.Request, r)), scopes, registered));
         }
 
         //トークンの要求に宛先 (resource) があれば、アクセストークンの宛先とスコープをその口に絞る (リフレッシュトークンは認可された全部のまま)
@@ -479,6 +489,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
     {
         readonly Func<HttpContext, LoginAccountStore?> _accounts;
         readonly IReadOnlyList<ServiceAccount> _serviceAccounts;
+        readonly Func<HttpContext, ApiClientStore?>? _apiClients;
         readonly IReadOnlyDictionary<string, OAuthRegisteredClient> _clients;
 
         public OAuthServerSettings Settings { get; }
@@ -489,12 +500,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         public TimeSpan RefreshTokenLifetime { get; }
         public OAuthTokenStore Tokens { get; }
 
-        public OAuthServerState(OAuthServerSettings settings, IReadOnlyList<OAuthResource> resources, Func<HttpContext, LoginAccountStore?> accounts, IReadOnlyList<ServiceAccount> serviceAccounts, string signInScheme)
+        public OAuthServerState(OAuthServerSettings settings, IReadOnlyList<OAuthResource> resources, Func<HttpContext, LoginAccountStore?> accounts, IReadOnlyList<ServiceAccount> serviceAccounts,
+            Func<HttpContext, ApiClientStore?>? apiClients, string signInScheme)
         {
             Settings = settings;
             Resources = CheckResources(resources);
             _accounts = accounts;
             _serviceAccounts = [.. serviceAccounts];
+            _apiClients = apiClients;
             _clients = OAuthRegisteredClient.Create(settings.Clients, _serviceAccounts);
             SignInScheme = signInScheme;
             AccessTokenLifetime = TimeSpan.FromMinutes(settings.AccessTokenMinutes);
@@ -548,12 +561,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             return requested.Length == 0 ? allowed.ToList() : allowed.Intersect(requested, StringComparer.Ordinal).ToList();
         }
 
-        /// <summary>クライアント ID のクライアント。前もって登録したもの (設定にあるもの) か、自分で登録したもの。無ければ null。</summary>
-        public OAuthClient? FindClient(HttpContext http, string? clientId)
+        /// <summary>画面で登録したプログラムを受けるアプリか (登録のモジュールがデザインにあるか)。</summary>
+        public bool UsesApiClients(HttpContext http) => _apiClients?.Invoke(http) != null;
+
+        /// <summary>クライアント ID のクライアント。前もって登録したもの (設定・画面) か、自分で登録したもの。無ければ null。</summary>
+        public async Task<OAuthClient?> FindClientAsync(HttpContext http, string? clientId)
         {
             if (string.IsNullOrEmpty(clientId)) return null;
-            return _clients.TryGetValue(clientId, out var registered) ? registered.Client
-                : OAuthDynamicClientId.Read(http.RequestServices.GetRequiredService<IDataProtectionProvider>(), clientId);
+            if (_clients.TryGetValue(clientId, out var registered)) return registered.Client;
+            if (ApiClientStore.IsClientId(clientId))
+                return _apiClients?.Invoke(http) is { } store ? (await store.FindAsync(clientId))?.Client : null;
+            return OAuthDynamicClientId.Read(http.RequestServices.GetRequiredService<IDataProtectionProvider>(), clientId);
         }
 
         /// <summary>自分で登録するクライアントに認める戻り先か。</summary>
@@ -568,16 +586,22 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
         /// <summary>発行済みのトークンの取り方を、そのクライアントに今も認めているか。</summary>
         public bool IsGrantAllowed(OAuthClient client, ClaimsPrincipal principal)
-            => principal.GetClaim(OAuthServer.ServiceAccountClaim) is { Length: > 0 } serviceAccount
+            => principal.GetClaim(OAuthServer.ApiClientClaim) is { Length: > 0 } stamp ? stamp == client.Registered?.Stamp
+                : principal.GetClaim(OAuthServer.ServiceAccountClaim) is { Length: > 0 } serviceAccount
                 ? string.Equals(serviceAccount, client.Registered?.ServiceAccount, StringComparison.OrdinalIgnoreCase)
                 : IsSignInAllowed(client);
 
-        /// <summary>サービスアカウントのユーザー (名前からの引き方はジョブと同じ)。見つからない・停止中なら null。</summary>
-        public async Task<LoginAccount?> FindServiceAccountAsync(HttpContext http, string name)
+        /// <summary>
+        /// そのクライアントが動くユーザー。画面で登録したものはユーザーの Id で、設定に書いたものはサービスアカウントの名前で引く (引き方はジョブと同じ)。
+        /// 見つからない・停止中なら null。
+        /// </summary>
+        public async Task<LoginAccount?> FindActingUserAsync(HttpContext http, OAuthRegisteredClient client)
         {
-            var loginName = ServiceAccount.FindLoginName(_serviceAccounts, name);
-            if (string.IsNullOrEmpty(loginName)) return null;
             var store = _accounts(http);
+            if (client.UserId is { } userId) return store == null ? new LoginAccount(userId, userId, userId) : await store.SignInByUserIdAsync(userId);
+
+            var loginName = ServiceAccount.FindLoginName(_serviceAccounts, client.ServiceAccount);
+            if (string.IsNullOrEmpty(loginName)) return null;
             return store == null ? new LoginAccount(loginName, loginName, loginName) : await store.SignInByLoginNameAsync(loginName);
         }
 

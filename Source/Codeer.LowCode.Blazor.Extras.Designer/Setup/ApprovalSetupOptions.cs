@@ -106,6 +106,31 @@
         public bool AddPageFrameLink { get; set; } = true;
     }
 
+    /// <summary>API クライアントのセットアップのオプション。</summary>
+    public class ApiClientSetupOptions
+    {
+        /// <summary>登録のモジュール名。</summary>
+        public string ModuleName { get; set; } = "ApiClient";
+
+        /// <summary>登録のテーブル名。</summary>
+        public string TableName { get; set; } = "api_clients";
+
+        /// <summary>データソース名 (SQL のデータソース)。</summary>
+        public string DataSourceName { get; set; } = string.Empty;
+
+        /// <summary>ログインユーザーモジュール名 (動くユーザーのリンク先)。</summary>
+        public string UserModuleName { get; set; } = "AppUser";
+
+        /// <summary>ユーザーモジュールの表示名フィールド名 (動くユーザーのリンクの表示)。</summary>
+        public string UserDisplayNameField { get; set; } = "Name";
+
+        /// <summary>登録してよい人 (管理者) を表す、ユーザーモジュールの BooleanField。空なら、条件を設定し直すまで誰も登録できない。</summary>
+        public string AdminField { get; set; } = string.Empty;
+
+        /// <summary>登録の一覧のページリンクを PageFrame に追加するか。</summary>
+        public bool AddPageFrameLink { get; set; } = true;
+    }
+
     /// <summary>タグのセットアップのオプション。名前・テーブル名・データソースはタグを付けるモジュールから決める。</summary>
     public class TagSetupOptions
     {
