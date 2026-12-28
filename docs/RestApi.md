@@ -14,6 +14,73 @@
 
 以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [認可サーバー](OAuthServer.md)。ほかの業務システムやバッチからつなぐときは、[アプリの画面で ID と秘密を発行する](OAuthServer.md#アプリの画面で登録する))。
 
+## はじめてつなぐ
+
+ほかの業務システムやバッチからつなぐときの、最初から最後まで。
+
+1. **アプリの側**: アプリの管理者が、登録の画面でプログラムを 1 件登録し「ID と秘密を発行」を押す ([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する))。
+   書き込みもするなら「書き込みを許す」をオンにする
+2. **つなぐ側**: 発行のときに表示された 3 つを設定する
+
+| 設定 | 値 |
+|---|---|
+| トークンの URL | `https://app.example.com/connect/token` |
+| クライアント ID | `cli_` で始まる文字 |
+| 秘密 | 発行したときに 1 回だけ表示される。パスワードと同じに扱う |
+
+3. トークンをもらい、`Authorization: Bearer` を付けて `https://app.example.com/api/v1/` の下の口を呼ぶ
+
+C# の例 (追加のパッケージは要らない)。`Order` はモジュール名、`Title` は項目名:
+
+```csharp
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+
+// ---- 設定 (秘密はソースに書かず、環境変数などから読む)
+var site = "https://app.example.com";
+var clientId = Environment.GetEnvironmentVariable("MYAPP_CLIENT_ID")!;
+var clientSecret = Environment.GetEnvironmentVariable("MYAPP_CLIENT_SECRET")!;
+
+using var http = new HttpClient();
+
+// ---- 1. ID と秘密を渡して、トークンをもらう (1 時間有効)
+var tokenResponse = await http.PostAsync($"{site}/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+{
+    ["grant_type"] = "client_credentials",
+    ["client_id"] = clientId,
+    ["client_secret"] = clientSecret,
+}));
+var token = (await ReadAsync(tokenResponse))["access_token"]!.ToString();
+http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+// ---- 2. 読む
+var records = $"{site}/api/v1/records/Order";
+var list = await ReadAsync(await http.GetAsync($"{records}?limit=5"));
+foreach (var record in list["records"]!.AsArray())
+    Console.WriteLine($"{record!["id"]}: {record["fields"]!["Title"]}");
+
+// ---- 3. 登録する (画面で「書き込みを許す」がオンのとき)
+var created = await ReadAsync(await http.PostAsJsonAsync(records, new { fields = new Dictionary<string, object> { ["Title"] = "APIから登録" } }));
+var id = created["id"]!.ToString();
+Console.WriteLine($"登録した Id: {id}");
+
+// ---- 4. 更新する (変える項目だけ送る)
+await ReadAsync(await http.PatchAsJsonAsync($"{records}/{id}", new { fields = new Dictionary<string, object> { ["Title"] = "APIから変更" } }));
+
+// 失敗したら、サーバーが返した理由を付けて例外にする
+static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
+{
+    var body = await response.Content.ReadAsStringAsync();
+    if (!response.IsSuccessStatusCode) throw new Exception($"{(int)response.StatusCode}: {body}");
+    return JsonNode.Parse(body)!;
+}
+```
+
+- トークンには期限がある (応答の `expires_in` 秒)。切れると 401 になるので、同じ手順で取り直す
+- 書き込みが 403 になるのは、「書き込みを許す」がオフ・サーバーの設定がこの口に書き込みを許していない・動くユーザーにその権限が無い、のどれか。設定を直したらトークンを取り直す
+- 使えるモジュールは `GET modules`、項目の名前と型は `GET modules/{module}` で分かる ([アプリの説明](#アプリの説明-メタデータ))
+
 ## 口
 
 | 口 | 内容 | 成功 |

@@ -13,6 +13,80 @@
 - 部品は 2 つ: 道具の入口 (`ModuleDataMcpTools`) と[認可サーバー](OAuthServer.md) (`OAuthServer`)。
   MCP の通信 (Streamable HTTP) は公式の SDK `ModelContextProtocol.AspNetCore` をホストが参照して受け持つ (このパッケージは SDK に依存しない)
 
+## はじめてつなぐ
+
+つなぐ先の URL は `https://app.example.com/mcp` (ホストが決めたパス)。つなぎ方は、使うのが人かプログラムかで 2 通り。
+
+### 人が使う (Claude など)
+
+ID も秘密も要らない。URL を登録すると、ブラウザでアプリのログイン画面と同意画面が出る。ログインした人の権限で動く。
+
+- **Claude Code**: 次の 2 つを実行する
+
+```bash
+claude mcp add --transport http myapp https://app.example.com/mcp
+claude mcp login myapp
+```
+
+- **claude.ai**: コネクターの設定で、カスタムコネクターとして URL を追加する
+
+つながらないときは、そのクライアントの戻り先がサーバーの設定で認められているかを見る ([OAuthServerSettings](OAuthServer.md#設定-oauthserversettings) の `RedirectUris`・`AllowLoopbackRedirect`)。
+
+### プログラムが使う (人がログインしない)
+
+アプリの管理者が、登録の画面でプログラムを 1 件登録し「ID と秘密を発行」を押す ([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する))。つなぐ側には、表示された 3 つを設定する。
+
+| 設定 | 値 |
+|---|---|
+| トークンの URL | `https://app.example.com/connect/token` |
+| クライアント ID | `cli_` で始まる文字 |
+| 秘密 | 発行したときに 1 回だけ表示される。パスワードと同じに扱う |
+
+C# の例 (パッケージは `ModelContextProtocol`)。`Order` はモジュール名:
+
+```csharp
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using System.Text.Json.Nodes;
+
+var site = "https://app.example.com";
+var clientId = Environment.GetEnvironmentVariable("MYAPP_CLIENT_ID")!;
+var clientSecret = Environment.GetEnvironmentVariable("MYAPP_CLIENT_SECRET")!;
+
+// ---- 1. トークンをもらう (レコード API と同じ)
+using var http = new HttpClient();
+var response = await http.PostAsync($"{site}/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+{
+    ["grant_type"] = "client_credentials",
+    ["client_id"] = clientId,
+    ["client_secret"] = clientSecret,
+}));
+var body = await response.Content.ReadAsStringAsync();
+if (!response.IsSuccessStatusCode) throw new Exception($"{(int)response.StatusCode}: {body}");
+var token = JsonNode.Parse(body)!["access_token"]!.ToString();
+
+// ---- 2. MCP の口につなぐ
+await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new()
+{
+    Endpoint = new Uri($"{site}/mcp"),
+    AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" },
+}));
+
+// ---- 3. 使える道具を見る
+foreach (var tool in await mcp.ListToolsAsync()) Console.WriteLine(tool.Name);
+
+// ---- 4. 道具を呼ぶ
+var result = await mcp.CallToolAsync("find_records", new Dictionary<string, object?>
+{
+    ["moduleName"] = "Order",
+    ["purpose"] = "最近の注文を見る",
+    ["limit"] = 5,
+});
+foreach (var text in result.Content.OfType<TextContentBlock>()) Console.WriteLine(text.Text);
+```
+
+トークンの期限と、書き込みの道具が出ないときに見る所は [レコード API](RestApi.md#はじめてつなぐ) と同じ。
+
 ## 道具 (ModuleDataMcpTools)
 
 | 道具 | 内容 |

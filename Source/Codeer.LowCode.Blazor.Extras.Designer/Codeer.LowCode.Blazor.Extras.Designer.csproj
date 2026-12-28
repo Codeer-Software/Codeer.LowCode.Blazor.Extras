@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-	  <Version>0.42.0-mcp16</Version>
+	  <Version>0.42.0-mcp17</Version>
 	  <PackageIcon>IconNuget.png</PackageIcon>
     <Authors>Codeer</Authors>
     <Company>Codeer</Company>
