@@ -356,5 +356,1760 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
                 return ResourceManager.GetString("WebApi_CallFailed", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Allow access に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentTitle {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   {0} is requesting access to this application as {1}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentMessage {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   After you allow it, you will be sent to: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentRedirect {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentRedirect", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   What it will be able to do: に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentScope {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentScope", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Allow に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentAllow {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentAllow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Deny に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ConsentDeny {
+            get {
+                return ResourceManager.GetString("OAuth_ConsentDeny", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Aggregate records に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_aggregate_records {
+            get {
+                return ResourceManager.GetString("Mcp_Title_aggregate_records", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Add a record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_create_record {
+            get {
+                return ResourceManager.GetString("Mcp_Title_create_record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cross tabulation に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_cross_tab {
+            get {
+                return ResourceManager.GetString("Mcp_Title_cross_tab", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete a record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_delete_record {
+            get {
+                return ResourceManager.GetString("Mcp_Title_delete_record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Describe a module に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_describe_module {
+            get {
+                return ResourceManager.GetString("Mcp_Title_describe_module", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Find records に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_find_records {
+            get {
+                return ResourceManager.GetString("Mcp_Title_find_records", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Read a record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_get_record {
+            get {
+                return ResourceManager.GetString("Mcp_Title_get_record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List modules に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_list_modules {
+            get {
+                return ResourceManager.GetString("Mcp_Title_list_modules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Read a document に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_read_document {
+            get {
+                return ResourceManager.GetString("Mcp_Title_read_document", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Search records by meaning に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_search_records {
+            get {
+                return ResourceManager.GetString("Mcp_Title_search_records", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update a record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_Title_update_record {
+            get {
+                return ResourceManager.GetString("Mcp_Title_update_record", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A JSON body is required. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_BodyRequired {
+            get {
+                return ResourceManager.GetString("RestApi_BodyRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A record added in the same batch cannot be deleted or upserted. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_DeleteAddedRecord {
+            get {
+                return ResourceManager.GetString("RestApi_DeleteAddedRecord", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A record with the same value already exists. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_Duplicate {
+            get {
+                return ResourceManager.GetString("RestApi_Duplicate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The ref name '{0}' is already used. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_DuplicateRef {
+            get {
+                return ResourceManager.GetString("RestApi_DuplicateRef", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   An embedded record cannot be removed or replaced. Write fields to update it. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_EmbeddedRemove {
+            get {
+                return ResourceManager.GetString("RestApi_EmbeddedRemove", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The field '{0}' cannot be read. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FieldNotReadable {
+            get {
+                return ResourceManager.GetString("RestApi_FieldNotReadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This file type is not allowed. Allowed extensions: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FileExtension {
+            get {
+                return ResourceManager.GetString("RestApi_FileExtension", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value of '{0}' is decided by the list and cannot be changed. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FixedValue {
+            get {
+                return ResourceManager.GetString("RestApi_FixedValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The parent cannot be set to '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidBinding {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidBinding", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The cursor is invalid, or the filter or sort differs from the request that returned it. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidCursor {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidCursor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The fileToken is invalid, expired, already used, or was issued for another field. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidFileToken {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidFileToken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   If-Match must be one version or *, and must match the version in the body. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidIfMatch {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidIfMatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The JSON is not valid: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidJson {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidJson", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}.{1}' cannot be used as a key. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidKey {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The structure of the value is not correct, or it has an unknown property. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidShape {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidShape", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value must be {0}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidType {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidType", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value is not valid. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidValue {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Different values were given for the same data in the JSON field and in its own field. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_JsonNodeMismatch {
+            get {
+                return ResourceManager.GetString("RestApi_JsonNodeMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value differs from the key. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_KeyMismatch {
+            get {
+                return ResourceManager.GetString("RestApi_KeyMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   More than one record of '{0}' has this value in '{1}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_KeyNotUnique {
+            get {
+                return ResourceManager.GetString("RestApi_KeyNotUnique", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   limit cannot be changed while paging with sort. Use {0}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_LimitChanged {
+            get {
+                return ResourceManager.GetString("RestApi_LimitChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This operation is not allowed for '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_MethodNotAllowed {
+            get {
+                return ResourceManager.GetString("RestApi_MethodNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The module '{0}' does not exist. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ModuleNotFound {
+            get {
+                return ResourceManager.GetString("RestApi_ModuleNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The field '{0}' has no file. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_NoFile {
+            get {
+                return ResourceManager.GetString("RestApi_NoFile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This operation is not allowed for '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_NotAllowed {
+            get {
+                return ResourceManager.GetString("RestApi_NotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is not one of the allowed values: {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_NotInCandidates {
+            get {
+                return ResourceManager.GetString("RestApi_NotInCandidates", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value is out of range ({0} - {1}). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_OutOfRange {
+            get {
+                return ResourceManager.GetString("RestApi_OutOfRange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Use only one of 'field', 'and' and 'or' in one condition. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryAndWithOr {
+            get {
+                return ResourceManager.GetString("RestApi_QueryAndWithOr", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be used for grouping. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryCannotGroup {
+            get {
+                return ResourceManager.GetString("RestApi_QueryCannotGroup", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   dateUnit must be year, quarter, month, week, day or hour on a date field, and fiscalYearStartMonth must be 1 - 12. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryDateUnit {
+            get {
+                return ResourceManager.GetString("RestApi_QueryDateUnit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A condition needs 'field', 'and' or 'or'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryEmptyCondition {
+            get {
+                return ResourceManager.GetString("RestApi_QueryEmptyCondition", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The index does not point to an item in the request. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryIndex {
+            get {
+                return ResourceManager.GetString("RestApi_QueryIndex", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value must be an array with at least one element, without null. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryListRequired {
+            get {
+                return ResourceManager.GetString("RestApi_QueryListRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too many conditions. A request can contain at most {0} field comparisons. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryTooManyConditions {
+            get {
+                return ResourceManager.GetString("RestApi_QueryTooManyConditions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too many values. The arrays of in / notIn / containsAll in a request can contain at most {0} values in total. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryTooManyValues {
+            get {
+                return ResourceManager.GetString("RestApi_QueryTooManyValues", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update and upsert compare the request with the current record, so the access token also needs the '{0}' scope. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ReadScopeRequired {
+            get {
+                return ResourceManager.GetString("RestApi_ReadScopeRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be calculated for '{1}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryMeasureNotApplicable {
+            get {
+                return ResourceManager.GetString("RestApi_QueryMeasureNotApplicable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be used for sorting. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryNotSortable {
+            get {
+                return ResourceManager.GetString("RestApi_QueryNotSortable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The semantic search field '{0}' of the module itself can only be used with like (keywords) or similar (text). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QuerySemantic {
+            get {
+                return ResourceManager.GetString("RestApi_QuerySemantic", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is not a valid comparison here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryUnknownComparison {
+            get {
+                return ResourceManager.GetString("RestApi_QueryUnknownComparison", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be written. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ReadOnly {
+            get {
+                return ResourceManager.GetString("RestApi_ReadOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The record '{1}' of '{0}' was not found. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_RecordNotFound {
+            get {
+                return ResourceManager.GetString("RestApi_RecordNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A value is required. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_Required {
+            get {
+                return ResourceManager.GetString("RestApi_Required", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The same record is written more than once in one request. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_SameRecordTwice {
+            get {
+                return ResourceManager.GetString("RestApi_SameRecordTwice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The server failed to process the request. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ServerError {
+            get {
+                return ResourceManager.GetString("RestApi_ServerError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The request is too large. The limit is {0} bytes. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooLarge {
+            get {
+                return ResourceManager.GetString("RestApi_TooLarge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The value is too long. The limit is {0} characters. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooLong {
+            get {
+                return ResourceManager.GetString("RestApi_TooLong", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too many operations. The limit is {0}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooManyOperations {
+            get {
+                return ResourceManager.GetString("RestApi_TooManyOperations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   an array に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeArray {
+            get {
+                return ResourceManager.GetString("RestApi_TypeArray", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   true or false に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeBoolean {
+            get {
+                return ResourceManager.GetString("RestApi_TypeBoolean", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   a number に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeNumber {
+            get {
+                return ResourceManager.GetString("RestApi_TypeNumber", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   an object に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeObject {
+            get {
+                return ResourceManager.GetString("RestApi_TypeObject", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   a string に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeString {
+            get {
+                return ResourceManager.GetString("RestApi_TypeString", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' has no field '{1}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_UnknownField {
+            get {
+                return ResourceManager.GetString("RestApi_UnknownField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be written here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_UnknownProperty {
+            get {
+                return ResourceManager.GetString("RestApi_UnknownProperty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   No earlier operation of this batch has the ref '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_UnknownRef {
+            get {
+                return ResourceManager.GetString("RestApi_UnknownRef", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' cannot be changed after the record is added. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_UpdateProtected {
+            get {
+                return ResourceManager.GetString("RestApi_UpdateProtected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Some values are not valid. See errors. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ValidationFailed {
+            get {
+                return ResourceManager.GetString("RestApi_ValidationFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The record '{1}' of '{0}' has been changed. Read it again and retry. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_VersionConflict {
+            get {
+                return ResourceManager.GetString("RestApi_VersionConflict", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A version is required. Send the version you read, or * to use the current one. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_VersionRequired {
+            get {
+                return ResourceManager.GetString("RestApi_VersionRequired", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Read data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ScopeDataRead {
+            get {
+                return ResourceManager.GetString("OAuth_ScopeDataRead", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Add, change, and delete data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ScopeDataWrite {
+            get {
+                return ResourceManager.GetString("OAuth_ScopeDataWrite", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   The resources passed to AddOAuthServer are not valid. Pass one or more OAuthResource, each with a distinct Path starting with '/' (other than the root) and one or more Scopes. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ResourceSettingError {
+            get {
+                return ResourceManager.GetString("OAuth_ResourceSettingError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Clients of the OAuth server settings is not valid. Item {0} (ClientId '{1}'): {2} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingError {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   ClientId is empty or contains a character that cannot be used. Use printable ASCII characters other than spaces and ':'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingClientId {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingClientId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Another client has the same ClientId. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingDuplicated {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingDuplicated", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Scopes is empty. Write the scopes the client can be granted (such as data.read). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingScopes {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingScopes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Neither ServiceAccount nor RedirectUris is set. Set ServiceAccount for server-to-server access, or RedirectUris for a web app that users sign in to. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingNoGrant {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingNoGrant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   ServiceAccount '{0}' is not in ServiceAccounts, or its User is empty. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingServiceAccount {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingServiceAccount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of RedirectUris cannot be used. Write an absolute https URL (or http://localhost for this PC) without a fragment. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingRedirectUri {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingRedirectUri", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Neither PublicKeys nor Secrets is set. Set at least one of them to authenticate the client. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingNoCredential {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingNoCredential", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of Secrets is too short. Use at least {1} characters. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingSecret {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingSecret", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of PublicKeys is a private key. Write only the public key; the private key stays with the client. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingPrivateKey {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingPrivateKey", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Item {0} of PublicKeys cannot be read as a public key. Write a PEM public key or certificate (RSA of 2048 bits or more, or ECDSA P-256 / P-384 / P-521). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OAuth_ClientSettingPublicKey {
+            get {
+                return ResourceManager.GetString("OAuth_ClientSettingPublicKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Child lists can be nested at most {0} levels in fields. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FieldsTooDeep {
+            get {
+                return ResourceManager.GetString("RestApi_FieldsTooDeep", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   fields can contain at most {0} names, each with at most {1} segments. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooManyFields {
+            get {
+                return ResourceManager.GetString("RestApi_TooManyFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The response would contain more than {0} child records. Narrow fields, or lower limit. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TooManyChildRecords {
+            get {
+                return ResourceManager.GetString("RestApi_TooManyChildRecords", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This list is saved by replacing all of its rows, but it has more than {0} rows, so it cannot be written here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_ReplaceTooMany {
+            get {
+                return ResourceManager.GetString("RestApi_ReplaceTooMany", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This row is saved by deleting and adding it again, so a row that has child rows (or writes child rows) cannot be changed here. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_RecreateWithChildren {
+            get {
+                return ResourceManager.GetString("RestApi_RecreateWithChildren", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The id is not that of the record found by the key. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_IdMismatch {
+            get {
+                return ResourceManager.GetString("RestApi_IdMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This list is saved by replacing all of its rows, but get_record cannot return all of them, so writing it here would delete the rows that were not returned. Nothing was saved. Edit the list on the screen of the app. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string Mcp_ReplaceTruncated {
+            get {
+                return ResourceManager.GetString("Mcp_ReplaceTruncated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This field stores the file in the database. Write it in the record: { "fileName": "a.pdf", "content": "&lt;base64&gt;" } に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FileUseContent {
+            get {
+                return ResourceManager.GetString("RestApi_FileUseContent", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This field keeps the file in a storage. Upload the file first, and write { "fileToken": "..." } に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FileUseToken {
+            get {
+                return ResourceManager.GetString("RestApi_FileUseToken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   content must be a base64 string. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_InvalidBase64 {
+            get {
+                return ResourceManager.GetString("RestApi_InvalidBase64", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Up to {0} decimal places. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_FractionDigits {
+            get {
+                return ResourceManager.GetString("RestApi_FractionDigits", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Reads and writes the application's records with the permissions of the signed-in user. Values have the same shape when read and when written. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Description {
+            get {
+                return ResourceManager.GetString("OpenApi_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Read data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_ScopeRead {
+            get {
+                return ResourceManager.GetString("OpenApi_ScopeRead", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Create, update and delete data に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_ScopeWrite {
+            get {
+                return ResourceManager.GetString("OpenApi_ScopeWrite", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Current user, client and scopes に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Me {
+            get {
+                return ResourceManager.GetString("OpenApi_Me", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Modules the user can use に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Modules {
+            get {
+                return ResourceManager.GetString("OpenApi_Modules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Description of a module and its fields に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Module {
+            get {
+                return ResourceManager.GetString("OpenApi_Module", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This document に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Document {
+            get {
+                return ResourceManager.GetString("OpenApi_Document", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Modules to include. All when omitted. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_DocumentModules {
+            get {
+                return ResourceManager.GetString("OpenApi_DocumentModules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Run several operations in one transaction に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Batch {
+            get {
+                return ResourceManager.GetString("OpenApi_Batch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_List {
+            get {
+                return ResourceManager.GetString("OpenApi_List", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   List {0} (conditions in the body) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Query {
+            get {
+                return ResourceManager.GetString("OpenApi_Query", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Aggregate {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Aggregate {
+            get {
+                return ResourceManager.GetString("OpenApi_Aggregate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Get one record of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Get {
+            get {
+                return ResourceManager.GetString("OpenApi_Get", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Create a record of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Create {
+            get {
+                return ResourceManager.GetString("OpenApi_Create", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update a record of {0} (only the fields in the body) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Update {
+            get {
+                return ResourceManager.GetString("OpenApi_Update", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete a record of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Delete {
+            get {
+                return ResourceManager.GetString("OpenApi_Delete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Update the record of {0} that has the key value, or create it に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Upsert {
+            get {
+                return ResourceManager.GetString("OpenApi_Upsert", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Upload a file for {1} of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Upload {
+            get {
+                return ResourceManager.GetString("OpenApi_Upload", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Download the file of {1} of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Download {
+            get {
+                return ResourceManager.GetString("OpenApi_Download", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Condition (JSON). An array means all of them. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Filter {
+            get {
+                return ResourceManager.GetString("OpenApi_Filter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   A condition: either a field comparison (field and comparison with value or otherField) or a group (and = all of them / or = any of them). Groups can be nested. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterRules {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterRules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field name. Use Customer.Name for a linked field (Customer.Region.Name for a further link), Items.Product for a field of child rows (some row matches), Period.End for a field with several values, and File.fileName / File.fileSize for an attachment. For exists and notExists, the child list itself (Items) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterField {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   like = contains the text. in / notIn = one of / none of the array. containsAll = every value of the array appears in the field of child rows (each may be in a different row). exists / notExists = the child list has a row / no rows. similar = the semantic search field (type textsearch) has text with a close meaning. Semantic search fields accept only similar and like に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterComparison {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterComparison", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Value to compare, written as in records (the value of candidates for a field with candidates, the value of the linked record for a link, yyyy-MM-dd for a date). An array without null for in, notIn and containsAll; text for similar. null means empty (equal and notEqual only). Omit it for exists and notExists, and when otherField is given に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterValue {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field to compare with, instead of value: a field of the same record (linked fields too) or, when field is a field of child rows, a field of the same list (compared within the same row) or of the record that has the list. The types must be the same. Only equal, notEqual and less/greater than. No match when either is empty に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterOtherField {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterOtherField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   true negates this condition or group に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FilterNot {
+            get {
+                return ResourceManager.GetString("OpenApi_FilterNot", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Order, first one first. Prefix a field name with - for descending order. Linked fields (Customer.Name) can be used; fields of child rows cannot. When filter has similar, its field sorts by closeness. Rows with the same value are in the order of Id に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_SortRules {
+            get {
+                return ResourceManager.GetString("OpenApi_SortRules", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field to group by. Linked fields (Customer.Name) can be used; fields of child rows cannot (aggregate the module of the rows instead) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_GroupByField {
+            get {
+                return ResourceManager.GetString("OpenApi_GroupByField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Unit for grouping dates and date-times. The key in the result is the start of the period に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_DateUnit {
+            get {
+                return ResourceManager.GetString("OpenApi_DateUnit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   First month of the fiscal year, when dateUnit is year or quarter に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FiscalYearStartMonth {
+            get {
+                return ResourceManager.GetString("OpenApi_FiscalYearStartMonth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   count = number of records (without field). countDistinct = number of different values. sum and avg are for number fields only. The names in values of the result are count and function_field (sum_Amount) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_MeasureFunction {
+            get {
+                return ResourceManager.GetString("OpenApi_MeasureFunction", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Index in measures (0-based) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_MeasureIndex {
+            get {
+                return ResourceManager.GetString("OpenApi_MeasureIndex", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Index (0-based) in groupBy when target is group, or in measures when target is measure に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_SortIndex {
+            get {
+                return ResourceManager.GetString("OpenApi_SortIndex", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Time difference in minutes used to group date-times saved in UTC (540 for Japan) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_UtcOffsetMinutes {
+            get {
+                return ResourceManager.GetString("OpenApi_UtcOffsetMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Aggregates only the rows of the groups that another aggregation returns (for example, monthly amounts of the top 10 customers). It does not inherit the outer filter に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_WithinGroupsOf {
+            get {
+                return ResourceManager.GetString("OpenApi_WithinGroupsOf", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Usable in filter and sort. textsearch accepts only like and similar, list only exists and notExists (Items.Product for a field of its rows), and file is used as File.fileName and File.fileSize に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FieldSearch {
+            get {
+                return ResourceManager.GetString("OpenApi_FieldSearch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version of the row (the version of the row that was read). Needed to update a row of a module with versions. It can be omitted when the version of the parent is * に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_RowVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_RowVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version of the row (the version of the row that was read). When given, changes by others are checked before deleting. Needed for rows of a module with logical deletion (it can be omitted when the version of the parent is *) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_DeleteRowVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_DeleteRowVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields that the server fills in, so they need not be written in a new row (such as the link to the parent) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_PresetFields {
+            get {
+                return ResourceManager.GetString("OpenApi_PresetFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Performed in the given order. Either all of them succeed or all of them are reverted. Only one operation per record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Operations {
+            get {
+                return ResourceManager.GetString("OpenApi_Operations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Id of the record for update and delete. { "ref": "name" } for a record created by an earlier operation に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationId {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field and value that identify the record for upsert (instead of id) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationKey {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The version that was read. * writes without checking changes by others. Not used for create に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationVersion {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Name given to the record of this operation. Writing { "ref": "name" } as the id of a later operation, or as the value of a text-valued field such as a link in its fields, stands for the id of that record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationRef {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationRef", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Values to write, in the same shape as fields in the body of the corresponding request (create = POST, update = PATCH, upsert = PUT) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_OperationFields {
+            get {
+                return ResourceManager.GetString("OpenApi_OperationFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field names. Prefix with - for descending order. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Sort {
+            get {
+                return ResourceManager.GetString("OpenApi_Sort", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields to return. Linked fields (Customer.Name) and fields of child rows (Items.Product) can be used. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Fields {
+            get {
+                return ResourceManager.GetString("OpenApi_Fields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Number of records to return. Larger values are reduced to the server's limit. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Limit {
+            get {
+                return ResourceManager.GetString("OpenApi_Limit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   nextCursor of the previous response に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Cursor {
+            get {
+                return ResourceManager.GetString("OpenApi_Cursor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Pass as cursor to continue. null at the end. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_NextCursor {
+            get {
+                return ResourceManager.GetString("OpenApi_NextCursor", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Field that identifies a record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_KeyField {
+            get {
+                return ResourceManager.GetString("OpenApi_KeyField", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Value of the field に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_KeyValue {
+            get {
+                return ResourceManager.GetString("OpenApi_KeyValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version that was read. * writes regardless of other users' changes. Send it in If-Match or in the body. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_IfMatch {
+            get {
+                return ResourceManager.GetString("OpenApi_IfMatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Version of the record. Send it back when updating. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Version {
+            get {
+                return ResourceManager.GetString("OpenApi_Version", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Child lists that were cut off by the row limit. Ignored when written. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Incomplete {
+            get {
+                return ResourceManager.GetString("OpenApi_Incomplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Fields the user cannot read are omitted. Linked fields appear only when requested. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_ReadFields {
+            get {
+                return ResourceManager.GetString("OpenApi_ReadFields", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Created に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Created {
+            get {
+                return ResourceManager.GetString("OpenApi_Created", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Deleted に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Deleted {
+            get {
+                return ResourceManager.GetString("OpenApi_Deleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Value of {1} in {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Link {
+            get {
+                return ResourceManager.GetString("OpenApi_Link", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Local time of the server without an offset に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_LocalTime {
+            get {
+                return ResourceManager.GetString("OpenApi_LocalTime", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Can be written only when creating に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_CreateOnly {
+            get {
+                return ResourceManager.GetString("OpenApi_CreateOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Only the keys in the body change に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Json {
+            get {
+                return ResourceManager.GetString("OpenApi_Json", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The rows in the body replace all rows に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_WholeReplace {
+            get {
+                return ResourceManager.GetString("OpenApi_WholeReplace", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Only the rows in the body change に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Rows {
+            get {
+                return ResourceManager.GetString("OpenApi_Rows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Depends also on the contents of the record に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Conditional {
+            get {
+                return ResourceManager.GetString("OpenApi_Conditional", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Up to {0} bytes に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FileSize {
+            get {
+                return ResourceManager.GetString("OpenApi_FileSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Up to {0} bytes, extensions: {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_FileSizeAndExtensions {
+            get {
+                return ResourceManager.GetString("OpenApi_FileSizeAndExtensions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Invalid request. See errors. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error400 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error400", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Missing or expired access token に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error401 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error401", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Not permitted に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error403 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error403", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Not found, or not readable に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error404 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error404", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The module does not allow this operation に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error405 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error405", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Changed by someone else, or duplicate value に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error409 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error409", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too large に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error413 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error413", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   version is required に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error428 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error428", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Too many requests に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error429 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error429", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Server error に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Error500 {
+            get {
+                return ResourceManager.GetString("OpenApi_Error500", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Seconds to wait before the next request に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_RetryAfter {
+            get {
+                return ResourceManager.GetString("OpenApi_RetryAfter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Up to {0} decimal places に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Decimals {
+            get {
+                return ResourceManager.GetString("OpenApi_Decimals", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Points to a record of {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_LinkModule {
+            get {
+                return ResourceManager.GetString("OpenApi_LinkModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The record cannot be added because it needs a value in a field you are not allowed to write. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_HiddenFieldNeeded {
+            get {
+                return ResourceManager.GetString("RestApi_HiddenFieldNeeded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The rows of this list are saved by writing them again, which would lose the values of fields that you cannot see or cannot write. Ask a person who can see and write all of its fields to make this change. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_RecreateLosesValue {
+            get {
+                return ResourceManager.GetString("RestApi_RecreateLosesValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   an integer に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_TypeInteger {
+            get {
+                return ResourceManager.GetString("RestApi_TypeInteger", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' is a value inside '{1}'. Read and write '{1}' as a whole, in the form {{ name: value }}. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_MemberOnly {
+            get {
+                return ResourceManager.GetString("RestApi_MemberOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' has more than one value. Specify one of them, in the form '{0}.name'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryMemberRequired {
+            get {
+                return ResourceManager.GetString("RestApi_QueryMemberRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Only the values in the body change に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string OpenApi_Members {
+            get {
+                return ResourceManager.GetString("OpenApi_Members", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The comparison '{1}' cannot be used with '{0}'. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryNotComparable {
+            get {
+                return ResourceManager.GetString("RestApi_QueryNotComparable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The condition on '{0}' has an unused value. exists and notExists take neither value nor otherField; the others take only one of them. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryValueNotUsed {
+            get {
+                return ResourceManager.GetString("RestApi_QueryValueNotUsed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Use otherField with equal, notEqual, lessThan, lessThanOrEqual, greaterThan or greaterThanOrEqual. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldComparison {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldComparison", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' and '{1}' have different types or cannot be compared with each other. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldType {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldType", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   '{0}' and '{1}' cannot be compared. Compare two fields of the same record (or of the same row of a list), or a field of a child list (in field) with a field of the record that has the list (in otherField). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldPlace {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldPlace", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sorting by '{0}' needs a similar condition on it. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QuerySemanticSort {
+            get {
+                return ResourceManager.GetString("RestApi_QuerySemanticSort", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The database could not run the search. Make sure that the columns compared with otherField have the same type. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_QueryOtherFieldFailed {
+            get {
+                return ResourceManager.GetString("RestApi_QueryOtherFieldFailed", resourceCulture);
+            }
+        }
     }
 }

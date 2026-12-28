@@ -104,6 +104,24 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
         }
 
         [Test]
+        public async Task 保存していない行があっても_ほかの項目だけを書き換えたJSONでは行を作り直さない()
+        {
+            var (module, field) = await CreateAsync();
+            var list = module.GetField<ListField>("Items")!;
+            await list.AddRowAsync();
+            await list.Rows[2].GetField<TextField>("Name")!.SetValueAsync("新しい行");
+            var rows = list.Rows.ToList();
+
+            var data = JsonConverterEx.DeserializeObject<ModuleData>(await field.GetJsonAsync())!;
+            ((TextFieldData)data.Fields["Title"]).Value = "B";
+            var result = await field.SetJsonAsync(JsonConverterEx.SerializeObject(data));
+
+            Assert.That(result.Ok, Is.True, result.Message);
+            Assert.That(module.GetField<TextField>("Title")!.Value, Is.EqualTo("B"));
+            Assert.That(list.Rows, Is.EqualTo(rows), "同じ行のまま");
+        }
+
+        [Test]
         public async Task 同じ値の項目は入れない_違う項目だけが変更になる()
         {
             var (module, field) = await CreateAsync();
@@ -240,6 +258,39 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
             Assert.That(result.Message, Is.EqualTo("反映できる項目がありませんでした。"));
             Assert.That(module.GetField<IdField>("Id")!.Value, Is.EqualTo("1"));
             Assert.That(module.IsModified, Is.False);
+        }
+
+        /// <summary>コネクターの添付と同じ宣言の項目。値の書き方をこちらで決められない。</summary>
+        public class ConnectorFileFieldDesign : TextFieldDesign, IConfirmCopyFieldDesign
+        {
+            bool IConfirmCopyFieldDesign.NeedCopy => false;
+        }
+
+        [Test]
+        public async Task 値の書き方を決められない項目は入れない()
+        {
+            var (module, field) = await CreateAsync(e =>
+            {
+                var modules = e.Core.AppInfoService.GetDesignData().Modules;
+                foreach (var name in new[] { "Order", "OrderItem" }) modules.Find(name)!.Fields.Add(new ConnectorFileFieldDesign { Name = "Linked", DbColumn = "linked" });
+            });
+            var old = Item("10", "X2", 1);
+            old.Fields["Linked"] = new TextFieldData { Value = "other" };
+            var added = Item("", "Z", 3);
+            added.Fields.Remove("Id");
+            added.Fields["Linked"] = new TextFieldData { Value = "other" };
+
+            var result = await field.SetJsonAsync(Json(Fields(
+                ("Title", new TextFieldData { Value = "B" }),
+                ("Linked", new TextFieldData { Value = "other" }),
+                ("Items", new ListFieldData { Children = [old, Item("11", "Y", 2), added] }))));
+
+            Assert.That(result.Ok, Is.True, result.Message);
+            Assert.That(module.GetField<TextField>("Title")!.Value, Is.EqualTo("B"));
+            Assert.That(module.GetField<TextField>("Linked")!.Value, Is.Null.Or.Empty);
+            var rows = module.GetField<ListField>("Items")!.Rows;
+            Assert.That(rows.Select(e => e.GetField<TextField>("Name")!.Value), Is.EqualTo(new[] { "X2", "Y", "Z" }));
+            Assert.That(rows.Select(e => e.GetField<TextField>("Linked")!.Value), Has.All.Null.Or.All.Empty);
         }
 
         [Test]
@@ -487,7 +538,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
         {
             var design = new JsonTransferFieldDesign { Name = "Json" };
             var field = new JsonTransferField(design);
-            Assert.That((field.ShowsCopy, field.ShowsPaste), Is.EqualTo((true, true)));
+            Assert.That((field.ShowsCopy, field.ShowsPaste, field.ShowsSchema), Is.EqualTo((true, true, false)));
             Assert.That(field.ButtonCssClass, Is.EqualTo("btn btn-outline-secondary"));
             Assert.That((design.CopyText, design.CopyIcon), Is.EqualTo((string.Empty, "bi bi-clipboard")));
             Assert.That((design.PasteText, design.PasteIcon), Is.EqualTo((string.Empty, "bi bi-clipboard-check")));
@@ -495,10 +546,11 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Fields
             design.Variant = ButtonVariant.Primary;
             Assert.That(field.ButtonCssClass, Is.EqualTo("btn btn-primary"));
 
-            design.Action = JsonTransferAction.Copy;
-            Assert.That((field.ShowsCopy, field.ShowsPaste), Is.EqualTo((true, false)));
-            design.Action = JsonTransferAction.Paste;
-            Assert.That((field.ShowsCopy, field.ShowsPaste), Is.EqualTo((false, true)));
+            foreach (var (action, copy, paste, schema) in new[] { (JsonTransferAction.Copy, true, false, false), (JsonTransferAction.Paste, false, true, false), (JsonTransferAction.Schema, false, false, true), (JsonTransferAction.All, true, true, true) })
+            {
+                design.Action = action;
+                Assert.That((field.ShowsCopy, field.ShowsPaste, field.ShowsSchema), Is.EqualTo((copy, paste, schema)), $"{action}");
+            }
         }
 
         [Test]

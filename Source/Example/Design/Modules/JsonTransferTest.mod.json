@@ -92,7 +92,7 @@
       "TypeFullName": "Codeer.LowCode.Blazor.Repository.Design.TextFieldDesign"
     },
     {
-      "Text": "ページの中の JavaScript からは window.jsonTransfer.get() / set(json) (ブラウザの開発者ツールのコンソールで試せる)",
+      "Text": "「JSON 貼り付け」の入力欄には、今の画面のデータの JSON が入っています。書き換えるか貼り付けて入れます。",
       "Icon": "",
       "IsHtml": false,
       "Style": "Default",

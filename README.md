@@ -36,7 +36,8 @@
 | [ProgressField](docs/ProgressField.md) | 進捗率を横バー / 半円メーターで表示する表示専用フィールド。値・色を別フィールドから参照 |
 | [ExcelReportButtonField](docs/ExcelReportButtonField.md) | テンプレート Excel のセル (`$フィールド名.Value`) を自モジュールの値で置き換えて xlsx / PDF でダウンロードするボタン。スクリプト不要 |
 | [ClipboardCopyButtonField](docs/ClipboardCopyButtonField.md) | 押すと文字列をクリップボードにコピーするボタン。コピー元は同じモジュールの TextField の値か固定文字列。スクリプト不要 |
-| [JsonTransferField](docs/JsonTransferField.md) | 置いた画面のデータを JSON でまとめて取り出す・まとめて入れる部品。人はコピー / 貼り付けのボタン、ブラウザを操作するプログラム (AI エージェントなど) はページの中の JavaScript (`window.jsonTransfer`) で使う。設定なし・スクリプト不要 |
+| [JsonTransferField](docs/JsonTransferField.md) | 置いた画面のデータを JSON でまとめて取り出す・まとめて入れる部品。ボタンはコピーと貼り付け。その画面の JSON の書き方をダウンロードするボタンも出せる。設定なし・スクリプト不要 |
+| [AppMetadataField](docs/AppMetadataField.md) | アプリ全体のメタデータ (画面の一覧・画面ごとの項目の並び・項目のスキーマ・画面の操作のしかた) を、まとめて zip でダウンロードするボタン。業務の資料のフォルダを一緒に入れることもできる。ヘルプや設定の画面などに 1 つ置く |
 | [BulkFileTransferButtonField](docs/BulkFileTransfer.md#bulkfiletransferbuttonfield-一括ファイル転送ボタン) | 詳細画面に置く一括ダウンロード / 一括更新ボタン。対象は同じ画面の検索フィールドか一覧の条件 |
 | [CsvFileFormatField](docs/BulkFileTransfer.md#csvfileformatfield-csvファイル形式) | 一括ダウンロード / 一括更新のファイル形式を CSV (エンコーディング・区切り文字指定) や固定長にする設定用フィールド (UI なし) |
 | [FileColumnMappingField](docs/BulkFileTransfer.md#filecolumnmappingfield-ファイル列マッピング) | 一括ダウンロード / 一括更新の列構成を相手仕様 (列の並び・列名・固定値・固定長の列幅) にする設定用フィールド (UI なし) |
@@ -45,6 +46,10 @@
 | [EnterFocusMoveField](docs/EnterFocusMoveField.md) | Enterキーでモジュール内の次の入力要素にフォーカスを移動させるユーティリティフィールド |
 | [LoginAccountContractField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/LoginAccountContractFieldDesign.md) | ユーザーモジュールに置く契約フィールド。ログイン ID・外部 IdP の突き合わせ・有効フラグ・表示名・メール二要素の送信先・パスワード入力欄を役割で、パスワード照合用の列と認証アプリ (TOTP) の列を宣言する。サーバーのログイン処理はこの契約だけを見る ([認証の全体像](docs/Authentication.md)) |
 | [二要素認証](docs/TwoFactorLogin.md) | LoginAccountContractField の TOTP 列 (認証アプリ) か TwoFactorEmail (メールのワンタイムコード) を設定すると、パスワード成功後に 6 桁コードの入力を求める (Extras.Server の TotpLogin / EmailOtpLogin) |
+| [MCP サーバー](docs/McpServer.md) | Claude などの MCP のクライアントが、ログインした人の権限でアプリのデータを読み書きするための道具の入口 |
+| [レコード API](docs/RestApi.md) | アプリのレコードを、ログインした人の権限で読み書きする REST の API。一覧・集計・追加・更新・upsert・削除・一括・添付と、アプリの説明 (モジュールと項目・OpenAPI)。ほかのシステムとの連携に使う |
+| [認可サーバー](docs/OAuthServer.md) | 外部のプログラム (MCP のクライアント・ほかのシステムとの連携) に、アプリのユーザーの権限で動くアクセストークンを発行する OAuth 2.1 の認可サーバー |
+| [ApiClientField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiClientFieldDesign.md) | API・MCP につなぐプログラム (人がログインしないもの) を画面で登録し、ID と秘密を発行・停止・作り直しする ([使い方](docs/OAuthServer.md#アプリの画面で登録する)) |
 | [TotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/TotpResetButtonFieldDesign.md) | 表示中のユーザーの認証アプリ (TOTP) 登録を解除するボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
 | [MyTotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/MyTotpResetButtonFieldDesign.md) | ログイン中の自分の認証アプリ登録を解除するボタン (本人用)。設定画面などどのモジュールにも置ける |
 | [SessionRevokeButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/SessionRevokeButtonFieldDesign.md) | 表示中のユーザーを全端末からログアウトさせるボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
@@ -236,9 +241,9 @@ ExtrasDesignerInitializer.Initialize(BlazorRuntime);
 ExtrasDesignerInitializer.Setup(DesignerEnvironment);
 ```
 
-セットアップメニューは承認フロー・メール履歴・編集履歴・監査ログ・タグに必要なモジュール群をテンプレートから生成し、
+セットアップメニューは承認フロー・メール履歴・編集履歴・監査ログ・タグ・API クライアントに必要なモジュール群をテンプレートから生成し、
 テーブル作成 DDL の提示 (その場で実行可) と次にやることの案内まで行います
-(headless CLI の `approval-setup` / `mail-setup` / `edit-history-setup` / `audit-log-setup` / `tag-setup` verb からも同じ生成を実行できます)。
+(headless CLI の `approval-setup` / `mail-setup` / `edit-history-setup` / `audit-log-setup` / `tag-setup` / `api-client-setup` verb からも同じ生成を実行できます)。
 
 ### 3. セットアップ完了
 
@@ -270,6 +275,7 @@ ExtrasDesignerInitializer.Setup(DesignerEnvironment);
 - [ExcelReportButtonField - Excel 帳票ボタン](docs/ExcelReportButtonField.md)
 - [ClipboardCopyButtonField - クリップボードコピーボタン](docs/ClipboardCopyButtonField.md)
 - [JsonTransferField - JSON 入出力](docs/JsonTransferField.md)
+- [AppMetadataField - アプリのメタデータ](docs/AppMetadataField.md)
 - [一括ファイル入出力 (CsvFileFormatField / FileColumnMappingField / FileValueConversionField / BulkFileTransferButtonField)](docs/BulkFileTransfer.md)
 - [FileStorage - ファイルの保存先](docs/FileStorage.md)
 - [認証の全体像 (ログインアカウント契約 / パスワード / 外部 IdP / 二要素認証)](docs/Authentication.md)

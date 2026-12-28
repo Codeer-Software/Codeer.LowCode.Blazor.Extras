@@ -1,0 +1,44 @@
+@using Codeer.LowCode.Blazor.Components
+@using Codeer.LowCode.Blazor.Components.Dialog.BootstrapButtons
+@using Codeer.LowCode.Blazor.Extras.Fields
+@using Codeer.LowCode.Blazor.Extras.Properties
+@using Microsoft.AspNetCore.Components.Web
+@inherits FieldComponentBase<AppMetadataField>
+@inject NavigationManager NavigationManager
+
+@* デザインモードでは形だけ出す (押せない) *@
+<div class="d-inline-flex" style="@Field.GetOwnStyleString()" data-system="app-metadata">
+  <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || _busy)" @onclick="DownloadAsync"
+          title="@Resources.AppMetadata_Download" aria-label="@Resources.AppMetadata_Download" data-system="app-metadata-download">
+    @if (!string.IsNullOrEmpty(Field.Design.Icon)) {
+      <i class="@Field.Design.Icon @(string.IsNullOrEmpty(Field.Design.Text) ? null : "me-2")" aria-hidden="true"></i>
+    }
+    <span>@Field.Design.Text</span>
+  </button>
+</div>
+
+@code {
+  bool _busy;
+
+  bool IsDesignMode => Field.Services.AppInfoService.IsDesignMode;
+
+  async Task DownloadAsync()
+  {
+    if (IsDesignMode || _busy) return;
+    _busy = true;
+    try
+    {
+      if (await Field.CreateFileAsync(NavigationManager.BaseUri) is not { } file)
+      {
+        await Field.Services.UIService.ShowMessageBox(string.Empty, string.Format(Resources.AppMetadata_FolderUnreadable, Field.Design.ResourceFolder), [new PrimaryButton(Resources.JsonTransfer_Close, true)]);
+        return;
+      }
+      if (await Field.Services.UIService.DownloadFile(file.Content, file.Name))
+        await Field.Services.UIService.NotifySuccess(Resources.AppMetadata_Downloaded);
+    }
+    finally
+    {
+      _busy = false;
+    }
+  }
+}

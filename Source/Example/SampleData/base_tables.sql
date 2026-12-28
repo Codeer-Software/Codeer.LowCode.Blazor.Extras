@@ -31,6 +31,18 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS ix_audit_log_occurred_at ON audit_log (occurred_at_utc);
 
+-- API・MCP につなぐプログラムの登録 (ApiClient)
+CREATE TABLE IF NOT EXISTS api_clients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT,
+  user_id INTEGER,
+  allow_write INTEGER,
+  is_enabled INTEGER,
+  client_id TEXT,
+  secret_hash TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_api_clients_client_id ON api_clients (client_id);
+
 -- アップロード中のファイルの控え (TemporaryFileTableInfo)。添付ファイルのあるフィールド (MarkerListTest2 の画像など) が使う
 CREATE TABLE IF NOT EXISTS temporary_files (
   guid TEXT,

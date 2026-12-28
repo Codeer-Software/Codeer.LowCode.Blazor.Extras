@@ -37,19 +37,26 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Harness
         public List<List<GetListRequest>> ListCalls { get; } = new();
         /// <summary>設定している間、GetListAsync はこの例外で失敗する (通信の失敗の代わり。要求は ListCalls に残る)。</summary>
         public Exception? ListFailure { get; set; }
+        /// <summary>true の間、GetListAsync は空を返す (通信に失敗したときのホストの実装と同じ)。</summary>
+        public bool ReturnsNothing { get; set; }
         /// <summary>SubmitAsync に来たデータ。</summary>
         public List<List<ModuleSubmitData>> SubmitCalls { get; } = new();
 
         public string CurrentUserId { get; set; } = "U1";
         public ModuleData? CurrentUserData { get; set; }
         public ScriptRuntimeTypeManager GetScriptRuntimeTypeManager() => _types;
-        public Task<MemoryStream?> GetResourceAsync(string resourcePath) => Task.FromResult<MemoryStream?>(null);
+        public Func<string, MemoryStream?> Resource { get; set; } = _ => null;
+        public Task<MemoryStream?> GetResourceAsync(string resourcePath) => Task.FromResult(Resource(resourcePath));
+        /// <summary>リソースのフォルダの一覧 (既定は、対応していないホストと同じ null)。</summary>
+        public Func<string, IReadOnlyList<string>?> ResourcePaths { get; set; } = _ => null;
+        public Task<IReadOnlyList<string>?> GetResourcePathsAsync(string folder) => Task.FromResult(ResourcePaths(folder));
         public DesignData GetDesignData() => _design;
 
         public async Task<List<Paging<ModuleData>>> GetListAsync(List<GetListRequest> requests)
         {
             lock (ListCalls) ListCalls.Add(requests);
             if (ListFailure != null) throw ListFailure;
+            if (ReturnsNothing) return [];
             var result = new List<Paging<ModuleData>>();
             foreach (var r in requests) result.Add(await _createIO().GetListAsync(r.Condition, r.PageIndex));
             return result;

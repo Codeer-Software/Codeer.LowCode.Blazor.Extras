@@ -185,7 +185,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             //ページフレーム Main のサイドバーに Order へのリンク (表示名「受注」= モジュールの呼び名になる。URL セグメントは orders)。
             //Customer はリンクではなく「その他のページ」(一覧ページのタイトル「得意先」が呼び名。セグメント未指定 → モジュール名)
             var main = new PageFrameDesign { Name = "Main", IsApplicationRoot = true };
-            main.Left.Links.Add(new PageLink { Title = "受注", Module = "Order", ModuleUrlSegment = "orders", ModulePageType = ModulePageType.List });
+            main.Left.Links.Add(new PageLink { Title = "受注", Module = "Order", ModuleUrlSegment = "orders", ModulePageType = ModulePageType.ListToDetail });
             main.OtherPageModuleDesigns.Add(new ModulePageDesign { Module = "Customer", ListPageDesign = { PageTitle = "得意先" } });
             ((IEditablePageFrameDesign)design.PageFrames).Add(main);
             return design;

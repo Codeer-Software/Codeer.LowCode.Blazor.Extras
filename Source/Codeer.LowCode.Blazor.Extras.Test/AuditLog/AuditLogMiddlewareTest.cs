@@ -80,6 +80,12 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
             return Ok();
         }
 
+        [HttpGet("token-policy"), Authorize(Policy = "Token"), Audit(AuditCategory.DataWrite)]
+        public IActionResult TokenPolicy() => Ok(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+
+        [HttpGet("token-scheme"), Authorize(AuthenticationSchemes = "Token"), Audit(AuditCategory.DataWrite)]
+        public IActionResult TokenScheme() => Ok(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+
         [HttpGet("secret"), Authorize, Audit(AuditCategory.DataRead)]
         public IActionResult Secret() => Ok("secret");
     }
@@ -105,6 +111,21 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
             }
         }
 
+        /// <summary>X-Token ヘッダのユーザー。照合した回数を数える。</summary>
+        sealed class TokenAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+        {
+            public static int Calls;
+            public TokenAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder) : base(options, logger, encoder) { }
+
+            protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+            {
+                Calls++;
+                var user = Request.Headers["X-Token"].ToString();
+                if (string.IsNullOrEmpty(user)) return Task.FromResult(AuthenticateResult.NoResult());
+                return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user)], Scheme.Name)), Scheme.Name)));
+            }
+        }
+
         sealed class App : IAsyncDisposable
         {
             WebApplication? _app;
@@ -120,8 +141,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
                 var builder = WebApplication.CreateBuilder();
                 builder.WebHost.UseTestServer();
                 builder.Logging.ClearProviders();
-                builder.Services.AddAuthentication("Header").AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>("Header", null);
-                builder.Services.AddAuthorization();
+                builder.Services.AddAuthentication("Header").AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>("Header", null)
+                    .AddScheme<AuthenticationSchemeOptions, TokenAuthHandler>("Token", null);
+                builder.Services.AddAuthorization(o => o.AddPolicy("Token", p => p.AddAuthenticationSchemes("Token").RequireAuthenticatedUser()));
                 builder.Services.AddControllers().AddApplicationPart(typeof(AuditProbeController).Assembly);
                 builder.Services.AddAuditLog(settings, [Sink], designVersion);
 
@@ -146,10 +168,11 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
             }
         }
 
-        static async Task<HttpResponseMessage> GetAsync(App app, string path, string? user = null)
+        static async Task<HttpResponseMessage> GetAsync(App app, string path, string? user = null, string? token = null)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, path);
             if (user != null) request.Headers.Add("X-User", user);
+            if (token != null) request.Headers.Add("X-Token", token);
             request.Headers.UserAgent.ParseAdd("probe/1.0");
             return await app.Client.SendAsync(request);
         }
@@ -178,6 +201,28 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AuditLog
             Assert.That(result.RequestId, Is.Not.Empty.And.EqualTo(attempt.RequestId), "2 行は RequestId で結ぶ");
             Assert.That(result.OccurredAtUtc, Is.GreaterThanOrEqualTo(attempt.OccurredAtUtc), "後段の時刻は操作が終わった時刻 (前段より前にならない)");
             Assert.That(result.Targets.Select(t => (t.Module, t.Id, t.Operation)).ToArray(), Is.EqualTo(new[] { ("Customer", "7", "Update") }));
+        }
+
+        [TestCase("token-policy")]
+        [TestCase("token-scheme")]
+        public async Task SchemeOfTheEndpointDecidesTheUserOfBothRows(string path)
+        {
+            await using var app = new App();
+            await app.StartAsync(new AuditLogSettings { Enabled = true });
+            TokenAuthHandler.Calls = 0;
+
+            var response = await GetAsync(app, "/api/probe/" + path, user: "cookie-user", token: "token-user");
+            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("token-user"));
+            Assert.That(app.Sink.Events.Select(e => (e.Result, e.UserId)), Is.EqualTo(new[] { (AuditResult.Attempt, "token-user"), (AuditResult.Success, "token-user") }));
+            Assert.That(TokenAuthHandler.Calls, Is.EqualTo(1), "認可ミドルウェアと結果を共有する (照合は 1 回)");
+
+            app.Sink.Events.Clear();
+            Assert.That((await GetAsync(app, "/api/probe/" + path, user: "cookie-user")).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(app.Sink.Events.Select(e => (e.Result, e.UserId)), Is.EqualTo(new[] { (AuditResult.Attempt, ""), (AuditResult.Denied, "") }), "トークンの無い要求を Cookie のユーザーにしない");
+
+            app.Sink.Events.Clear();
+            await GetAsync(app, "/api/probe/write", user: "cookie-user", token: "token-user");
+            Assert.That(app.Sink.Events.Select(e => e.UserId), Is.EqualTo(new[] { "cookie-user", "cookie-user" }), "指定の無い口は既定のスキーム");
         }
 
         [Test]

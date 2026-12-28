@@ -53,6 +53,7 @@ dotnet run --project Source/Example/SampleData/Setup -- C:\temp\sample.db
 |---|---|
 | ユーザー | `app_users` |
 | 監査ログ | `audit_log` |
+| API・MCP につなぐプログラムの登録 | `api_clients` |
 | アップロード中のファイルの控え | `temporary_files` |
 | メールの履歴 | `mail_histories` |
 | リッチテキストのメンション | `mention_tests` |

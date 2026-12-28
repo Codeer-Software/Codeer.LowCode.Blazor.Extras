@@ -160,7 +160,14 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Harness
             return Task.FromResult(true);
         }
         public Task NotifySuccess(string message) => Task.CompletedTask;
-        public Task NotifyError(string message) => Task.CompletedTask;
+        /// <summary>NotifyError に渡されたメッセージ。</summary>
+        public List<string> Errors { get; } = new();
+
+        public Task NotifyError(string message)
+        {
+            Errors.Add(message);
+            return Task.CompletedTask;
+        }
         public Task<string> ShowDialog(Module moduleData, DialogButton[] buttons) => Task.FromResult(string.Empty);
         public Task<string> ShowPopup(Module moduleData, int x, int y, DialogButton[] buttons) => Task.FromResult(string.Empty);
         public Task<string> ShowPanel(Module moduleData, DialogButton[] buttons, PanelAlignment alignment) => Task.FromResult(string.Empty);

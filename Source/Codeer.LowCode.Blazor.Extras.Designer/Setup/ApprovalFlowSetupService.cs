@@ -83,7 +83,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
                 var module = JsonConverterEx.DeserializeObject<ModuleDesign>(json)
                     ?? throw new InvalidOperationException($"Broken template: {template.BaseName}");
 
-                SaveDesignFile(designDir, "Modules", $"{moduleName}.mod.json", JsonConverterEx.SerializeObject(module));
+                SaveDesignJson(designData, designDir, "Modules", $"{moduleName}.mod.json", module);
 
                 if (template == Route || template.IsQuery)
                 {
@@ -235,7 +235,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             }
             if (!added) return;
 
-            SaveDesignFile(designDir, "PageFrames", $"{frame.Name}.frm.json", JsonConverterEx.SerializeObject(frame));
+            SaveDesignJson(designData, designDir, "PageFrames", $"{frame.Name}.frm.json", frame);
         }
 
         //申請種別 enum を生成する (既存なら触らない)。メンバーはユーザーが申請書ごとに足す (名前 = 申請書モジュール名)
@@ -246,15 +246,22 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
 
             var enumDesign = new EnumDesign { Name = TargetModuleEnumName, ValueType = EnumValueType.String };
             designData.Enums.Add(enumDesign);
-            SaveDesignFile(designDir, "Enums", $"{TargetModuleEnumName}.enum.json", JsonConverterEx.SerializeObject(enumDesign));
+            SaveDesignJson(designData, designDir, "Enums", $"{TargetModuleEnumName}.enum.json", enumDesign);
         }
+
+        internal static void SaveDesignJson(DesignData designData, string designDir, string subDir, string fileName, object design)
+            => SaveDesignFile(designDir, subDir, fileName, SerializeDesign(designData, design));
+
+        /// <summary>デザイナの保存と同じ形の JSON (OmitDefaultValues のプロジェクトでは、既定値と同じ設定を書かない)。</summary>
+        internal static string SerializeDesign(DesignData designData, object design)
+            => designData.AppSettings.OmitDefaultValues ? JsonConverterEx.SerializeObjectOmitDefaults(design) : JsonConverterEx.SerializeObject(design);
 
         internal static void SaveDesignFile(string designDir, string subDir, string fileName, string content)
         {
             var dir = Path.Combine(designDir, subDir);
             Directory.CreateDirectory(dir);
-            //デザイナの保存と同じ BOM 付き UTF-8
-            File.WriteAllText(Path.Combine(dir, fileName), content, new UTF8Encoding(true));
+            //デザイナの保存と同じ BOM なしの UTF-8
+            File.WriteAllText(Path.Combine(dir, fileName), content);
         }
     }
 }

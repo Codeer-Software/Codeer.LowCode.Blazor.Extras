@@ -49,6 +49,9 @@ namespace Extras.Server.Services
         internal static MemoryStream? GetResource(string resourcePath)
             => DesignDataFileManager.GetResource(SystemConfig.Instance.DesignFileDirectory, resourcePath);
 
+        internal static IReadOnlyList<string> GetResourcePaths(string folder)
+            => DesignDataFileManager.GetResourcePaths(SystemConfig.Instance.DesignFileDirectory, folder);
+
         static DesignData Load(DesignData cache)
             => DesignDataFileManager.GetDesignData(SystemConfig.Instance.DesignFileDirectory, cache);
 

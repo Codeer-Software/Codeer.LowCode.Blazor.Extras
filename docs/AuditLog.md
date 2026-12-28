@@ -102,9 +102,9 @@ create index "ix_audit_log_occurred_at" on "audit_log" ("occurred_at_utc");
 |---|---|
 | `OccurredAtUtc` | サーバー時刻 (UTC)。試行の行は操作の前、結果の行は操作が終わった時刻 |
 | `Category` | 分類 (下記) |
-| `Action` | 操作の名前。WebAPI は "Controller.Action" (例 `ModuleData.Submit`、`Account.Login`)。共通の API (`/api/extras`) は "機能.操作" (例 `Mail.Send`、`SemanticSearch.Reindex`) |
+| `Action` | 操作の名前。WebAPI は "Controller.Action" (例 `ModuleData.Submit`、`Account.Login`)。共通の API (`/api/extras`) は "機能.操作" (例 `Mail.Send`、`SemanticSearch.Reindex`)。[MCP](McpServer.md) の道具は "Mcp.道具の名前" (例 `Mcp.update_record`) |
 | `Result` | `Attempt` (操作前の試行) / `Success` / `Failure` / `Denied` (認証・権限で拒否された) / `Continued` (対象の続きの行) |
-| `UserId` | 操作したユーザーの Id (ユーザーモジュールの行の Id)。未認証なら空。ログインでは **Cookie を発行した (成立した) ときだけ** そのユーザー。パスワードは合ったが二要素認証のコード待ち・認証アプリの登録待ちの行は HTTP としては成功なので `Success` だが `user_id` は空 (`Detail` の `TwoFactor=...` と `LoginName=...`)。ログインの成立は「`Success` で `user_id` がある行」で数える |
+| `UserId` | 操作したユーザーの Id (ユーザーモジュールの行の Id)。認可の指定に認証スキームがある口 (アクセストークンの口など) ではそのスキームのユーザー、ほかは既定のスキームのユーザー。未認証なら空。ログインでは **Cookie を発行した (成立した) ときだけ** そのユーザー。パスワードは合ったが二要素認証のコード待ち・認証アプリの登録待ちの行は HTTP としては成功なので `Success` だが `user_id` は空 (`Detail` の `TwoFactor=...` と `LoginName=...`)。ログインの成立は「`Success` で `user_id` がある行」で数える |
 | `ClientIp` / `UserAgent` | 接続元。`ClientIp` は ASP.NET Core が見た接続元 (`RemoteIpAddress`)。Azure App Service は基盤が Forwarded Headers を解決するので利用者の IP が入るが、IIS (ARR) や nginx 等のリバースプロキシを自前で置いた構成では**プロキシの IP が入る**。その構成では `Program.cs` で `UseForwardedHeaders` (`KnownProxies` にプロキシを登録) を `UseAuditLog` より前に足す。テンプレートには入れていない (プロキシの無い構成で有効にすると `X-Forwarded-For` の偽装を信用してしまうため) |
 | `RequestId` | ASP.NET Core の TraceIdentifier。アプリのログ (ILogger) と突き合わせる鍵 |
 | `Host` | 発生したサーバー名 (複数インスタンス運用での発生元) |

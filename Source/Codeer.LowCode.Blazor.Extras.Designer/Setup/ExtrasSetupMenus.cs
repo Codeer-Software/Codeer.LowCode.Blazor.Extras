@@ -17,6 +17,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             AddEditHistorySetup(env);
             AddAuditLogSetup(env);
             AddTagSetup(env);
+            AddApiClientSetup(env);
         }
 
         /// <summary>Tools &gt; タグのセットアップ。タグ付けモジュールの生成と、対象モジュールへの TagField の追加。</summary>
@@ -77,6 +78,33 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
 
                 var dataSource = dataSources.First(e => e.Name == options.DataSourceName);
                 var result = AuditLogSetupService.Run(designData, env.CurrentFileDirectory, options,
+                    dataSource.DataSourceType, env.GetDbInfo(dataSource.Name));
+
+                SetupResultWindow.ShowResult(env, dataSource, result);
+            }
+            catch (Exception ex)
+            {
+                MessageWindow.Show(ex.Message, "Error");
+            }
+        }
+
+        /// <summary>Tools &gt; API クライアントのセットアップ。登録のモジュールの生成とテーブル作成 DDL (クライアント ID の一意制約込み)。</summary>
+        public static void AddApiClientSetup(DesignerEnvironment env)
+            => env.AddMainMenu(() => RunApiClientSetup(env), "Tools", Properties.Resources.SetupMenuApiClient);
+
+        static void RunApiClientSetup(DesignerEnvironment env)
+        {
+            if (string.IsNullOrEmpty(env.CurrentFileDirectory)) return;
+            try
+            {
+                var designData = env.GetDesignData();
+                var dataSources = env.GetDesignerSettings().DataSources;
+
+                var options = ApiClientSetupWindow.ShowDialog(designData, dataSources.Where(e => ApiClientSetupService.IsSupported(e.DataSourceType)).Select(e => e.Name).ToList());
+                if (options == null) return;
+
+                var dataSource = dataSources.First(e => e.Name == options.DataSourceName);
+                var result = ApiClientSetupService.Run(designData, env.CurrentFileDirectory, options,
                     dataSource.DataSourceType, env.GetDbInfo(dataSource.Name));
 
                 SetupResultWindow.ShowResult(env, dataSource, result);

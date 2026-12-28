@@ -5,6 +5,7 @@ using Codeer.LowCode.Blazor.Extras.Fields;
 using Codeer.LowCode.Blazor.Designer;
 using Codeer.LowCode.Blazor.Designer.Extensibility;
 using Codeer.LowCode.Blazor.Jobs;
+using Codeer.LowCode.Blazor.RequestInterfaces;
 using ScriptObjects = Codeer.LowCode.Blazor.Extras.ScriptObjects;
 
 namespace Codeer.LowCode.Blazor.Extras.Designer
@@ -75,6 +76,16 @@ namespace Codeer.LowCode.Blazor.Extras.Designer
             PropertyTypeManager.AddPropertyControl<MappingColumns, MappingColumnsPropertyControl>();
             PropertyTypeManager.AddPropertyControl<CrossTabSetting, CrossTabSettingPropertyControl>();
             PropertyTypeManager.AddPropertyControl<MentionNotifiers, MentionNotifiersPropertyControl>();
+
+            //リソースの有無の設計チェック。プロジェクトのフォルダは設計データからは分からないので、開いているプロジェクトのリソースを読む口 (headless の designcheck でも同じ) に聞く
+            static IAppInfoService? FindApp() => (System.Windows.Application.Current?.TryFindResource("services") as IServiceProvider)?.GetService(typeof(IAppInfoService)) as IAppInfoService;
+            AppMetadataFieldDesign.ResourceFolderExists = folder => FindApp()?.GetResourcePathsAsync(folder).GetAwaiter().GetResult() is not { Count: 0 };
+            AppMetadataFieldDesign.ResourceExists = path =>
+            {
+                if (FindApp() is not { } app) return true;
+                using var stream = app.GetResourceAsync(path).GetAwaiter().GetResult();
+                return stream != null;
+            };
 
             //AI 用フィールドドキュメント。.md は Extras 本体プロジェクトにあるが、WASM に配信しないため
             //このアセンブリに埋め込まれている (リンク EmbeddedResource)。FieldCatalog が

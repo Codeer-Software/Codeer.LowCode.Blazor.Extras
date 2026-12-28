@@ -314,25 +314,43 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **テスト**: `Test/AuditLog/` (Logger の記録規則/Strict/BestEffort、File/Database (SQLite) Sink、TableGuard、TestServer でミドルウェア 10 本、bulk_submit の対象と失敗)、外部ログインのコールバックは `Test/Auth/ExternalLoginFlowTest` の Audit_*。MVC はテストクラス内にネストしたコントローラを見つけないのでトップレベルに置く。セットアップは `Test/Setup/AuditLogSetupServiceTest`
 
 #### JsonTransferField - JSON 入出力
-- **状態**: 実装済み (docs/JsonTransferField.md, Extras.Designer FieldDocs/JsonTransferFieldDesign.md)。設定はボタンの見た目だけ (`Action` = Both (既定・2 つのボタン) / Copy / Paste、`CopyText` / `CopyIcon` / `PasteText` / `PasteIcon` = 書いたとおりに出す (★「空なら既定」にしない = アイコンだけ・文字だけにできなくなる。既定は文字が空・アイコンに値 = アイコンだけのボタン。title / aria-label に「JSON コピー」「JSON 貼り付け」)、`Variant` = 本体の `ButtonVariant`・既定 OutlineSecondary)。離して置く・色を別にするときは、Copy と Paste のフィールドを 1 つずつ置く。JS の口は `Action` によらず `get` / `set` の両方 (同じモジュールに名前の違うフィールドが複数登録されていたら、対象の指定なしで最初のものを使う)・値を持たない・サーバーの処理なし (ホストの結線なし)
-- **機能**: 置いたモジュールのデータを JSON で出し入れする。人は 2 つのボタン (コピーはクリップボード・書けなければ `ComponentDialog` の入力欄に出す。貼り付けはいつも `ComponentDialog` の入力欄に貼ってもらう = クリップボードを読みに行くとブラウザが許可を求める・断る)、ブラウザを操作するプログラム (AI エージェント) はページの中の JavaScript `window.jsonTransfer` (`list()` / `get(target?)` / `set(json, target?)` → `{ ok, message }`)
+- **状態**: 実装済み (docs/JsonTransferField.md, Extras.Designer FieldDocs/JsonTransferFieldDesign.md)。設定はボタンの見た目だけ (`Action` = Both (既定・コピーと貼り付け) / Copy / Paste / Schema / All、`CopyText` / `CopyIcon` / `PasteText` / `PasteIcon` / `SchemaText` / `SchemaIcon` = 書いたとおりに出す (★「空なら既定」にしない = アイコンだけ・文字だけにできなくなる。既定は文字が空・アイコンに値 = アイコンだけのボタン。title / aria-label に「JSON コピー」「JSON 貼り付け」)、`Variant` = 本体の `ButtonVariant`・既定 OutlineSecondary)。離して置く・色を別にするときは、ボタン 1 つのフィールドを並べる。値を持たない・サーバーの処理なし (ホストの結線なし)
+- **機能**: 置いたモジュールのデータを JSON で出し入れする。コピーはクリップボード (書けなければ `ComponentDialog` の入力欄に出す)。貼り付けはいつも `ComponentDialog` の入力欄 (クリップボードを読みに行くとブラウザが許可を求める・断る)。★入力欄には今の JSON を全部選んだ状態で入れておく = 貼れば置き換わり、クリップボードを読めなくても、ここで今の内容を読める
+- **★ページの中の JavaScript の口は持たない** (0.42.0 の `window.jsonTransfer` は廃止。2026-12-26 ユーザー決定): JS の実行は会社の設定などで止められることがある。操作はボタンだけで、CSS セレクタとボタンの名前を文書に載せる
+- **スキーマ** (`CreateSchemaAsync`): その画面のモジュールと、行・埋め込みのモジュールの説明。AppMetadataField と同じ `Metadata/AppDocument` が作る (モジュールの分は同じ内容)
 - **JSON の形**: モジュールのデータ (`ModuleData`) そのまま = `JsonConverterEx.SerializeObject(Module.GetData())`。Extras で別の形に直さない (フィールドの型ごとの対応表を持たない = 本体・Extras・カスタムのフィールドが全部そのまま通る。2026-12-25 ユーザー決定)
 - **入れる (`JsonTransferField.SetJsonAsync`)**: 先に確かめて、合わなければ何も変えずに理由を返す (`CanApply` が偽 = `IsEnabled` が false・モジュールが表示専用 (編集履歴の復元と同じ条件)・前の反映の途中 / モジュール名が違う / 項目ごとの null (本体は「空にする」と読み、参照するだけの一覧なら全部の行を消す) / 画面に無いフィールド名・項目のデータの型 (`Design.CreateData()` の型) と違う = `Check` がモジュールの設計と突き合わせる。従属レコードの宣言を辿って行の中まで・場所つきの名前 `Items[0].Qty` で返す。本体は型の違うデータを例外にせず値を空にし、無い名前は黙って飛ばすので、先に見ないと `ok` で返ってしまう) → 添付 (`FileFieldData`) を行の中まで外す → `TrimAsync` (下) → 本体 `Module.ApplyRecordAsync(data, null)` (編集履歴の復元と同じ差し替えの手順。システムの項目・リンク越し・書き込み権限なし・参照するだけの一覧は本体が飛ばす)。保存はしない。反映 0 件は失敗として返す
   - ★本体の規則のままでは困る所は、本体に渡す前にデータから外す。外す所は `TrimAsync` の 1 か所 (理由つきで並べてある。足すときもここ)。レビューのたびに「出した JSON をそのまま入れただけで壊れる」経路が見つかった所なので、変えるときは `出したJSONをそのまま入れても何も変わらない` (変更なし・送信なし・読み出しなし) を先に見る
   - 今の値と同じ項目は外す (`IsSame` = JSON にして比べる。本体の値の項目は同じ値なら `SetDataAsync` が何もしないが、そのガードを持たないフィールドもある)。行が今あるものと同じ一覧 (足す行・外す行・入れる項目が無い) は一覧ごと外す (本体は差し替えの最後に必ず `RefreshOwnedRecordsAsync` を呼び、TagField はそこで変更が無くても `OnDataChanged` を上げる)。同じものだけだった JSON は成功で返す。★今ある行に当てた行のデータからは、同じ値の項目を外さない (`isRow`): 本体は値の項目を先に入れるので、一覧の条件が見ている項目を変えた JSON では連動で一覧が読み直され、行は新しい行として足される。外してあると中身の欠けた行が足される
   - 従属レコードの行のデータは、画面に出ているもの (`IsInLayout`) だけを出し入れする (出すときも入れるときも・行の中まで)。レイアウトに置いていない一覧は行を読み込んでいないので `GetData` が空の一覧を返す。それを入れると本体は行を読んで「JSON に無い行」として全部外す (= 取り出した JSON をそのまま入れただけで子の行が全部削除になる)。出す前には、JSON に出る従属レコード (`GetData()` が `IOwnedRecordsData` のもの) を行の中まで読んでおく (`LoadShownRecordsAsync`。行の中の TagField など。★データを持たない Calendar / Gantt / TaskBoard / MarkerList は読まない = これらの `LoadOwnedRecordsAsync` は無条件に読み直して未保存の変更を捨てる)
   - 全部の行を持っていない一覧 (宣言の `HoldsAllRecords` が false) は入れない (2 ページ目で入れると、今のページの行を全部外して JSON の行を新しい行として足す)。SearchField で絞り込んだ一覧は見分けられない (文書に書いてある)
-  - 新しく足す行 (今ある行と Id で突き合わない行。未保存の行も) の中の行のデータは外す (行のモジュールがまだ無いので、出ているか・埋め込みの付け替えにならないかを確かめられない)。未保存の行は往復で末尾に作り直される
+  - 新しく足す行 (今ある行と Id で突き合わない行。未保存の行も) の中の行のデータは外す (行のモジュールがまだ無いので、出ているか・埋め込みの付け替えにならないかを確かめられない)。取り出したときのままの一覧は入れない (`IsSameRowsAsync`。貼り付けの欄に今の JSON が入っているので、ほかの項目だけ書き換えて入れるのが普通の操作)。一覧を書き換えたときは、未保存の行は末尾に作り直される
   - サーバーだけが書く項目 (`IEditHistoryExcludedFieldDesign` = ApprovalFlowField の参照) は外す (今ある行はフィールドから、新しく足す行は行のモジュールの設計から。編集履歴の復元と同じ。入れると画面の承認の操作が別のフローへ向く)
   - 入れる前に外すもの (`TrimAsync` の forApply): 従属レコードとして宣言されていない行のデータ (DbColumn の無い ModuleField は本体が値として `SetDataAsync` する = 中を確かめられず、中の一覧は今の行を全部消して作り直す。参照するだけの一覧・データオーナーの一覧は本体も飛ばす)、ドット名の従属レコード (リンク越しの一覧。本体は従属レコードを名前で除かない)、親が参照する行 (`IsReferencedByOwner` = ModuleField) の Id (違う Id を書くと本体は参照を付け替える)、書き込み権限のない項目 (本体も飛ばすが、残すとその違いを変更ありに数えて、変わっていない一覧まで差し替えの対象になる)
-  - 取り出す方 (コピーのボタン・`get`) は `IsEnabled` / 表示専用を見ない (書けないレコードを無効にするアプリ設定 `WritePermissionDeniedBehavior.Disabled` でも読める)。入れる方だけ `CanApply`
+  - 取り出す方 (コピーのボタン) は `IsEnabled` / 表示専用を見ない (書けないレコードを無効にするアプリ設定 `WritePermissionDeniedBehavior.Disabled` でも読める)。入れる方だけ `CanApply`
   - `CreateData()` が null なのに従属レコードを宣言するフィールド (Gantt / Calendar / TaskBoard / MarkerList) の行は出し入れしない (`GetData` に出ない・書けば型違いで断る。文書に書いてある)
   - 反映の途中の例外 (連動のスクリプトなど) だけは、途中まで反映したまま理由を返す (`JsonTransfer_Failed`)
   - 一覧の差し替えは一覧の CanCreate / CanUpdate / CanDelete を 1 つずつは見ない (本体の `ApplyRecordAsync` の規則 = 編集履歴の復元と同じ。文書に書いてある。Extras の側で一覧の型を見て断ることはしていない)。データオーナーの一覧は従属レコードの宣言が無いので入らない
   - スクリプトのメンバーは無い (`GetJsonAsync` / `SetJsonAsync` は internal。スクリプトは本体の `this.ToJsonObject()` / `SetJsonObject`)
-- **JS の口 (`wwwroot/jsontransfer-interop.js`)**: 画面の部品が描画の後に `register(モジュール名, フィールド名, dotNetRef)` (名前が変わったら登録し直す)、破棄で `unregister`。★JS の読み込みを待っている間に破棄されることがある = 破棄の側はまだ無い登録を外せないので、登録の側が終わってから片付ける (`_registering` / `_disposed` / `ReleaseAsync`。片付けないと、消えた画面の登録がページに残る)。ダイアログの入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。`window.jsonTransfer` はモジュールの読み込みで 1 回だけ作る。画面に出ていないフィールドは登録されない。貼り付けのダイアログは開いたら入力欄にフォーカスを入れる (`focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
+- **ダイアログ**: 入力欄は別の部品 `JsonTransferTextArea` (親を描き直すと `ComponentDialog` がフォーカスを外す)。開いたら入力欄が自分でフォーカスを入れて全部選ぶ (親の描画の順に頼らない。`wwwroot/jsontransfer-interop.js` の `focusText`。★`ComponentDialog` は親が描き直されるたびにフォーカスを外し、開いた直後にも 1 回起きる = 入れるだけでは外れるので、直後 1 秒の間に行き先なしで外されたら入れ直す)。クリップボードに書くのはスクリプトの `Clipboard` と共通 (読む処理は持たない)
 - **ファイル**: `Designs/JsonTransferFieldDesign.cs`, `Fields/JsonTransferField.cs` (`JsonTransferResult` 同居), `Components/JsonTransferFieldComponent.razor`, `Components/JsonTransferTextArea.razor`, `wwwroot/jsontransfer-interop.js`, `Extras.SeleniumDrivers/JsonTransferFieldDriver.cs`。Example: `JsonTransferTest` (サイドバー「JsonTransfer」)。テスト: `Test/Fields/JsonTransferFieldTest`
-- **未確認**: ブラウザでの通し (ボタン・ダイアログ・`window.jsonTransfer`)
+
+#### AppMetadataField - アプリのメタデータ
+- **状態**: 実装済み (docs/AppMetadataField.md, Extras.Designer FieldDocs/AppMetadataFieldDesign.md)
+- **目的 (2026-12-26 ユーザー決定)**: アプリ全体の情報 (どの画面に何があるか・項目のスキーマ・画面の操作のしかた) を、人がたまに一度にダウンロードして取得する。MCP・API は使わない。ページの中の JavaScript の口・クリップボードへのコピーは持たない
+- **★読む相手・使い道を限る言い方を書かない** (「AI 用」「AI エージェントに渡す」など。画面の文字・生成するファイル・docs・リリースノートの全部): ただのメタデータで、人が読んで操作してもよい。用途を書くと特許に触れるおそれがある (2026-12-26 ユーザー決定)
+- **ファイル (いつも `app-metadata.zip`)**: `app-metadata.md` (画面の一覧 = ページフレームのメニュー → アドレス → モジュール・モジュールの一覧)・`operation-guide.md` (説明の読み方・操作のしかた)・`modules/{モジュール名}.md` (画面の並び + 項目のスキーマ + 押すもの + JSON の見本)・`ResourceFolder` の中身。作るのは `Metadata/AppDocument` (JsonTransferField のスキーマと共用) と `Metadata/ScreenDocument` (画面)。項目 1 つを 1 行の JSON にする (行で検索できるように)。値を持たない・保存に載らない。サーバーに聞くのは `GuideResource` のファイルと `ResourceFolder` の中身だけ
+- **画面のスキーマ** (`ScreenDocument`): `DetailLayouts` / `ListLayouts` / `SearchLayouts` の全部を、置いてある順に Markdown の箇条書きにする (1 行 = 画面の 1 行・タブと折りたたみは字下げ)。載せるのは `AppMetadataBuilder.FindPlacedAsync` が返す項目だけ (リンク越しは、辿ったモジュールと項目の全部を現在のユーザーが読めるとき)。値を持たない項目の種類はフィールドの型の名前から取る (型ごとの表を持たない)。アドレスと使うレイアウトは `ModulePages.OpenPages`。画面の情報は MCP・レコード API のメタデータには載せない (2026-12-26 ユーザー決定)
+- **どのモジュールの画面かが分かるようにする**: 節ごとに CSS セレクタの行 (`CSS:`。1 件の画面 = `data-module`・一覧の画面 = `list-module`・ダイアログ = `data-module-design`。どのページで使うレイアウトかは `ModulePages.OpenPages`)、リンクの `→` は相手を選ぶ画面に出るモジュールとレイアウト。画面の要素 → モジュール → 見る節の表は `AppMetadata_Guide` の先頭。本体の目印 (上の属性・`ok-button`・`expander`・`search`・`clear`) を変えたら、ここも直す
+- **一緒に入れるフォルダ** (`ResourceFolder`・2026-12-26 ユーザーの案): `Resources` の中のフォルダを、その名前のまま zip に入れる (`AppMetadataField.CreateFileAsync`。同じ名前なら作った方)。フォルダの一覧は本体の `IAppInfoService.GetResourcePathsAsync` (core 1.4.12 から。既定の実装は null = ホストが対応していない) で、ホストの `api/module_data/resource_paths` → `DesignDataStore.GetResourcePaths`。1 つでも読めなければ、足りないまま渡さず知らせる。中身は権限で変わらない (`Resources` は画面から読める場所)
+- **内容**: サーバーのメタデータ API と同じ `Metadata/AppMetadataBuilder`。権限の判定だけがブラウザ版 (`Metadata/ClientMetadataAccess`)。★モジュールは本体の公開の `HasUserReadPermission` (書き込みは条件を入れ替えた設計で聞く)、項目は、権限の設定と名前だけを写した空のモジュールを本体に作らせて `FieldBase.HasUserReadPermission` / `HasUserWritePermission` を読む (独自の条件判定を書かない)。実際のモジュールは作らない (初期化のスクリプトと一覧の読み出しが動く)。`Services` を新しく作るときに画面の `IUIService` を渡さない (`UIService` は最後の `Services` を覚えるので、画面のダイアログが壊れる)
+- **JSON の見本** (`Metadata/JsonTemplate`): 書ける項目のうち `JsonTransferField.SetJsonAsync` が実際に入れるものだけ。入る・入らないは JsonTransferField の `TrimAsync` と同じ (そちらを変えたらここも)
+- **操作の手順** (リソース `AppMetadata_Guide` = 画面の開き方と目印・`AppMetadata_ModuleGuide` = 項目の読み方・JSON の入れ方・保存): 本体の目印 (`data-module`・`data-name`・`data-system`) の CSS セレクタと、画面に出る名前の両方で書く。短く保ち、内部用語・DB の名前を書かない。本体の目印を変えたらここも。変えたら実ブラウザで手順のとおりに動かす
+- **URL** (`ModulePages.Urls`): 開けるページの無いモジュールは null (API・ブラウザ・MCP・AI チャットで共通。推測の URL を組まない)
+- **ModuleNames** は載せるものを減らすだけ (行・埋め込みのモジュールは自動で付く。守りは権限)
+- **設計チェック**: `GuideResource` の有無は `AppMetadataFieldDesign.ResourceExists`、`ResourceFolder` は `ResourceFolderExists` (Extras.Designer の初期化が、デザイナの `IAppInfoService` を結線する。headless でも効く)
+- **速さ**: 押されるまで作らない。大きいアプリの最初の 1 回は、本体が設計を初めて読み解く時間が掛かる。20 モジュールごとに描画へ譲る
+- **ファイル**: `Designs/AppMetadataFieldDesign.cs`, `Fields/AppMetadataField.cs`, `Components/AppMetadataFieldComponent.razor`, `Metadata/{ClientMetadataAccess,JsonTemplate,AppDocument,ScreenDocument}.cs`, `Extras.SeleniumDrivers/AppMetadataFieldDriver.cs`。Example: ヘッダーの `AppMetadataBar` とサイドバー「AppMetadata (受注)」(`AppMetadataTest`)・`Resources/AppGuide.md`。テスト: `Test/RestApi/RestApiMetadataTest.AppMetadataField.cs` (API が返すものとの突き合わせ・見本を入れて保存)
 
 #### EnterFocusMoveField - Enterキーでフォーカス移動
 - **状態**: 実装済み (docs/EnterFocusMoveField.md)
@@ -369,6 +387,54 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **機能**: ログイン中の自分の認証アプリ (TOTP) 登録を解除するボタン。表示中の行とは無関係で、どのモジュールにも置ける (設定画面・マイページ)。状態はサーバー問い合わせ (列は書き込み専用)
 - **結線**: [共通の API](#共通の-api-extrastransport--extrasapi) の `TotpApi(TotpLoginSettings)` (Totp.Status / Reset。ログイン中のユーザーが対象)。専用ルートは `TotpResetClient.StatusEndPoint` / `ResetEndPoint` (互換)
 - **ファイル**: `Designs/MyTotpResetButtonFieldDesign.cs`, `Fields/MyTotpResetButtonField.cs`, `Fields/TotpResetClient.cs`, `Components/MyTotpResetButtonFieldComponent.razor`
+
+#### MCP サーバー (フィールドなし。Extras.Server `Mcp/` と `Auth/OAuth/`)
+- **状態**: 実装済み・未公開 (docs/McpServer.md)。Cookie のホストだけ
+- **道具の入口** `Mcp/ModuleDataMcpTools`: AI チャットの `DesignKnowledgeToolSet` + `ModuleDataAccessToolSet` (internal の `IAIChatToolSet`) を、チャットを通さずに `AIFunction` で出す。`CreateTools(HttpContext)` が接続したユーザーの権限で動く道具 (`ModuleDataMcpTool` = `AIFunction` + Title / IsReadOnly / IsDestructive の印) を返す (結果は文字列のまま返す。JSON の文字列として包むと引用符とエスケープが付く)。書く道具 (`RecordWriteTools`) は data.write のスコープがある接続にだけ入れ、中身はレコード API の `RecordWriter`。Controller を通らないので監査は道具の呼び出しごとに自分で二段に書く (`AuditLog/AuditOperation` = ミドルウェアと共用)。MCP の SDK には依存しない (SDK は net10 以降なのでホストが参照し、`McpServerTool.Create(function, options)` で道具にする)
+- **業務の説明**: `documents` (AI チャットの補足文書と同じ `AIChatDocument`) → `GetInstructions` に全文か抜粋 + 道具 `read_document`
+- **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
+  - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける (認可で実際に使った戻り先。人が許可したトークンはその戻り先をクレーム `oauth_redirect_uri` で持ち、設定から外すとその戻り先で取ったトークンだけが止まる = `IsGrantAllowed`)
+  - 画面で登録 = `ApiClientStore` (下の ApiClientField)。`FindClientAsync` は 設定 → `cli_` の ID なら登録の表 → 自分で登録 の順に探す。行は要求のたびに読み、トークンに入れた印 (秘密のハッシュ + 動くユーザー) と照合する (停止・削除・作り直し・ユーザー変更が発行済みのトークンにも効く)
+  - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
+  - スコープと resource も自前 (`FindRequestedResources` / `IssuedScopes`)。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
+  - 系列 (1 回の認可から続くトークン全部) の番号をトークンに入れ、使用済みと失効を `OAuthTokenStore` (`IDistributedCache`) に置く。`OAuthBearerHandler` が要求のたびに 宛先・クライアント・系列・セッションの印 (`LoginAccountStore.IsSessionValidAsync`) を見て、スコープをその口の分に絞る。キャッシュの失敗は例外のまま上げる (通さない)
+  - client_credentials のユーザーはジョブと同じ `ServiceAccounts` から引く。印が空のユーザーには採番する (`LoginAccountStore.SignInByLoginNameAsync`)
+  - 認証スキーム `OAuthBearer` は `ReadPolicy` / `WritePolicy` だけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)・`ApiClientFieldTest` (画面で登録したプログラム)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+
+#### ApiClientField - API・MCP につなぐプログラムの登録
+- **状態**: 実装済み・未公開 (docs/OAuthServer.md「アプリの画面で登録する」, Extras.Designer FieldDocs/ApiClientFieldDesign.md)
+- **機能**: 1 行 = 1 つのプログラム (名前・動くユーザー・書き込みを許す・有効) のモジュールに置く。発行のボタンが ID と秘密を作り、通常の保存で ID と秘密の SHA-256 だけを送る (権限はモジュールの条件がそのまま効く・専用の入口は無い)。秘密は成功した直後のダイアログで 1 回だけ出す
+- **ID を TextField にしている理由**: 書き込み専用の列を持つフィールドは、フィールドごと読み出しに出ない (`SelectSqlCreator` がフィールド単位で外す)。同じフィールドに ID も持たせると、開き直した画面が発行済みと分からず ID を作り直す
+- **発行済みかは押したときに保存済みの行を読んで決める** (`ReadClientIdAsync`)。画面に ID を置いていない・開いた後にほかの画面で発行した行でも ID を変えないため。新規の行に写ってきた ID は使わない
+- **保存が false・例外のときは「発行できたか分からない」と案内する** (`ApiClient_SaveUnknown`)。本体の `Module.SubmitAsync` は、サーバーが断った・通信の失敗・保存の後の読み直しの失敗を区別せずに false (読み直しの通信の失敗は例外) で返す。保存されていれば前の秘密はもう使えない
+- **サーバー**: `Auth/OAuth/ApiClientStore` が表を直接読む (トークンを出すときは利用者がまだいない)。論理削除の条件・SQL の方言は `LoginAccountStore` と共用。置いたモジュールが 2 つ以上なら、画面で登録したプログラムだけを例外で止める (ほかのつなぎ方は止めない)
+- **守り**: このモジュールに書ける人は好きなユーザーとして動くプログラムを作れる → UserWriteCondition が空ならデザインチェックのエラー (`:3`)、セットアップの既定は誰も満たさない条件
+- **セットアップ** (`Setup/ApiClientSetupService` / `ApiClientSetupWindow` / CLI `api-client-setup`): テンプレート = Example の `ApiClient.mod.json` + `.mod.cs`。動くユーザーのリンク先はログインユーザーのモジュール (`CurrentUserModuleDesignName`) だけ (選ばせない。未設定・違うモジュールなら書く前に例外)。登録できる人・読める人の条件はテンプレートのものを使わず `Run` が書く (管理者の項目があれば UserWriteCondition と UserReadCondition の両方・無ければ書く方だけ「誰も満たさない」。Example 自身は Role が管理者の人)。クライアント ID の一意制約は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
+- **ファイル**: `Designs/ApiClientFieldDesign.cs`, `Data/ApiClientFieldData.cs`, `Fields/ApiClientField.cs` (`ApiClientCredential` 同居), `Components/ApiClientFieldComponent.razor`, `Components/ApiClientCredentialView.razor`
+- **テスト**: `Extras.Test/Auth/ApiClientFieldTest` (発行からトークン・口まで。PostgreSQL は環境変数 `API_CLIENT_PG_CONNECTION` があるとき)・`Setup/ApiClientSetupServiceTest`
+
+#### レコード API (フィールドなし。Extras.Server `RestApi/`)
+- **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)
+- **公開する型**: `RestApiService` (口 1 つにメソッド 1 つ。`HttpContext` を受けて `IActionResult` を返し、例外は投げない) と `RestApiOptions` だけ。ルート・認証・`[Audit]` はホストの Controller
+- **権限は本体だけ**: 読むのは全部、公開の `ModuleDataIO.GetListAsync` / `AggregateAsync`、書くのは `SubmitWithTransactionAsync` 1 回。版の読み直し・子の行の所属の確認・upsert のキー検索も `GetListAsync`。`CreateSystemAccess` は使わない
+- **部品**: `RecordRequests` (要求の JSON)・`RecordReader` (読む。値が空の項目と権限で落ちた項目は、空の値を足した写しに `RestrictToReadableAsync` を当てて見分ける。そのために条件が見る項目も一緒に読む)・`RecordWriter` (REST と MCP の書き込みの全部。操作の一覧 → 誤りを全部集める → 画面の保存と同じ形の `ModuleSubmitData`)・`RecordValues` (値と JSON・版)・`ChildRecords` (子の一覧の設定と、条件への親の値の束縛)・`JsonNodes`・`RecordFiles` (添付の札。中身を DB の列に入れる添付は札を使わず、本文に base64 で書く = 失効の印などと同じ `IDistributedCache` に大きいものを預けない)・`RecordCursor`
+- **条件・並び・集計の指定**は AI の道具と共用 (`AI/Chat/ModuleDataAccess/RecordQuery`・`RecordQueryBuilder`。誤りの文言だけ別。REST は strict = 黙って読み替えない)
+- **更新は今の行を全部読んでから組み立てる**: 変わらない値を落とす・版を比べる・ExecuteSql と JSON の項目のあるモジュールに編集中の内容 (`CurrentEditingData`) を渡すため。書けない項目 (システムの項目・リンク越し) も今の値と同じなら変更なしとして通す (読めない項目は一律 read_only = 値を当てさせない)
+- **要求の文字から再帰する所には段の上限**: fields の一覧と埋め込みは `RecordSelection.MaxRecordDepth`、条件・書き込みの入れ子は JSON の 64 段
+- 楽観ロックの列が空の行 (版を増やす方式で追加した直後) にも、空であることを表す版を返す
+- 作り直す行 (完全洗い替え等) の添付: 論理削除のモジュールは消した行が実体を持ち続けるので、新しい行には複製 (`FileFieldDataIO.CopyFileAsync`) を入れる
+- **メタデータ** (`GET me` / `modules` / `modules/{module}` / `openapi.json`): 部品は Extras の `Metadata/` (internal。ブラウザでも使うのでサーバーの型に依存しない)
+  - `FieldRules` (項目の区分・値の型・制約) / `ChildRecords` / `JsonNodes` は、読み書き (`RecordValues` / `RecordReader` / `RecordWriter`) とメタデータの両方が使う。判定を足すときはここに足す (片方だけに書くと、説明と実際の動きが食い違う)
+  - `AppMetadataBuilder` が説明を作る。権限は `IMetadataAccess` に聞く (サーバーの実装 `MetadataAccess` = 本体の `AuthorizationChecker`)。使えないモジュールは、リンク先・一覧の相手としても名前を出さない。項目の権限は、当たる PermissionField の組ごとに 1 度だけ聞く (本体の判定が重い。対象の決め方は本体の internal の `GetTargetFieldNames` なので、1 項目ずつ聞いた答えと同じになることをテストで突き合わせる)
+  - ★`includesScreens`: レコード API と MCP は false = レコードを持つモジュールと、読み書きできる項目だけ (画面だけのモジュール・ボタン・保存されない項目・`hasRecords`・`list.paged` は出さない)。画面の説明を載せるのは AppMetadataField とアプリの中の AI チャットだけ。`url` はレコードを開くリンクとして、どこにも載せる
+  - 絞るのは「その人に使えるものだけを説明する」ためで、秘密を守る仕組みではない (設計はブラウザに送られている)
+  - 値の書き方をこちらで決められない項目 (`FieldRules.IsOpaque` = 値の項目で `IConfirmCopyFieldDesign.NeedCopy` が false。コネクターの添付) は `other`・読むだけ
+  - `OpenApiBuilder` は設計を見ず、説明だけから文書を作る。スキーマは名前で参照するので、モジュールが互いを指していても止まる
+  - ETag は応答の内容のハッシュ (設計・権限・言語のどれが変わっても変わる)
+  - AI の道具 (`DesignDescriber`) も、権限考慮版では同じ説明から制約を書く
+  - 突き合わせのテスト `RestApi/RestApiMetadataTest`: 型を一通り持つモジュールで、説明 = 実際の読み書き・送信用の設計からでも同じ・OpenAPI の検査・実際の応答と本文がスキーマに合う。項目の型を足したらここに足す
+- **テスト**: `Extras.Test/RestApi/` (SQLite の実 DB)
 
 #### LoginAccountContractField のパスワード書き込み (2026-09-07)
 - 契約の `PasswordField` (同モジュールの PasswordField 参照) を指定すると、`PasswordHashHelper.ApplyPasswordHash` が契約のデータ (`LoginAccountContractFieldData` = PasswordHash / PasswordSalt。印の列があれば新しい SessionStamp も) を差し込み、本体が契約の書き込み専用列へ書く。ユーザーモジュールに PasswordHashField は不要 (併用はデザインチェック エラー・ヘルパーも契約を優先)

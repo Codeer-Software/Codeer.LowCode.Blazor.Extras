@@ -1,5 +1,6 @@
 using Codeer.LowCode.Blazor.Aggregation;
 using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.Extras.Metadata;
 using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.DesignKnowledge;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
@@ -11,6 +12,34 @@ using System.Text.Json;
 namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
 {
     /// <summary>
+    /// 項目のパスの解決。ThroughRecords = 一覧か埋め込みを経由する (条件にだけ使える。読む列・並び・集計には使えない)。
+    /// Member = 値を複数持つ項目の中の値 ("Period.End" の End)。項目だけを指したときと、値が 1 つの項目は null。
+    /// </summary>
+    internal sealed record FieldPath(string Name, FieldDesignBase Field, bool ThroughRecords, FieldMember? Member = null)
+    {
+        /// <summary>本体の検索変数名。</summary>
+        public string Variable => Name + "." + (Member?.Data.Name ?? "Value");
+
+        /// <summary>要求と結果に書く名前。</summary>
+        public string FullName => Member == null ? Name : Name + "." + Member.Name;
+
+        /// <summary>値の型。値を持たない項目は null。</summary>
+        public Type? ValueType => Member != null ? Member.Type : FieldRules.ValueType(Field);
+
+        /// <summary>値を複数持つ項目か添付なのに、中のどの値かを書いていない。</summary>
+        public bool NeedsMember => Member == null && (FieldRules.IsMultiple(Field) || Field is FileFieldDesign);
+
+        /// <summary>行を持つ項目 (子の一覧など)。</summary>
+        public bool IsRecords => Member == null && Field is IChildRecordsFieldDesign;
+
+        /// <summary>
+        /// 本体の集計で、値の型のとおりに扱えるか。集計は項目の設計の型で値を読むので、数値や日付の項目から派生して違う型の列を足した項目では、足した値を読み違える。
+        /// </summary>
+        public bool CanAggregate => Member == null || Field is not (NumberFieldDesign or BooleanFieldDesign or DateFieldDesign or DateTimeFieldDesign or TimeFieldDesign)
+            || Member.Type == FieldRules.ValueType(Field) || FieldRules.IsNumber(Member.Type) && Field is NumberFieldDesign;
+    }
+
+    /// <summary>
     /// AI が書いた条件 (項目名・比較・値) を本体の検索条件 (<see cref="SearchCondition"/>) に、読んだ行 (<see cref="ModuleData"/>) を AI に返す JSON 向けの値に変換する。
     /// 項目はフィールド名で指す (リンク先は "Link.Field")。本体の変数名 ("Field.Value") への変換と、フィールドの型に合わせた値の変換をここで行う。
     /// </summary>
@@ -18,7 +47,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
     {
         const string ValueSuffix = ".Value";
 
-        /// <summary>フィールド名 (または "Link.Field"・"Field.Value") を本体の検索変数名 "Field.Value" にする。</summary>
+        /// <summary>フィールド名 (または "Link.Field"・"Field.Value") を本体の検索変数名 "Field.Value" にする。値を複数持つ項目の中の値は <see cref="FieldPath.Variable"/>。</summary>
         public static string ToVariable(string field)
         {
             var name = (field ?? string.Empty).Trim();
@@ -32,65 +61,98 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             return name.EndsWith(ValueSuffix, StringComparison.Ordinal) ? name[..^ValueSuffix.Length] : name;
         }
 
+        /// <summary>項目のパスが指すフィールドのデザイン。見つからなければ null (<see cref="FindPath"/>)。</summary>
+        public static FieldDesignBase? FindField(DesignData design, ModuleDesign module, string field) => FindPath(design, module, field)?.Field;
+
         /// <summary>
-        /// 項目のパス ("Field" / "Link.Field") が指すフィールドのデザイン。モジュールにその名前のリンク越しフィールド ("Link.Field" を名前に持つ列) があればそれ、
-        /// 無ければリンクを辿って相手モジュールのフィールド。見つからなければ null。
+        /// 項目のパス ("Field" / "Link.Field" / "Link.Link.Field" / "List.Field") を辿る。リンク・モジュールを参照する選択・埋め込み・一覧の先へ進む。
+        /// モジュールにその名前のリンク越しフィールド ("Link.Field" を名前に持つ列) があればそれ。見つからなければ null。
+        /// 値を複数持つ項目と添付は、最後に中の値の名前を付けられる ("Period.End"・"File.fileName")。リンクの項目から派生して列を足した項目では、リンクの先の同じ名前の項目より、自分の値が先。
         /// </summary>
-        public static FieldDesignBase? FindField(DesignData design, ModuleDesign module, string field)
+        public static FieldPath? FindPath(DesignData design, ModuleDesign module, string field)
         {
             var name = ToFieldName(field);
-            var exact = module.Fields.FirstOrDefault(f => f.Name == name);
-            if (exact != null) return exact;
-            var segments = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
-            ModuleDesign? current = module;
-            FieldDesignBase? found = null;
-            foreach (var segment in segments)
-            {
-                if (current == null) return null;
-                found = current.Fields.FirstOrDefault(f => f.Name == segment);
-                if (found == null) return null;
-                current = found is LinkFieldDesign link && !string.IsNullOrEmpty(link.SearchCondition.ModuleName)
-                    ? design.Modules.Find(link.SearchCondition.ModuleName)
-                    : null;
-            }
-            return found;
+            var path = FindFieldPath(design, module, name);
+            //"Field.Value" は、値を複数持つ項目では中の値 Value
+            return path is { NeedsMember: true } && name.Length != (field ?? string.Empty).Trim().Length && FieldRules.Members(path.Field).FirstOrDefault(e => e.Name == "Value") is { } value ? path with { Member = value } : path;
         }
+
+        static FieldPath? FindFieldPath(DesignData design, ModuleDesign module, string name)
+        {
+            var exact = module.Fields.FirstOrDefault(f => f.Name == name);
+            if (exact != null) return new FieldPath(name, exact, ThroughRecords: false);
+            var current = module;
+            FieldDesignBase? found = null;
+            var throughRecords = false;
+            var segments = name.Split('.');
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var segment = segments[i];
+                if (found != null)
+                {
+                    if (i == segments.Length - 1 && FieldRules.ConditionMembers(found).FirstOrDefault(e => e.Name == segment) is { } member)
+                        return new FieldPath(name[..^(segment.Length + 1)], found, throughRecords, member);
+                    throughRecords |= found is not (LinkFieldDesign or SelectFieldDesign);
+                    current = design.Modules.Find(TargetModuleName(design, found));
+                }
+                found = current?.Fields.FirstOrDefault(f => f.Name == segment);
+                if (found == null) return null;
+            }
+            return new FieldPath(name, found!, throughRecords);
+        }
+
+        /// <summary>項目の先のモジュール (リンク先・埋め込み・一覧の行)。無ければ空。行を列に JSON で持つ一覧は辿れない。</summary>
+        public static string TargetModuleName(DesignData design, FieldDesignBase field) => field switch
+        {
+            LinkFieldDesign link => link.SearchCondition.ModuleName,
+            SelectFieldDesign select => select.SearchCondition.ModuleName,
+            ModuleFieldDesign embedded => embedded.ModuleName,
+            ListFieldDesignBase { DbColumn.Length: > 0 } => string.Empty,
+            IChildRecordsFieldDesign list => list.GetChildRecordsCondition(design.Modules)?.ModuleName ?? string.Empty,
+            _ => string.Empty,
+        };
 
         /// <summary>
         /// AI が渡した値 (JSON) を、フィールドの型に合わせた <see cref="MultiTypeValue"/> にする。配列は In / NotIn 用のリスト。
         /// 型が分からない (フィールドが見つからない) ときは JSON の種類から決める。変換できなければ例外 (メッセージは AI に返す)。
         /// </summary>
-        public static MultiTypeValue ToMatchValue(JsonElement value, FieldDesignBase? field)
+        /// <param name="member">値を複数持つ項目の中の値</param>
+        public static MultiTypeValue ToMatchValue(JsonElement value, FieldDesignBase? field, FieldMember? member = null)
         {
             if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return new NullValue();
             if (value.ValueKind == JsonValueKind.Array)
             {
-                var items = value.EnumerateArray().Select(e => ToMatchValue(e, field).GetValue()).Where(v => v != null).Select(v => v!).ToList();
+                var items = value.EnumerateArray().Select(e => ToMatchValue(e, field, member).GetValue()).Where(v => v != null).Select(v => v!).ToList();
                 if (items.Count == 0) return new NullValue();
                 return MultiTypeValue.Create(items);
             }
-            switch (field)
+            if (field == null)
             {
-                case NumberFieldDesign:
-                    return MultiTypeValue.Create(ToDecimal(value));
-                case BooleanFieldDesign:
-                    return MultiTypeValue.Create(ToBoolean(value));
-                case DateFieldDesign:
-                    return MultiTypeValue.Create(DateOnly.Parse(Text(value), CultureInfo.InvariantCulture));
-                case DateTimeFieldDesign:
-                    return MultiTypeValue.Create(DateTime.Parse(Text(value), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal));
-                case TimeFieldDesign:
-                    return MultiTypeValue.Create(TimeOnly.Parse(Text(value), CultureInfo.InvariantCulture));
-                case null:
-                    return value.ValueKind switch
-                    {
-                        JsonValueKind.Number => MultiTypeValue.Create(value.GetDecimal()),
-                        JsonValueKind.True or JsonValueKind.False => MultiTypeValue.Create(value.GetBoolean()),
-                        _ => MultiTypeValue.Create(Text(value)),
-                    };
-                default:
-                    return MultiTypeValue.Create(Text(value));
+                return value.ValueKind switch
+                {
+                    JsonValueKind.Number => MultiTypeValue.Create(value.GetDecimal()),
+                    JsonValueKind.True or JsonValueKind.False => MultiTypeValue.Create(value.GetBoolean()),
+                    _ => MultiTypeValue.Create(Text(value)),
+                };
             }
+            var type = member != null ? member.Type : FieldRules.ValueType(field);
+            if (FieldRules.IsNumber(type)) return MultiTypeValue.Create(ToDecimal(value));
+            if (type == typeof(bool)) return MultiTypeValue.Create(ToBoolean(value));
+            if (type == typeof(DateOnly)) return MultiTypeValue.Create(DateOnly.Parse(Text(value), CultureInfo.InvariantCulture));
+            if (type == typeof(TimeOnly)) return MultiTypeValue.Create(TimeOnly.Parse(Text(value), CultureInfo.InvariantCulture));
+            if (type == typeof(DateTime)) return MultiTypeValue.Create(ParseDateTime(Text(value), FieldRules.IsUtc(field, type)));
+            if (type == typeof(DateTimeOffset)) return MultiTypeValue.Create(DateTimeOffset.Parse(Text(value), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal));
+            return MultiTypeValue.Create(Text(value));
+        }
+
+        /// <summary>
+        /// 日時の文字列を、その項目の列に入る値にする。UTC で保存する項目は UTC (時差が無ければ UTC の時刻として読む)、そうでない項目はサーバーの現地時刻 (時差が無ければそのまま)。
+        /// </summary>
+        public static DateTime ParseDateTime(string text, bool saveAsUtc)
+        {
+            var value = DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+            if (saveAsUtc) return value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
+            return value.Kind == DateTimeKind.Unspecified ? value : DateTime.SpecifyKind(value.ToLocalTime(), DateTimeKind.Unspecified);
         }
 
         static string Text(JsonElement value) => value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
@@ -138,6 +200,11 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             var row = new Dictionary<string, object?>();
             foreach (var (name, field) in data.Fields)
             {
+                if (field != null && design != null && module != null && FindField(design, module, name) is { } multiple && FieldRules.IsMultiple(multiple))
+                {
+                    row[name] = MemberValues(multiple, field, (value, isUtc) => value is DateTime d && isUtc ? d.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : ToJsonValue(value));
+                    continue;
+                }
                 switch (field)
                 {
                     case null:
@@ -157,9 +224,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                         row[name] = WithText(link.Value, FirstText(link.DisplayText, LinkedText(design, module, name, data)));
                         continue;
                 }
-                row[name] = ToJsonValue(RawValue(field));
+                //UTC で保存する日時は Z を付ける (画面は利用者の時刻に直して見せるので、付けないと時刻がずれて見える)
+                row[name] = field is DateTimeFieldData { Value: { } time } && design != null && module != null && FindField(design, module, name) is DateTimeFieldDesign { SaveAsUtc: true }
+                    ? time.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : ToJsonValue(RawValue(field));
             }
             return row;
+        }
+
+        /// <summary>値を複数持つ項目の値 ({ 名前: 値 })。全部が空なら null。</summary>
+        /// <param name="toJson">(値, UTC で持つ値か) → JSON に出す形</param>
+        public static Dictionary<string, object?>? MemberValues(FieldDesignBase field, FieldDataBase? data, Func<object?, bool, object?> toJson)
+        {
+            if (data == null) return null;
+            var values = FieldRules.Members(field).Select(e => (Member: e, Value: e.Get(data))).ToList();
+            return values.All(e => e.Value == null) ? null : values.ToDictionary(e => e.Member.Name, e => toJson(e.Value, FieldRules.IsUtc(field, e.Member.Type)));
         }
 
         static string? FirstText(params string?[] candidates) => candidates.FirstOrDefault(c => !string.IsNullOrEmpty(c));
@@ -231,6 +309,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
             TimeSpan t => t.ToString(),
             byte[] b => $"<binary {b.Length} bytes>",
             Guid g => g.ToString(),
+            double d when !double.IsFinite(d) => null,
+            float d when !float.IsFinite(d) => null,
             _ => value,
         };
 
@@ -276,10 +356,30 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess
                 };
                 if (start != null) return WithText(ToJsonValue(raw), PeriodText(start.Value, dateGroup.Bucket, dateGroup.FiscalYearStartMonth));
             }
+            var path = design == null || module == null ? null : FindPath(design, module, group.Variable);
+            //表示名は、項目の中心の値のもの
+            if (path?.Member is { Name: not "Value" }) return ToJsonValue(ToTyped(raw, path));
             var text = key.DisplayText;
             if (string.IsNullOrEmpty(text) && design != null && module != null)
                 text = CandidateText(design, module, ToFieldName(group.Variable), Convert.ToString(raw, CultureInfo.InvariantCulture));
-            return WithText(ToJsonValue(raw), text);
+            return WithText(ToJsonValue(ToTyped(raw, path)), text);
+        }
+
+        /// <summary>集計の軸と値を、結果に出すときの名前。値を複数持つ項目は中の値まで ("Period.End")。</summary>
+        public static string ToName(DesignData design, ModuleDesign module, string variable) => FindPath(design, module, variable)?.FullName ?? ToFieldName(variable);
+
+        /// <summary>集計から返った値を、値の型に。本体は、自分の知らない型の項目 (アプリやほかのライブラリの項目) の値を文字で返す。</summary>
+        public static object? ToTyped(object? value, FieldPath? path)
+        {
+            if (value is not string text || path?.ValueType is not { } type || type == typeof(string)) return value;
+            var culture = CultureInfo.InvariantCulture;
+            if (FieldRules.IsNumber(type)) return decimal.TryParse(text, NumberStyles.Any, culture, out var number) ? number : value;
+            if (type == typeof(bool)) return bool.TryParse(text, out var flag) ? flag : text is "1" or "0" ? text == "1" : value;
+            if (type == typeof(DateOnly)) return DateTime.TryParse(text, culture, DateTimeStyles.None, out var date) ? DateOnly.FromDateTime(date) : value;
+            if (type == typeof(TimeOnly)) return TimeOnly.TryParse(text, culture, DateTimeStyles.None, out var time) ? time : value;
+            if (type == typeof(DateTime)) return DateTime.TryParse(text, culture, DateTimeStyles.None, out var dateTime) ? dateTime : value;
+            //時差の無い文字は、どの時刻か決められないのでそのまま
+            return text.Length > 6 && text[^6] is '+' or '-' && DateTimeOffset.TryParse(text, culture, DateTimeStyles.None, out var offset) ? offset : value;
         }
 
         /// <summary>期間の開始から見出し。年・四半期は年度の開始月が 1 以外なら "FY2026" / "FY2026 Q1" (年度は開始日の年)。</summary>

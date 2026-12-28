@@ -66,7 +66,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.AI
             m.ListLayouts[""] = new ListLayoutDesign();
             d.AddModule(m);
             var frame = new PageFrameDesign { Name = "Main", IsApplicationRoot = true };
-            frame.Left.Links.Add(new PageLink { Title = "問い合わせ", Module = "Inquiry", ModuleUrlSegment = "inquiries", ModulePageType = ModulePageType.List });
+            frame.Left.Links.Add(new PageLink { Title = "問い合わせ", Module = "Inquiry", ModuleUrlSegment = "inquiries", ModulePageType = ModulePageType.ListToDetail });
             ((IEditablePageFrameDesign)d.PageFrames).Add(frame);
             return d;
         }

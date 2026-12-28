@@ -1,4 +1,11 @@
+using Codeer.LowCode.Blazor.DesignLogic;
+using Codeer.LowCode.Blazor.DesignLogic.Transfer;
 using Codeer.LowCode.Blazor.Extras.Server.Design;
+using Codeer.LowCode.Blazor.Json;
+using Codeer.LowCode.Blazor.Repository;
+using Codeer.LowCode.Blazor.Repository.Data;
+using Codeer.LowCode.Blazor.Repository.Design;
+using Codeer.LowCode.Blazor.Repository.Match;
 using System.IO.Compression;
 using System.Security.Cryptography;
 
@@ -154,6 +161,63 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Design
             //読み直した後は再び同じインスタンス
             Assert.That(ReferenceEquals(after, store.GetCurrent()), Is.True);
             Assert.That(_reloaded, Is.EqualTo(2));
+        }
+
+        sealed class UrlResolver : IPageLinkUrlResolver
+        {
+            public string GetModuleUrl(string currentPageFrame, PageLink pageLink) => $"{currentPageFrame}/{pageLink.Module}";
+        }
+
+        [Test]
+        public void フロントへ渡すデザインは_ブラウザが受け取るものと同じ内容()
+        {
+            PlaceZip(new DateTime(2026, 1, 1, 10, 0, 0));
+            var current = CreateStore().GetCurrent();
+            var expected = DesignDataTransferLogic.ToDesignData(new MemoryStream(current.ForFront(new UrlResolver(), null)));
+            for (var i = 0; i < 2; i++)
+            {
+                var actual = current.ForFrontDesignData(new UrlResolver(), null);
+                Assert.That(JsonConverterEx.SerializeObject(actual, false), Is.EqualTo(JsonConverterEx.SerializeObject(expected, false)));
+                Assert.That(actual.JobScripts, Is.Empty);
+                Assert.That(actual.JobDesigns, Is.Empty);
+                Assert.That(actual.Modules.GetModuleNames(), Is.EqualTo(expected.Modules.GetModuleNames()).And.Not.Empty);
+                foreach (var name in expected.Modules.GetModuleNames())
+                    Assert.That(JsonConverterEx.SerializeObject(actual.Modules.Find(name), false), Is.EqualTo(JsonConverterEx.SerializeObject(expected.Modules.Find(name), false)), name);
+                Assert.That(actual.PageFrames.GetPageFrameNames(), Is.EqualTo(expected.PageFrames.GetPageFrameNames()).And.Not.Empty);
+                Assert.That(actual.PageFrames.ResolvedMainPageFrameName, Is.EqualTo(expected.PageFrames.ResolvedMainPageFrameName).And.Not.Empty);
+                Assert.That(JsonConverterEx.SerializeObject(actual.PageFrames.MainPageFrameCandidates, false), Is.EqualTo(JsonConverterEx.SerializeObject(expected.PageFrames.MainPageFrameCandidates, false)));
+                //メニュー (権限で絞ったリンクと URL) も含む
+                foreach (var name in expected.PageFrames.GetPageFrameNames())
+                    Assert.That(JsonConverterEx.SerializeObject(actual.PageFrames.FindResolved(name), false), Is.EqualTo(JsonConverterEx.SerializeObject(expected.PageFrames.FindResolved(name), false)).And.Contain("Href"), name);
+            }
+        }
+
+        [Test]
+        public void フロントへ渡すデザインのページフレームは_ユーザーごと()
+        {
+            PlaceZip(new DateTime(2026, 1, 1, 10, 0, 0));
+            var current = CreateStore().GetCurrent();
+            var frame = current.DesignData.PageFrames.Find(current.DesignData.PageFrames.GetPageFrameNames()[0])!;
+            frame.UserReadCondition = new() { Condition = new FieldValueMatchCondition { SearchTargetVariable = "Id.Value", Value = MultiTypeValue.Create("1") } };
+            static ModuleData User(string id) => new() { Name = "AppUser", Fields = { ["Id"] = new IdFieldData { Value = id } } };
+            List<string> Frames(string id) => current.ForFrontDesignData(new UrlResolver(), User(id)).PageFrames.GetPageFrameNames();
+
+            Assert.That(Frames("1"), Does.Contain(frame.Name));
+            Assert.That(Frames("2"), Does.Not.Contain(frame.Name));
+            Assert.That(Frames("1"), Does.Contain(frame.Name));
+        }
+
+        [Test]
+        public void フロントへ渡すデザインは_同時に取って読める()
+        {
+            PlaceZip(new DateTime(2026, 1, 1, 10, 0, 0));
+            var current = CreateStore().GetCurrent();
+            var names = current.DesignData.Modules.GetModuleNames();
+            Parallel.For(0, 32, _ =>
+            {
+                var design = current.ForFrontDesignData(new UrlResolver(), null);
+                foreach (var name in names) Assert.That(design.Modules.Find(name)?.Name, Is.EqualTo(name));
+            });
         }
     }
 }

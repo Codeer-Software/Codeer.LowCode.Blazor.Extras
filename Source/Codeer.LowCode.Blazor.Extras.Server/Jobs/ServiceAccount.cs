@@ -26,7 +26,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Jobs
         /// </summary>
         public static async Task<string> FindUserIdAsync(IEnumerable<ServiceAccount> accounts, string name, DesignData designData, IDbAccessor db)
         {
-            var loginName = accounts.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))?.User;
+            var loginName = FindLoginName(accounts, name);
             if (string.IsNullOrEmpty(loginName)) throw new InvalidOperationException($"ServiceAccounts に '{name}' がありません");
 
             var store = LoginAccountStore.Create(designData, db);
@@ -34,5 +34,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Jobs
             return (await store.FindByLoginNameAsync(loginName))?.UserId
                 ?? throw new InvalidOperationException($"ServiceAccounts の '{name}' の User が見つかりません");
         }
+
+        //名前 → ログイン ID。無ければ null か空
+        internal static string? FindLoginName(IEnumerable<ServiceAccount> accounts, string name)
+            => accounts.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))?.User;
     }
 }

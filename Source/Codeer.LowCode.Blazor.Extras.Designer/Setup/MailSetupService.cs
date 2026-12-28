@@ -52,14 +52,14 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             }
 
             var module = MailHistoryModuleFactory.Create(moduleName, options.DataSourceName, userModuleName, detailName);
-            SaveModule(designDir, module);
+            SaveModule(designData, designDir, module);
             result.CreatedModules.Add(moduleName);
             result.Ddl.AddRange(module.CreateDDL(dataSourceType, existingTables));
 
             if (!string.IsNullOrEmpty(detailName))
             {
                 var detail = MailHistoryModuleFactory.CreateDetail(detailName, moduleName, options.DataSourceName, userModuleName);
-                SaveModule(designDir, detail);
+                SaveModule(designData, designDir, detail);
                 result.CreatedModules.Add(detailName);
                 result.Ddl.AddRange(detail.CreateDDL(dataSourceType, existingTables));
                 result.Notes.Add($"送信明細 ({detailName}) には宛先アドレスと解決後の本文が 1 宛先 1 行で残ります。{moduleName} / {detailName} の閲覧権限 (UserReadCondition) は管理者などに絞ってください。");
@@ -97,11 +97,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         }
 
         //dotted リンク列はロード時にフィールドへ自動合成されるため、合成前の形で保存する (ApprovalFlowSetupService と同じ)
-        static void SaveModule(string designDir, ModuleDesign module)
+        static void SaveModule(DesignData designData, string designDir, ModuleDesign module)
         {
             var toSave = module.JsonClone();
             toSave.Fields.RemoveAll(f => f.Name.Contains('.'));
-            ApprovalFlowSetupService.SaveDesignFile(designDir, "Modules", $"{module.Name}.mod.json", JsonConverterEx.SerializeObject(toSave));
+            ApprovalFlowSetupService.SaveDesignJson(designData, designDir, "Modules", $"{module.Name}.mod.json", toSave);
         }
     }
 }

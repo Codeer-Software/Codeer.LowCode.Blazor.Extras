@@ -111,4 +111,596 @@
   <data name="WebApi_CallFailed" xml:space="preserve">
     <value>The call to the Web API connection &apos;{0}&apos; failed.</value>
   </data>
+  <data name="OAuth_ConsentTitle" xml:space="preserve">
+    <value>Allow access</value>
+  </data>
+  <data name="OAuth_ConsentMessage" xml:space="preserve">
+    <value>{0} is requesting access to this application as {1}.</value>
+  </data>
+  <data name="OAuth_ConsentRedirect" xml:space="preserve">
+    <value>After you allow it, you will be sent to: {0}</value>
+  </data>
+  <data name="OAuth_ConsentScope" xml:space="preserve">
+    <value>What it will be able to do:</value>
+  </data>
+  <data name="OAuth_ConsentAllow" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="OAuth_ConsentDeny" xml:space="preserve">
+    <value>Deny</value>
+  </data>
+  <data name="Mcp_Title_aggregate_records" xml:space="preserve">
+    <value>Aggregate records</value>
+  </data>
+  <data name="Mcp_Title_create_record" xml:space="preserve">
+    <value>Add a record</value>
+  </data>
+  <data name="Mcp_Title_cross_tab" xml:space="preserve">
+    <value>Cross tabulation</value>
+  </data>
+  <data name="Mcp_Title_delete_record" xml:space="preserve">
+    <value>Delete a record</value>
+  </data>
+  <data name="Mcp_Title_describe_module" xml:space="preserve">
+    <value>Describe a module</value>
+  </data>
+  <data name="Mcp_Title_find_records" xml:space="preserve">
+    <value>Find records</value>
+  </data>
+  <data name="Mcp_Title_get_record" xml:space="preserve">
+    <value>Read a record</value>
+  </data>
+  <data name="Mcp_Title_list_modules" xml:space="preserve">
+    <value>List modules</value>
+  </data>
+  <data name="Mcp_Title_read_document" xml:space="preserve">
+    <value>Read a document</value>
+  </data>
+  <data name="Mcp_Title_search_records" xml:space="preserve">
+    <value>Search records by meaning</value>
+  </data>
+  <data name="Mcp_Title_update_record" xml:space="preserve">
+    <value>Update a record</value>
+  </data>
+  <data name="RestApi_BodyRequired" xml:space="preserve">
+    <value>A JSON body is required.</value>
+  </data>
+  <data name="RestApi_DeleteAddedRecord" xml:space="preserve">
+    <value>A record added in the same batch cannot be deleted or upserted.</value>
+  </data>
+  <data name="RestApi_Duplicate" xml:space="preserve">
+    <value>A record with the same value already exists.</value>
+  </data>
+  <data name="RestApi_DuplicateRef" xml:space="preserve">
+    <value>The ref name '{0}' is already used.</value>
+  </data>
+  <data name="RestApi_EmbeddedRemove" xml:space="preserve">
+    <value>An embedded record cannot be removed or replaced. Write fields to update it.</value>
+  </data>
+  <data name="RestApi_FieldNotReadable" xml:space="preserve">
+    <value>The field '{0}' cannot be read.</value>
+  </data>
+  <data name="RestApi_FileExtension" xml:space="preserve">
+    <value>This file type is not allowed. Allowed extensions: {0}</value>
+  </data>
+  <data name="RestApi_FixedValue" xml:space="preserve">
+    <value>The value of '{0}' is decided by the list and cannot be changed.</value>
+  </data>
+  <data name="RestApi_InvalidBinding" xml:space="preserve">
+    <value>The parent cannot be set to '{0}'.</value>
+  </data>
+  <data name="RestApi_InvalidCursor" xml:space="preserve">
+    <value>The cursor is invalid, or the filter or sort differs from the request that returned it.</value>
+  </data>
+  <data name="RestApi_InvalidFileToken" xml:space="preserve">
+    <value>The fileToken is invalid, expired, already used, or was issued for another field.</value>
+  </data>
+  <data name="RestApi_InvalidIfMatch" xml:space="preserve">
+    <value>If-Match must be one version or *, and must match the version in the body.</value>
+  </data>
+  <data name="RestApi_InvalidJson" xml:space="preserve">
+    <value>The JSON is not valid: {0}</value>
+  </data>
+  <data name="RestApi_InvalidKey" xml:space="preserve">
+    <value>'{0}.{1}' cannot be used as a key.</value>
+  </data>
+  <data name="RestApi_InvalidShape" xml:space="preserve">
+    <value>The structure of the value is not correct, or it has an unknown property.</value>
+  </data>
+  <data name="RestApi_InvalidType" xml:space="preserve">
+    <value>The value must be {0}.</value>
+  </data>
+  <data name="RestApi_InvalidValue" xml:space="preserve">
+    <value>The value is not valid.</value>
+  </data>
+  <data name="RestApi_JsonNodeMismatch" xml:space="preserve">
+    <value>Different values were given for the same data in the JSON field and in its own field.</value>
+  </data>
+  <data name="RestApi_KeyMismatch" xml:space="preserve">
+    <value>The value differs from the key.</value>
+  </data>
+  <data name="RestApi_KeyNotUnique" xml:space="preserve">
+    <value>More than one record of '{0}' has this value in '{1}'.</value>
+  </data>
+  <data name="RestApi_LimitChanged" xml:space="preserve">
+    <value>limit cannot be changed while reading the next page of this list. Use {0}.</value>
+  </data>
+  <data name="RestApi_MethodNotAllowed" xml:space="preserve">
+    <value>This operation is not allowed for '{0}'.</value>
+  </data>
+  <data name="RestApi_ModuleNotFound" xml:space="preserve">
+    <value>The module '{0}' does not exist.</value>
+  </data>
+  <data name="RestApi_NoFile" xml:space="preserve">
+    <value>The field '{0}' has no file.</value>
+  </data>
+  <data name="RestApi_NotAllowed" xml:space="preserve">
+    <value>This operation is not allowed for '{0}'.</value>
+  </data>
+  <data name="RestApi_NotInCandidates" xml:space="preserve">
+    <value>'{0}' is not one of the allowed values: {1}</value>
+  </data>
+  <data name="RestApi_OutOfRange" xml:space="preserve">
+    <value>The value is out of range ({0} - {1}).</value>
+  </data>
+  <data name="RestApi_QueryAndWithOr" xml:space="preserve">
+    <value>Use only one of 'field', 'and' and 'or' in one condition.</value>
+  </data>
+  <data name="RestApi_QueryCannotGroup" xml:space="preserve">
+    <value>'{0}' cannot be used for grouping.</value>
+  </data>
+  <data name="RestApi_QueryDateUnit" xml:space="preserve">
+    <value>dateUnit must be year, quarter, month, week, day or hour on a date field, and fiscalYearStartMonth must be 1 - 12.</value>
+  </data>
+  <data name="RestApi_QueryEmptyCondition" xml:space="preserve">
+    <value>A condition needs 'field', 'and' or 'or'.</value>
+  </data>
+  <data name="RestApi_QueryIndex" xml:space="preserve">
+    <value>The index does not point to an item in the request.</value>
+  </data>
+  <data name="RestApi_QueryListRequired" xml:space="preserve">
+    <value>The value must be an array with at least one element, without null.</value>
+  </data>
+  <data name="RestApi_QueryTooManyConditions" xml:space="preserve">
+    <value>Too many conditions. A request can contain at most {0} field comparisons.</value>
+  </data>
+  <data name="RestApi_QueryTooManyValues" xml:space="preserve">
+    <value>Too many values. A request can contain at most {0} values in total (the array values of in / notIn / containsAll and the keywords for a semantic search field). With containsAll, the number of conditions plus their values whose field name starts with the same first field (Tags for Tags.Name) is counted once more for each containsAll value.</value>
+  </data>
+  <data name="RestApi_ReadScopeRequired" xml:space="preserve">
+    <value>Update and upsert (and delete with a version) compare the request with the current record, so the access token also needs the '{0}' scope.</value>
+  </data>
+  <data name="RestApi_QueryMeasureNotApplicable" xml:space="preserve">
+    <value>'{0}' cannot be calculated for '{1}'.</value>
+  </data>
+  <data name="RestApi_QueryNotSortable" xml:space="preserve">
+    <value>'{0}' cannot be used for sorting.</value>
+  </data>
+  <data name="RestApi_QuerySemantic" xml:space="preserve">
+    <value>The semantic search field '{0}' of the module itself can only be used with like (keywords) or similar (text).</value>
+  </data>
+  <data name="RestApi_QueryUnknownComparison" xml:space="preserve">
+    <value>'{0}' is not a valid comparison here.</value>
+  </data>
+  <data name="RestApi_ReadOnly" xml:space="preserve">
+    <value>'{0}' cannot be written.</value>
+  </data>
+  <data name="RestApi_RecordNotFound" xml:space="preserve">
+    <value>The record '{1}' of '{0}' was not found.</value>
+  </data>
+  <data name="RestApi_Required" xml:space="preserve">
+    <value>A value is required.</value>
+  </data>
+  <data name="RestApi_SameRecordTwice" xml:space="preserve">
+    <value>The same record is written more than once in one request.</value>
+  </data>
+  <data name="RestApi_ServerError" xml:space="preserve">
+    <value>The server failed to process the request.</value>
+  </data>
+  <data name="RestApi_TooLarge" xml:space="preserve">
+    <value>The request is too large. The limit is {0} bytes.</value>
+  </data>
+  <data name="RestApi_TooLong" xml:space="preserve">
+    <value>The value is too long. The limit is {0} characters.</value>
+  </data>
+  <data name="RestApi_TooManyOperations" xml:space="preserve">
+    <value>Too many operations. The limit is {0}.</value>
+  </data>
+  <data name="RestApi_TypeArray" xml:space="preserve">
+    <value>an array</value>
+  </data>
+  <data name="RestApi_TypeBoolean" xml:space="preserve">
+    <value>true or false</value>
+  </data>
+  <data name="RestApi_TypeNumber" xml:space="preserve">
+    <value>a number</value>
+  </data>
+  <data name="RestApi_TypeObject" xml:space="preserve">
+    <value>an object</value>
+  </data>
+  <data name="RestApi_TypeString" xml:space="preserve">
+    <value>a string</value>
+  </data>
+  <data name="RestApi_UnknownField" xml:space="preserve">
+    <value>'{0}' has no field '{1}'.</value>
+  </data>
+  <data name="RestApi_UnknownProperty" xml:space="preserve">
+    <value>'{0}' cannot be written here.</value>
+  </data>
+  <data name="RestApi_UnknownRef" xml:space="preserve">
+    <value>No earlier operation of this batch has the ref '{0}'.</value>
+  </data>
+  <data name="RestApi_UpdateProtected" xml:space="preserve">
+    <value>'{0}' cannot be changed after the record is added.</value>
+  </data>
+  <data name="RestApi_ValidationFailed" xml:space="preserve">
+    <value>Some values are not valid. See errors.</value>
+  </data>
+  <data name="RestApi_VersionConflict" xml:space="preserve">
+    <value>The record '{1}' of '{0}' has been changed. Read it again and retry.</value>
+  </data>
+  <data name="RestApi_VersionRequired" xml:space="preserve">
+    <value>A version is required. Send the version you read, or * to use the current one.</value>
+  </data>
+  <data name="OAuth_ScopeDataRead" xml:space="preserve">
+    <value>Read data</value>
+  </data>
+  <data name="OAuth_ScopeDataWrite" xml:space="preserve">
+    <value>Add, change, and delete data</value>
+  </data>
+  <data name="OAuth_ResourceSettingError" xml:space="preserve">
+    <value>The resources passed to AddOAuthServer are not valid. Pass one or more OAuthResource, each with a distinct Path starting with '/' (other than the root) and one or more Scopes.</value>
+  </data>
+  <data name="OAuth_ClientSettingError" xml:space="preserve">
+    <value>Clients of the OAuth server settings is not valid. Item {0} (ClientId '{1}'): {2}</value>
+  </data>
+  <data name="OAuth_ClientSettingClientId" xml:space="preserve">
+    <value>ClientId is empty or contains a character that cannot be used. Use printable ASCII characters other than spaces and ':'.</value>
+  </data>
+  <data name="OAuth_ClientSettingDuplicated" xml:space="preserve">
+    <value>Another client has the same ClientId.</value>
+  </data>
+  <data name="OAuth_ClientSettingScopes" xml:space="preserve">
+    <value>Scopes is empty. Write the scopes the client can be granted (such as data.read).</value>
+  </data>
+  <data name="OAuth_ClientSettingNoGrant" xml:space="preserve">
+    <value>Neither ServiceAccount nor RedirectUris is set. Set ServiceAccount for server-to-server access, or RedirectUris for a web app that users sign in to.</value>
+  </data>
+  <data name="OAuth_ClientSettingServiceAccount" xml:space="preserve">
+    <value>ServiceAccount '{0}' is not in ServiceAccounts, or its User is empty.</value>
+  </data>
+  <data name="OAuth_ClientSettingRedirectUri" xml:space="preserve">
+    <value>Item {0} of RedirectUris cannot be used. Write an absolute https URL (or http://localhost for this PC) without a fragment.</value>
+  </data>
+  <data name="OAuth_ClientSettingNoCredential" xml:space="preserve">
+    <value>Neither PublicKeys nor Secrets is set. Set at least one of them to authenticate the client.</value>
+  </data>
+  <data name="OAuth_ClientSettingSecret" xml:space="preserve">
+    <value>Item {0} of Secrets is too short. Use at least {1} characters.</value>
+  </data>
+  <data name="OAuth_ClientSettingPrivateKey" xml:space="preserve">
+    <value>Item {0} of PublicKeys is a private key. Write only the public key; the private key stays with the client.</value>
+  </data>
+  <data name="OAuth_ClientSettingPublicKey" xml:space="preserve">
+    <value>Item {0} of PublicKeys cannot be read as a public key. Write a PEM public key or certificate (RSA of 2048 bits or more, or ECDSA P-256 / P-384 / P-521).</value>
+  </data>
+  <data name="RestApi_FieldsTooDeep" xml:space="preserve">
+    <value>Child lists can be nested at most {0} levels in fields.</value>
+  </data>
+  <data name="RestApi_TooManyFields" xml:space="preserve">
+    <value>fields can contain at most {0} names, each with at most {1} segments.</value>
+  </data>
+  <data name="RestApi_TooManyChildRecords" xml:space="preserve">
+    <value>The response would contain more than {0} child records. Narrow fields, or lower limit.</value>
+  </data>
+  <data name="RestApi_ReplaceTooMany" xml:space="preserve">
+    <value>This list is saved by replacing all of its rows, but it has more than {0} rows, so it cannot be written here.</value>
+  </data>
+  <data name="RestApi_RecreateWithChildren" xml:space="preserve">
+    <value>This row is saved by deleting and adding it again, so a row that has child rows (or writes child rows) cannot be changed here.</value>
+  </data>
+  <data name="RestApi_IdMismatch" xml:space="preserve">
+    <value>The id is not that of the record found by the key.</value>
+  </data>
+  <data name="Mcp_ReplaceTruncated" xml:space="preserve">
+    <value>This list is saved by replacing all of its rows, but get_record cannot return all of them, so writing it here would delete the rows that were not returned. Nothing was saved. Edit the list on the screen of the app.</value>
+  </data>
+  <data name="RestApi_FileUseContent" xml:space="preserve">
+    <value>This field stores the file in the database. Write it in the record: { "fileName": "a.pdf", "content": "&lt;base64&gt;" }</value>
+  </data>
+  <data name="RestApi_FileUseToken" xml:space="preserve">
+    <value>This field keeps the file in a storage. Upload the file first, and write { "fileToken": "..." }</value>
+  </data>
+  <data name="RestApi_InvalidBase64" xml:space="preserve">
+    <value>content must be a base64 string.</value>
+  </data>
+  <data name="RestApi_FractionDigits" xml:space="preserve">
+    <value>Up to {0} decimal places.</value>
+  </data>
+  <data name="OpenApi_Description" xml:space="preserve">
+    <value>Reads and writes the application's records with the permissions of the signed-in user. Values have the same shape when read and when written.</value>
+  </data>
+  <data name="OpenApi_ScopeRead" xml:space="preserve">
+    <value>Read data</value>
+  </data>
+  <data name="OpenApi_ScopeWrite" xml:space="preserve">
+    <value>Create, update and delete data</value>
+  </data>
+  <data name="OpenApi_Me" xml:space="preserve">
+    <value>Current user, client and scopes</value>
+  </data>
+  <data name="OpenApi_Modules" xml:space="preserve">
+    <value>Modules the user can use</value>
+  </data>
+  <data name="OpenApi_Module" xml:space="preserve">
+    <value>Description of a module and its fields</value>
+  </data>
+  <data name="OpenApi_Document" xml:space="preserve">
+    <value>This document</value>
+  </data>
+  <data name="OpenApi_DocumentModules" xml:space="preserve">
+    <value>Modules to include. All when omitted.</value>
+  </data>
+  <data name="OpenApi_Batch" xml:space="preserve">
+    <value>Run several operations in one transaction</value>
+  </data>
+  <data name="OpenApi_List" xml:space="preserve">
+    <value>List {0}</value>
+  </data>
+  <data name="OpenApi_Query" xml:space="preserve">
+    <value>List {0} (conditions in the body)</value>
+  </data>
+  <data name="OpenApi_Aggregate" xml:space="preserve">
+    <value>Aggregate {0}</value>
+  </data>
+  <data name="OpenApi_Get" xml:space="preserve">
+    <value>Get one record of {0}</value>
+  </data>
+  <data name="OpenApi_Create" xml:space="preserve">
+    <value>Create a record of {0}</value>
+  </data>
+  <data name="OpenApi_Update" xml:space="preserve">
+    <value>Update a record of {0} (only the fields in the body)</value>
+  </data>
+  <data name="OpenApi_Delete" xml:space="preserve">
+    <value>Delete a record of {0}</value>
+  </data>
+  <data name="OpenApi_Upsert" xml:space="preserve">
+    <value>Update the record of {0} that has the key value, or create it</value>
+  </data>
+  <data name="OpenApi_Upload" xml:space="preserve">
+    <value>Upload a file for {1} of {0}</value>
+  </data>
+  <data name="OpenApi_Download" xml:space="preserve">
+    <value>Download the file of {1} of {0}</value>
+  </data>
+  <data name="OpenApi_Filter" xml:space="preserve">
+    <value>Condition (JSON). An array means all of them.</value>
+  </data>
+  <data name="OpenApi_Sort" xml:space="preserve">
+    <value>Field names. Prefix with - for descending order.</value>
+  </data>
+  <data name="OpenApi_Fields" xml:space="preserve">
+    <value>Fields to return. Linked fields (Customer.Name) and fields of child rows (Items.Product) can be used.</value>
+  </data>
+  <data name="OpenApi_Limit" xml:space="preserve">
+    <value>Number of records to return. Values above {0} become {0}</value>
+  </data>
+  <data name="OpenApi_Cursor" xml:space="preserve">
+    <value>nextCursor of the previous response. Send it with the same filter, sort and limit as before</value>
+  </data>
+  <data name="OpenApi_NextCursor" xml:space="preserve">
+    <value>Pass as cursor to continue. null at the end.</value>
+  </data>
+  <data name="OpenApi_KeyField" xml:space="preserve">
+    <value>Field that identifies a record</value>
+  </data>
+  <data name="OpenApi_KeyValue" xml:space="preserve">
+    <value>Value of the field</value>
+  </data>
+  <data name="OpenApi_IfMatch" xml:space="preserve">
+    <value>The version that was read (with or without quotes). * writes without checking changes by others. Write it either in the If-Match header or in version of the body</value>
+  </data>
+  <data name="OpenApi_Version" xml:space="preserve">
+    <value>Version of the record. Send it back when updating.</value>
+  </data>
+  <data name="OpenApi_Incomplete" xml:space="preserve">
+    <value>Child lists that were cut off by the row limit. Ignored when written.</value>
+  </data>
+  <data name="OpenApi_ReadFields" xml:space="preserve">
+    <value>Fields the user cannot read are omitted. Linked fields appear only when requested.</value>
+  </data>
+  <data name="OpenApi_Created" xml:space="preserve">
+    <value>Created</value>
+  </data>
+  <data name="OpenApi_Deleted" xml:space="preserve">
+    <value>Deleted</value>
+  </data>
+  <data name="OpenApi_Link" xml:space="preserve">
+    <value>Value of {1} in {0}</value>
+  </data>
+  <data name="OpenApi_LocalTime" xml:space="preserve">
+    <value>Local time of the server without an offset (timeZone of GET /me)</value>
+  </data>
+  <data name="OpenApi_CreateOnly" xml:space="preserve">
+    <value>Can be written only when creating</value>
+  </data>
+  <data name="OpenApi_Json" xml:space="preserve">
+    <value>Only the keys in the body change</value>
+  </data>
+  <data name="OpenApi_WholeReplace" xml:space="preserve">
+    <value>The rows in the body replace all rows</value>
+  </data>
+  <data name="OpenApi_Rows" xml:space="preserve">
+    <value>Only the rows in the body change</value>
+  </data>
+  <data name="OpenApi_Conditional" xml:space="preserve">
+    <value>Depends also on the contents of the record</value>
+  </data>
+  <data name="OpenApi_FileSize" xml:space="preserve">
+    <value>Up to {0} bytes</value>
+  </data>
+  <data name="OpenApi_FileSizeAndExtensions" xml:space="preserve">
+    <value>Up to {0} bytes, extensions: {1}</value>
+  </data>
+  <data name="OpenApi_Error400" xml:space="preserve">
+    <value>Invalid request. See errors.</value>
+  </data>
+  <data name="OpenApi_Error401" xml:space="preserve">
+    <value>Missing or expired access token</value>
+  </data>
+  <data name="OpenApi_Error403" xml:space="preserve">
+    <value>Not permitted</value>
+  </data>
+  <data name="OpenApi_Error404" xml:space="preserve">
+    <value>Not found, or not readable</value>
+  </data>
+  <data name="OpenApi_Error405" xml:space="preserve">
+    <value>The module does not allow this operation</value>
+  </data>
+  <data name="OpenApi_Error409" xml:space="preserve">
+    <value>Changed by someone else, or duplicate value</value>
+  </data>
+  <data name="OpenApi_Error413" xml:space="preserve">
+    <value>Too large</value>
+  </data>
+  <data name="OpenApi_Error428" xml:space="preserve">
+    <value>version is required</value>
+  </data>
+  <data name="OpenApi_Error429" xml:space="preserve">
+    <value>Too many requests</value>
+  </data>
+  <data name="OpenApi_Error500" xml:space="preserve">
+    <value>Server error</value>
+  </data>
+  <data name="OpenApi_RetryAfter" xml:space="preserve">
+    <value>Seconds to wait before the next request</value>
+  </data>
+  <data name="OpenApi_Decimals" xml:space="preserve">
+    <value>Up to {0} decimal places</value>
+  </data>
+  <data name="OpenApi_LinkModule" xml:space="preserve">
+    <value>Points to a record of {0}</value>
+  </data>
+  <data name="RestApi_HiddenFieldNeeded" xml:space="preserve">
+    <value>The record cannot be added because it needs a value in a field you are not allowed to write.</value>
+  </data>
+  <data name="RestApi_RecreateLosesValue" xml:space="preserve">
+    <value>The rows of this list are saved by writing them again, which would lose the values of fields that you cannot see or cannot write. Ask a person who can see and write all of its fields to make this change.</value>
+  </data>
+  <data name="RestApi_TypeInteger" xml:space="preserve">
+    <value>an integer</value>
+  </data>
+  <data name="RestApi_MemberOnly" xml:space="preserve">
+    <value>'{0}' is a value inside '{1}'. Read and write '{1}' as a whole, in the form {{ name: value }}.</value>
+  </data>
+  <data name="RestApi_QueryMemberRequired" xml:space="preserve">
+    <value>'{0}' has more than one value. Specify one of them, in the form '{0}.name'.</value>
+  </data>
+  <data name="OpenApi_Members" xml:space="preserve">
+    <value>Only the values in the body change</value>
+  </data>
+  <data name="RestApi_QueryNotComparable" xml:space="preserve">
+    <value>The comparison '{1}' cannot be used with '{0}'.</value>
+  </data>
+  <data name="RestApi_QueryValueNotUsed" xml:space="preserve">
+    <value>The condition on '{0}' has an unused value. exists and notExists take neither value nor otherField; the others take only one of them.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldComparison" xml:space="preserve">
+    <value>Use otherField with equal, notEqual, lessThan, lessThanOrEqual, greaterThan or greaterThanOrEqual.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldType" xml:space="preserve">
+    <value>'{0}' and '{1}' have different types or cannot be compared with each other.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldPlace" xml:space="preserve">
+    <value>'{0}' and '{1}' cannot be compared. Compare two fields of the same record (or of the same row of a list), or a field of a child list (in field) with a field of the record that has the list (in otherField).</value>
+  </data>
+  <data name="RestApi_QuerySemanticSort" xml:space="preserve">
+    <value>Sorting by '{0}' needs a similar condition on it.</value>
+  </data>
+  <data name="RestApi_QueryOtherFieldFailed" xml:space="preserve">
+    <value>The database could not run the search. Make sure that the columns compared with otherField have the same type.</value>
+  </data>
+  <data name="OpenApi_FilterRules" xml:space="preserve">
+    <value>A condition: either a field comparison (field and comparison with value or otherField) or a group (and = all of them / or = any of them). Groups can be nested.
+
+- An empty field matches none of notEqual, notIn, less/greater than and like, and negating them with not does not match it either. To include empty fields, add a condition whose value is null with or
+- Inside and (or an array of conditions), conditions on row fields of the same child list mean that one single row satisfies all of them
+- notEqual on a field of child rows means "there is a row that differs". For "there is no such row", use equal with not (records without any rows match too)
+- Usable fields are those whose search is true in GET /modules/{module}. A field the user cannot read results in 403
+
+The field names in the examples are fictitious.</value>
+  </data>
+  <data name="OpenApi_FilterField" xml:space="preserve">
+    <value>Field name. Use Customer.Name for a linked field (Customer.Region.Name for a further link), Items.Product for a field of child rows (some row matches), Period.End for a field with several values, and File.fileName / File.fileSize for an attachment. For exists and notExists, the child list itself (Items)</value>
+  </data>
+  <data name="OpenApi_FilterComparison" xml:space="preserve">
+    <value>like = contains the text. in / notIn = one of / none of the array. containsAll = every value of the array appears in the field of child rows (each may be in a different row). exists / notExists = the child list has a row / no rows. similar = the semantic search field (type textsearch) has text with a close meaning. Semantic search fields accept only similar and like</value>
+  </data>
+  <data name="OpenApi_FilterValue" xml:space="preserve">
+    <value>Value to compare, written as in records (the value of candidates for a field with candidates, the value of the linked record for a link, yyyy-MM-dd for a date). An array without null for in, notIn and containsAll; text for similar. null means empty (equal and notEqual only). Omit it for exists and notExists, and when otherField is given</value>
+  </data>
+  <data name="OpenApi_FilterOtherField" xml:space="preserve">
+    <value>Field to compare with, instead of value: a field of the same record (linked fields too) or, when field is a field of child rows, a field of the same list (compared within the same row) or of the record that has the list. Like field, the name is written from the module being read (Items.Quantity for a row field, DueDate for a record field). The types must be the same. Only equal, notEqual and less/greater than. No match when either is empty</value>
+  </data>
+  <data name="OpenApi_FilterNot" xml:space="preserve">
+    <value>true negates this condition or group</value>
+  </data>
+  <data name="OpenApi_SortRules" xml:space="preserve">
+    <value>Order, first one first. Prefix a field name with - for descending order. Linked fields (Customer.Name) can be used; fields of child rows cannot. When filter has similar, its field sorts by closeness. Rows with the same value are in the order of Id</value>
+  </data>
+  <data name="OpenApi_GroupByField" xml:space="preserve">
+    <value>Field to group by. Linked fields (Customer.Name) can be used; fields of child rows cannot (aggregate the module of the rows instead)</value>
+  </data>
+  <data name="OpenApi_DateUnit" xml:space="preserve">
+    <value>Unit for grouping dates and date-times. The key in the result is the start of the period</value>
+  </data>
+  <data name="OpenApi_FiscalYearStartMonth" xml:space="preserve">
+    <value>First month of the fiscal year, when dateUnit is year or quarter</value>
+  </data>
+  <data name="OpenApi_MeasureFunction" xml:space="preserve">
+    <value>count = number of records (without field). countDistinct = number of different values. sum and avg are for number fields only. The names in values of the result are count and function_field (sum_Amount)</value>
+  </data>
+  <data name="OpenApi_MeasureIndex" xml:space="preserve">
+    <value>Index in measures (0-based)</value>
+  </data>
+  <data name="OpenApi_SortIndex" xml:space="preserve">
+    <value>Index (0-based) in groupBy when target is group, or in measures when target is measure</value>
+  </data>
+  <data name="OpenApi_UtcOffsetMinutes" xml:space="preserve">
+    <value>Time difference in minutes used to group date-times saved in UTC (540 for Japan)</value>
+  </data>
+  <data name="OpenApi_WithinGroupsOf" xml:space="preserve">
+    <value>Aggregates only the rows of the groups that another aggregation returns (for example, monthly amounts of the top 10 customers). Its groupBy fields need not appear in the outer groupBy. It does not inherit the outer filter</value>
+  </data>
+  <data name="OpenApi_FieldSearch" xml:space="preserve">
+    <value>Usable in filter and sort. textsearch accepts only like and similar, list only exists and notExists (Items.Product for a field of its rows), and file is used as File.fileName and File.fileSize</value>
+  </data>
+  <data name="OpenApi_RowVersion" xml:space="preserve">
+    <value>Version of the row (the version of the row that was read). Needed to update a row of a module with versions. It can be omitted when the version of the parent is *</value>
+  </data>
+  <data name="OpenApi_DeleteRowVersion" xml:space="preserve">
+    <value>Version of the row (the version of the row that was read). When given, changes by others are checked before deleting. Needed for rows of a module with logical deletion (it can be omitted when the version of the parent is *)</value>
+  </data>
+  <data name="OpenApi_PresetFields" xml:space="preserve">
+    <value>Fields that the server fills in, so they need not be written in a new row (such as the link to the parent)</value>
+  </data>
+  <data name="OpenApi_Operations" xml:space="preserve">
+    <value>Performed in the given order. Either all of them succeed or all of them are reverted. Only one operation per record</value>
+  </data>
+  <data name="OpenApi_OperationId" xml:space="preserve">
+    <value>Id of the record for update and delete. { "ref": "name" } for a record created by an earlier operation</value>
+  </data>
+  <data name="OpenApi_OperationKey" xml:space="preserve">
+    <value>Field and value that identify the record for upsert (instead of id)</value>
+  </data>
+  <data name="OpenApi_OperationVersion" xml:space="preserve">
+    <value>The version that was read. * writes without checking changes by others. Not used for create</value>
+  </data>
+  <data name="OpenApi_OperationRef" xml:space="preserve">
+    <value>Name given to the record of this operation. Writing { "ref": "name" } as the id of a later operation, or as the value of a text-valued field such as a link in its fields, stands for the id of that record</value>
+  </data>
+  <data name="OpenApi_OperationFields" xml:space="preserve">
+    <value>Values to write, in the same shape as fields in the body of the corresponding request (create = POST, update = PATCH, upsert = PUT)</value>
+  </data>
 </root>

@@ -6,7 +6,7 @@
 		<Nullable>enable</Nullable>
 		<AddRazorSupportForMvc>true</AddRazorSupportForMvc>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-		<Version>0.42.0</Version>
+		<Version>0.43.0-mcp15</Version>
 		<PackageIcon>IconNuget.png</PackageIcon>
 		<Authors>Codeer</Authors>
 		<Company>Codeer</Company>
@@ -18,7 +18,7 @@
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageReleaseNotes>JsonTransferField.</PackageReleaseNotes>
+		<PackageReleaseNotes>ApiClientField. AppMetadataField. JsonTransferField: schema download button, the paste dialog shows the current data, removed window.jsonTransfer, connector attachments are no longer pasted.</PackageReleaseNotes>
 		<PackageId>Codeer.LowCode.Blazor.Extras</PackageId>
 	</PropertyGroup>
 
@@ -41,7 +41,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.1" />
+		<PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.12-mcp3" />
 		<PackageReference Include="Markdig" Version="0.37.0" />
 		<PackageReference Include="QRCoder" Version="1.7.0" />
 		<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="8.0.34" />

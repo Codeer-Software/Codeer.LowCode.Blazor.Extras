@@ -4,12 +4,14 @@ using Codeer.LowCode.Blazor.DataLogic;
 using Codeer.LowCode.Blazor.DesignLogic;
 using Codeer.LowCode.Blazor.Extras.Designs;
 using Codeer.LowCode.Blazor.Extras.EditHistory;
+using Codeer.LowCode.Blazor.Extras.Server.AI.Chat.ModuleDataAccess;
 using Codeer.LowCode.Blazor.Json;
 using Codeer.LowCode.Blazor.Repository;
 using Codeer.LowCode.Blazor.Repository.Data;
 using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.Utils;
+using System.Runtime.CompilerServices;
 
 namespace Codeer.LowCode.Blazor.Extras.Server.EditHistory
 {
@@ -20,7 +22,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.EditHistory
     ///   削除は本体の前に削除前の内容を、作成・更新は本体の後に保存後の内容を、内部読み (操作ユーザーの権限に関係なく全列・全従属レコード) で読む。
     ///   履歴の書き込みは内部 add 経路 (操作ユーザーの書き込み権限に依存しない)。履歴モジュールの版はシステムだけが書く
     ///   (画面・API からの追加・更新は拒否する。古い版の削除はできる)。
-    /// - 読み出し: 履歴モジュールの行の Snapshot を読む人の権限に落として返す (対象モジュールの読めない列・読めない子モジュールの従属レコード・
+    /// - 読み出し: 履歴モジュールの行 (ほかのモジュールの行に載る、リンクの先の項目・一覧の行も) の Snapshot を読む人の権限に落として返す (対象モジュールの読めない列・読めない子モジュールの従属レコード・
     ///   行の閲覧条件に合わない行。対象モジュール自体を読めない・行が条件に合わないなら空)。一覧・詳細・ダウンロードは全部ここを通る。
     /// - 復活 / この版に置き換える: 送信に同梱された削除の取り消しの依頼を、本体の保存の前に処理する (EditHistoryUndeleter)。
     ///   戻せないものが 1 つでもあれば保存全体を失敗にする (部分反映はしない)。
@@ -51,6 +53,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.EditHistory
         //そのモジュールの従属レコードの行に、どれかの親の版に含まれる行があるか (モジュール名 → 有無)
         readonly Dictionary<string, bool> _ownsIncludedRows = new();
 
+        //読む人の権限に落とした Snapshot。ほかの読み出しの行にそのまま載ることがある (リンクの先を別に読んで添える・同じ相手を指す行が共有する)。
+        //落とした内容をもう一度落とすと、行の閲覧条件が見る項目が無くなっていて、読める版まで空になる
+        readonly ConditionalWeakTable<TextFieldData, object> _readable = new();
+
         /// <param name="logError">記録をスキップした理由・復活の失敗理由などを出すログ (ILogger の Warning 等)。</param>
         public EditHistoryRecorder(DesignData designData, Action<string>? logError = null)
         {
@@ -65,29 +71,84 @@ namespace Codeer.LowCode.Blazor.Extras.Server.EditHistory
         public async Task GetListAsync(ModuleDataIO io, SearchCondition condition, Paging<ModuleData> result)
         {
             if (!_usesHistory) return;
-            var names = EditHistoryContracts.Contract(_designData.Modules.Find(condition.ModuleName));
-            if (names == null || string.IsNullOrEmpty(names.Snapshot)) return;
             //検索・並びは DB の生のスナップショットに対して走るので、返る行の有無や順序から読めない列・行の値を推測できる。条件に使う読み出しは返さない
-            if (UsesInCondition(condition, names.Snapshot))
-                throw new InvalidOperationException($"'{names.Snapshot}' of the edit history module '{condition.ModuleName}' cannot be used in search or sort conditions.");
-            foreach (var row in result.Items)
+#pragma warning disable CS0618 // 旧形式の並び指定 (SortFieldVariable) も見る
+            if (UsesSnapshot(condition, condition.SortConditions.Select(e => e.Variable).Append(condition.SortFieldVariable)))
+#pragma warning restore CS0618
+                throw LowCodeAccessDeniedException.Create($"The snapshot of the edit history cannot be used in search or sort conditions of '{condition.ModuleName}'.");
+            await RestrictSnapshotsAsync(io, result.Items, new());
+        }
+
+        //行の Snapshot を落とす。リンクの先の項目 ("リンク名.Snapshot") と、行に同梱された一覧・埋め込みの行も。isSnapshot = モジュール名と項目名 → Snapshot か
+        async Task RestrictSnapshotsAsync(ModuleDataIO io, IEnumerable<ModuleData> rows, Dictionary<(string, string), bool> isSnapshot)
+        {
+            foreach (var row in rows)
             {
-                if (row.Fields.GetValueOrDefault(names.Snapshot) is not TextFieldData snapshotData || string.IsNullOrEmpty(snapshotData.Value)) continue;
-                snapshotData.Value = await ToReadableAsync(io, snapshotData.Value);
+                foreach (var (name, data) in row.Fields)
+                {
+                    if (data is IModuleDataHolder holder)
+                    {
+                        await RestrictSnapshotsAsync(io, holder.GetModules(), isSnapshot);
+                        continue;
+                    }
+                    if (data is not TextFieldData text || string.IsNullOrEmpty(text.Value)) continue;
+                    if (!isSnapshot.TryGetValue((row.Name, name), out var found))
+                        isSnapshot[(row.Name, name)] = found = Walk(_designData.Modules.Find(row.Name), name).IsSnapshot;
+                    if (!found || _readable.TryGetValue(text, out _)) continue;
+                    text.Value = await ToReadableAsync(io, text.Value);
+                    _readable.Add(text, text);
+                }
             }
         }
 
-        //検索条件 (絞り込みの対象) か並びにそのフィールドを使っているか
-        static bool UsesInCondition(SearchCondition condition, string fieldName)
+        /// <summary>
+        /// 集計に Snapshot を使わせない。集計は DB の生の値で計算するので、軸・最小・最大は読めない項目の値をそのまま返し、条件は件数から値を推測できる。
+        /// ほかのモジュールの集計から、リンク・一覧を辿って指すのも同じ。
+        /// </summary>
+        public Task PrepareConditionAsync(ModuleDataIO io, ModuleMatchCondition condition)
         {
-#pragma warning disable CS0618 // 旧形式の並び指定 (SortFieldVariable) も見る
-            var variables = condition.GetFieldValueConditions().Select(e => e.SearchTargetVariable)
-                .Concat(condition.GetFieldVariableConditions().Select(e => e.SearchTargetVariable))
-                .Concat(condition.SortConditions.Select(e => e.Variable))
-                .Append(condition.SortFieldVariable);
-#pragma warning restore CS0618
-            return variables.Any(e => !string.IsNullOrEmpty(e) && new VariableName(e).FieldName.FullName == fieldName);
+            if (_usesHistory && condition is AggregateCondition aggregate
+                && UsesSnapshot(aggregate, aggregate.Groups.Select(e => e.Variable).Concat(aggregate.Measures.Select(e => e.Variable))))
+                throw LowCodeAccessDeniedException.Create($"The snapshot of the edit history cannot be used in the aggregation of '{condition.ModuleName}'.");
+            return Task.CompletedTask;
         }
+
+        //条件か others (並び・集計の軸と値) が、履歴モジュールの Snapshot を指すか
+        bool UsesSnapshot(ModuleMatchCondition condition, IEnumerable<string> others)
+        {
+            var module = _designData.Modules.Find(condition.ModuleName);
+            var variables = condition.GetFieldValueConditions().Select(e => e.SearchTargetVariable)
+                .Concat(SameRecordConditions(condition.Condition).SelectMany(e => new[] { e.SearchTargetVariable, e.OtherVariable }))
+                .Concat(others);
+            if (variables.Any(e => WalkVariable(module, e).IsSnapshot)) return true;
+            //右辺は、一覧の行から見て 1 つ外側のレコードの項目 = 左辺で辿る途中のモジュールのどれかの項目
+            return condition.GetFieldVariableConditions().Any(e => WalkVariable(module, e.SearchTargetVariable) is var target
+                && (target.IsSnapshot || target.Owners.Distinct().Any(owner => WalkVariable(owner, e.Variable).IsSnapshot)));
+        }
+
+        (List<ModuleDesign> Owners, bool IsSnapshot) WalkVariable(ModuleDesign? module, string? variable)
+            => string.IsNullOrEmpty(variable) ? ([], false) : Walk(module, new VariableName(variable).FieldName.FullName);
+
+        //項目の名前をリンク・一覧・埋め込みの先へ辿る。Owners = 辿ったモジュール、IsSnapshot = 履歴モジュールの Snapshot を指すか
+        (List<ModuleDesign> Owners, bool IsSnapshot) Walk(ModuleDesign? module, string fieldPath)
+        {
+            var owners = new List<ModuleDesign>();
+            foreach (var name in fieldPath.Split('.'))
+            {
+                if (module?.Fields.FirstOrDefault(e => e.Name == name) is not { } field) break;
+                owners.Add(module);
+                if (EditHistoryContracts.Contract(module)?.Snapshot == name) return (owners, true);
+                module = _designData.Modules.Find(ModuleDataConverter.TargetModuleName(_designData, field));
+            }
+            return (owners, false);
+        }
+
+        static IEnumerable<SameRecordMatchCondition> SameRecordConditions(MatchConditionBase? condition) => condition switch
+        {
+            SameRecordMatchCondition e => [e],
+            MultiMatchCondition e => e.Children.SelectMany(SameRecordConditions),
+            _ => [],
+        };
 
         //スナップショット JSON を読む人の権限に落とす。壊れている・落とす途中で失敗・対象モジュールを読めない・行が条件に合わない、なら空 (版は出るが内容は見えない)
         async Task<string> ToReadableAsync(ModuleDataIO io, string json)

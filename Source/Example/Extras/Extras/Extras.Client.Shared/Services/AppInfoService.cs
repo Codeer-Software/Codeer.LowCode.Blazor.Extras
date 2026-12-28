@@ -91,10 +91,14 @@ namespace Extras.Client.Shared.Services
 
         public async Task<MemoryStream?> GetResourceAsync(string resourcePath)
         {
-            var result = await _http.GetAsync($"/api/module_data/resource?resource={resourcePath}", false);
-            if (result == null) return null;
+            var result = await _http.GetAsync($"/api/module_data/resource?resource={Uri.EscapeDataString(resourcePath)}", false);
+            //無いファイルには、サーバーは種類 (Content-Type) の無い空の応答を返す
+            if (result?.Content.Headers.ContentType == null) return null;
             return (MemoryStream)await result.Content.ReadAsStreamAsync();
         }
+
+        public async Task<IReadOnlyList<string>?> GetResourcePathsAsync(string folder)
+            => await _http.GetFromJsonAsync<List<string>>($"/api/module_data/resource_paths?folder={Uri.EscapeDataString(folder)}");
 
         public void ClearDesignData()
         {

@@ -52,7 +52,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
                 //型付きで読み直して正規化する (プロパティ名・型の崩れをここで検出し、デザイナ保存と同じ形で書き出す)
                 var module = JsonConverterEx.DeserializeObject<ModuleDesign>(json)
                     ?? throw new InvalidOperationException($"Broken template: {TemplateModuleName}");
-                ApprovalFlowSetupService.SaveDesignFile(designDir, "Modules", $"{moduleName}.mod.json", JsonConverterEx.SerializeObject(module));
+                ApprovalFlowSetupService.SaveDesignJson(designData, designDir, "Modules", $"{moduleName}.mod.json", module);
                 result.CreatedModules.Add(moduleName);
                 var ddl = module.CreateDDL(dataSourceType, existingTables);
                 result.Ddl.AddRange(ddl);
@@ -128,7 +128,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
 
             var enumDesign = new EnumDesign { Name = TargetModuleEnumName, ValueType = EnumValueType.String };
             designData.Enums.Add(enumDesign);
-            ApprovalFlowSetupService.SaveDesignFile(designDir, "Enums", $"{TargetModuleEnumName}.enum.json", JsonConverterEx.SerializeObject(enumDesign));
+            ApprovalFlowSetupService.SaveDesignJson(designData, designDir, "Enums", $"{TargetModuleEnumName}.enum.json", enumDesign);
         }
 
         //対象モジュール側の手順 (セットアップはここまで。以降はデザイナで対象モジュールに手を入れる)

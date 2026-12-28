@@ -10,6 +10,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Design
     /// </summary>
     public sealed class LoadedDesign
     {
+        //フロントへ渡す形のデザインのうち、ユーザーによらない部分 (ページフレーム以外)。使うときに 1 回だけ作る
+        readonly Lazy<DesignData> _frontDesignData;
+
         public DesignData DesignData { get; }
         public TransferDesignData TransferData { get; }
         public string Version { get; }
@@ -19,6 +22,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Design
             DesignData = designData;
             TransferData = transferData;
             Version = version;
+            _frontDesignData = new(CreateFrontDesignData);
         }
 
         /// <summary>フロント (WASM) へ渡す形。ページフレームはユーザーごとに解決する (pageLinkUrlResolver はホストの NavigationService の URL 規則)。</summary>
@@ -28,9 +32,24 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Design
         /// <summary>
         /// フロントへ渡す形 (<see cref="ForFront"/>) をデザインとして読んだもの = そのユーザーのブラウザが持つデザインと同じ内容
         /// (DB の名前と SQL は伏せてあり、ジョブのスクリプトは入っていない)。サーバーの機能が「ユーザーに見せてよい設計」を扱うときに使う。
+        /// 読むだけにする (モジュールとページの設計は、ほかの呼び出しと同じものを指す)。
         /// </summary>
         public DesignData ForFrontDesignData(IPageLinkUrlResolver pageLinkUrlResolver, ModuleData? currentUser)
-            => DesignDataTransferLogic.ToDesignData(new MemoryStream(ForFront(pageLinkUrlResolver, currentUser)));
+        {
+            var front = _frontDesignData.Value;
+            var data = front.Clone();
+            data.Modules = front.Modules;
+            data.PageFrames = DesignData.ResolvePageFrames(pageLinkUrlResolver, currentUser).ToPageFrameDesigns();
+            return data;
+        }
+
+        DesignData CreateFrontDesignData()
+        {
+            var data = DesignDataTransferLogic.ToDesignData(new MemoryStream(TransferData.AddResolvedPageFrames(new()).ToBinary()));
+            //モジュールは最初に引いたときに読まれる作りで、同時に引けない。共有する前に全部読んでおく
+            foreach (var name in data.Modules.GetModuleNames()) data.Modules.Find(name);
+            return data;
+        }
 
         /// <summary>同じプロセスで動かすホスト (WPF / WinForms) へ渡す形。ページフレームをユーザーごとに解決した複製 (元は変えない)。</summary>
         public DesignData ForDesktop(IPageLinkUrlResolver pageLinkUrlResolver, ModuleData? currentUser)
@@ -101,6 +120,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Design
         /// <summary>デザインのリソース (画像等)。無ければ null。</summary>
         public MemoryStream? GetResource(string resourcePath)
             => DesignDataFileManager.GetResource(DesignFileDirectory, resourcePath);
+
+        /// <summary>リソースのフォルダの中にあるファイルのパス (サブフォルダの中も。<see cref="GetResource"/> に渡せる形)。フォルダが無ければ空。</summary>
+        public IReadOnlyList<string> GetResourcePaths(string folder)
+            => DesignDataFileManager.GetResourcePaths(DesignFileDirectory, folder);
 
         DesignData Load(DesignData cache)
             => DesignDataFileManager.GetDesignData(DesignFileDirectory, cache);

@@ -144,6 +144,15 @@
   <data name="SetupMenuAuditLog" xml:space="preserve">
     <value>Audit Log Setup</value>
   </data>
+  <data name="SetupMenuApiClient" xml:space="preserve">
+    <value>API Client Setup</value>
+  </data>
+  <data name="SetupApiClientAdminField" xml:space="preserve">
+    <value>Field that marks administrators (who can register)</value>
+  </data>
+  <data name="SetupApiClientNoAdminField" xml:space="preserve">
+    <value>(Set later: nobody can register)</value>
+  </data>
   <data name="SetupTableName" xml:space="preserve">
     <value>Table name</value>
   </data>
