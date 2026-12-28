@@ -47,7 +47,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             else
             {
                 var link = TagModuleFactory.CreateLink(linkName, TableName(linkName), target.DataSourceName);
-                Save(designDir, link);
+                Save(designData, designDir, link);
                 ((IEditableModuleDesign)designData.Modules).Add(link);
                 result.CreatedModules.Add(link.Name);
                 var ownerType = OwnerColumnType(dataSourceType, target, targetId, existingTables);
@@ -58,7 +58,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             }
 
             //タグを付けるモジュールの TagField
-            PlaceField(designDir, target, linkName, result);
+            PlaceField(designData, designDir, target, linkName, result);
 
             result.Notes.Add(CreateNextStepsNote(target.Name, linkName, TableName(linkName)));
             return result;
@@ -89,7 +89,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             => raw.Contains("char", StringComparison.OrdinalIgnoreCase) || raw.Contains("text", StringComparison.OrdinalIgnoreCase);
 
         //TagField を足す。同名の TagField が結び付きなしで既にあれば結び付ける
-        static void PlaceField(string designDir, ModuleDesign target, string linkName, SetupResult result)
+        static void PlaceField(DesignData designData, string designDir, ModuleDesign target, string linkName, SetupResult result)
         {
             var existing = target.Fields.FirstOrDefault(e => e.Name == FieldName);
             if (existing != null && existing is not TagFieldDesign)
@@ -109,7 +109,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
                 target.Fields.Add(field);
             }
             field.TagModuleName = linkName;
-            Save(designDir, target);
+            Save(designData, designDir, target);
             result.Notes.Add($"'{target.Name}' に TagField '{FieldName}' を結び付けました。");
         }
 
@@ -123,13 +123,12 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             return Directory.Exists(dir) ? Directory.GetFiles(dir, $"{moduleName}.mod.json", SearchOption.AllDirectories).FirstOrDefault() : null;
         }
 
-        //既存のファイルはその場所に、新しいモジュールは Modules 直下に (デザイナの保存と同じ BOM 付き UTF-8)
-        static void Save(string designDir, ModuleDesign module)
+        //既存のファイルはその場所に、新しいモジュールは Modules 直下に (デザイナの保存と同じ BOM なしの UTF-8)
+        static void Save(DesignData designData, string designDir, ModuleDesign module)
         {
             var path = FindModuleFile(designDir, module.Name);
-            var json = JsonConverterEx.SerializeObject(module);
-            if (path == null) ApprovalFlowSetupService.SaveDesignFile(designDir, "Modules", $"{module.Name}.mod.json", json);
-            else File.WriteAllText(path, json, new System.Text.UTF8Encoding(true));
+            if (path == null) ApprovalFlowSetupService.SaveDesignJson(designData, designDir, "Modules", $"{module.Name}.mod.json", module);
+            else File.WriteAllText(path, ApprovalFlowSetupService.SerializeDesign(designData, module));
         }
 
         static string CreateNextStepsNote(string target, string linkName, string table) => $"""
