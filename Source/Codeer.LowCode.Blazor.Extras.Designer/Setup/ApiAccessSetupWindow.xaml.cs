@@ -23,6 +23,20 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             _comboAdminField.Items.Add(Properties.Resources.SetupApiAccessNoAdminField);
             foreach (var field in userModule.Fields.OfType<BooleanFieldDesign>()) _comboAdminField.Items.Add(field.Name);
             _comboAdminField.SelectedIndex = 0;
+
+            _labelItems.Text = Properties.Resources.SetupApiAccessItems;
+            _checkUseKey.Content = Properties.Resources.SetupApiAccessUseKey;
+            _checkUseLogin.Content = Properties.Resources.SetupApiAccessUseLogin;
+            _checkUseRest.Content = Properties.Resources.SetupApiAccessUseRest;
+            _checkUseMcp.Content = Properties.Resources.SetupApiAccessUseMcp;
+            _checkUseWrite.Content = Properties.Resources.SetupApiAccessUseWrite;
+        }
+
+        //つなぎ方 (キー・ログイン) と口 (REST・MCP) は、1 つずつ要る
+        void ItemChanged(object sender, RoutedEventArgs e)
+        {
+            if (_buttonOk == null) return;
+            _buttonOk.IsEnabled = (_checkUseKey.IsChecked == true || _checkUseLogin.IsChecked == true) && (_checkUseRest.IsChecked == true || _checkUseMcp.IsChecked == true);
         }
 
         internal static ApiAccessSetupOptions? ShowDialog(ModuleDesign userModule)
@@ -40,6 +54,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             _result = new ApiAccessSetupOptions
             {
                 AdminField = _comboAdminField.SelectedIndex <= 0 ? string.Empty : (string)_comboAdminField.SelectedItem,
+                UseKey = _checkUseKey.IsChecked == true,
+                UseLogin = _checkUseLogin.IsChecked == true,
+                UseRest = _checkUseRest.IsChecked == true,
+                UseMcp = _checkUseMcp.IsChecked == true,
+                UseWrite = _checkUseWrite.IsChecked == true,
             };
             Close();
         }

@@ -355,6 +355,16 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         }
 
         [Test]
+        public async Task キーを使わない設計ではメタデータにキーのつなぎ方を出さない()
+        {
+            await RestartAsync(new OAuthServerSettings { RedirectUris = [Callback] });
+            await RemoveKeyAsync();
+            var metadata = await JsonAsync(await SendAsync(HttpMethod.Get, ".well-known/oauth-authorization-server"));
+            Assert.That(metadata.GetProperty("grant_types_supported").ToString(), Does.Contain("authorization_code").And.Not.Contain("client_credentials"));
+            Assert.That(metadata.GetProperty("token_endpoint_auth_methods_supported").ToString(), Does.Contain("none").And.Not.Contain("client_secret"));
+        }
+
+        [Test]
         public async Task 許可のフィールドの無いアプリではキーを受けずメタデータにも出さない()
         {
             var (_, clientId, secret) = await IssueAsync();
@@ -527,15 +537,117 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That(_client.SubmitCalls, Is.Empty);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task キーを使わない設計ではキーを受けず発行もできない(bool removesColumns)
+        {
+            var (_, clientId, secret) = await IssueAsync();
+            var token = await AccessTokenAsync(clientId, secret);
+            Assert.That(Field(await _client.OpenAsync("AppUser", "2")).CanIssue, Is.True);
+
+            //クライアント ID と秘密の列は、残っていても無くてもよい
+            if (removesColumns) await RemoveKeyAsync();
+            else FieldDesign.AllowKeyField = "";
+            await AssertStoppedAsync(token, clientId, secret);
+            Assert.That(await ApiAccessStore.Create(_design, _db)!.FindByClientIdAsync(clientId), Is.Null);
+
+            //画面: 発行は押せない。ユーザーの追加と更新はいつもどおりできる
+            var opened = await _client.OpenAsync("AppUser", "2");
+            Assert.That(Field(opened).CanIssue, Is.False);
+            var submits = _client.SubmitCalls.Count;
+            Assert.That(await Field(opened).IssueAsync(), Is.False);
+            Assert.That(_client.SubmitCalls.Count, Is.EqualTo(submits));
+            foreach (var module in new[] { opened, await NewAsync() })
+            {
+                await ((TextField)module.GetField("UserName")!).SetValueAsync("新しい名前");
+                Assert.That(await module.ValidateInput(), Is.True);
+                Assert.That(await module.SubmitAsync(), Is.True, string.Join("\n", _client.Logger.ErrorList));
+                Assert.That((await RowAsync(module.GetIdText()))["user_name"], Is.EqualTo("新しい名前"));
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task キーと口1つをチェック1つにした設計ではその口を読むだけになる(bool isRest)
+        {
+            var (role, flag, column, deniedUrl) = isRest ? ("AllowRestField", "AllowRest", "allow_rest", McpUrl) : ("AllowMcpField", "AllowMcp", "allow_mcp", RestUrl);
+            UseOnly("AllowKeyField", role);
+            FieldDesign.AllowKeyField = flag;
+            var (_, clientId, secret) = await IssueAsync();
+
+            //役割に指定していない列は、オンでも使わない
+            var unused = new[] { "allow_key", "allow_login", "allow_rest", "allow_mcp", "allow_write" }.Where(e => e != column).ToArray();
+            await AllowAsync("2", unused);
+            await AssertErrorAsync(await RequestTokenAsync(clientId, secret), "invalid_client");
+
+            await AllowAsync("2", [column, .. unused]);
+            await AssertErrorAsync(await RequestTokenAsync(clientId, secret, "data.write"), "invalid_scope");
+            await AssertErrorAsync(await RequestTokenAsync(clientId, secret, resource: deniedUrl), "invalid_target");
+            var response = await SucceededAsync(await RequestTokenAsync(clientId, secret, "data.read data.write"));
+            Assert.That(response.GetProperty("scope").GetString(), Is.EqualTo("data.read"));
+            var token = response.GetProperty("access_token").GetString()!;
+            if (isRest) await AssertCallsAsync(token, 200, 403, 401, 401);
+            else await AssertCallsAsync(token, 401, 401, 200, 403);
+
+            await AllowAsync("2", unused);
+            await AssertStoppedAsync(token, clientId, secret);
+        }
+
         List<(int Code, string Member)> Check(string moduleName = "AppUser")
             => _design.Modules.Find(moduleName)!.Fields.OfType<ApiAccessFieldDesign>().First().CheckDesign(new DesignCheckContext(moduleName, _design, Utilities.CreateDataSource()))
                 .Where(e => e.Code.StartsWith(nameof(ApiAccessFieldDesign))).Select(e => (int.Parse(e.Code.Split(':')[1]), ((FieldDesignCheckInfo)e).Location.Member)).ToList();
 
+        //フィールドの有無・型など、本体の共通の検査も含めた全部
+        string[] CheckAll() => FieldDesign.CheckDesign(new DesignCheckContext("AppUser", _design, Utilities.CreateDataSource())).Select(e => e.Code + " " + e.Message).ToArray();
+
         [Test]
-        public void デザインチェック_必須が空()
+        public void デザインチェック_役割は使うものだけ指定すればよい()
         {
             Assert.That(Check(), Is.Empty);
-            foreach (var name in new[] { "AllowKeyField", "AllowLoginField", "AllowRestField", "AllowMcpField", "AllowWriteField", "ClientIdField", "DbColumnSecretHash" })
+            var before = CheckAll();
+            foreach (var role in Roles)
+            {
+                var property = typeof(ApiAccessFieldDesign).GetProperty(role)!;
+                var value = property.GetValue(FieldDesign);
+                property.SetValue(FieldDesign, "");
+                Assert.That(CheckAll(), Is.EqualTo(before), role);
+                property.SetValue(FieldDesign, value);
+            }
+
+            //同じ項目を複数の役割に指定してもよい
+            FieldDesign.AllowLoginField = FieldDesign.AllowKeyField = "AllowMcp";
+            Assert.That(CheckAll(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void デザインチェック_キーを使わなければクライアントIDと秘密の列は空でよい()
+        {
+            UseOnly("AllowLoginField", "AllowMcpField");
+            (FieldDesign.ClientIdField, FieldDesign.DbColumnSecretHash) = ("", "");
+            Assert.That(CheckAll(), Is.Empty);
+            FieldDesign.AllowLoginField = "AllowMcp";
+            Assert.That(CheckAll(), Is.Empty);
+            FieldDesign.AllowKeyField = "AllowMcp";
+            Assert.That(Check(), Is.EqualTo(new[] { (1, "ClientIdField"), (1, "DbColumnSecretHash") }));
+        }
+
+        [TestCase("AllowRestField,AllowMcpField,AllowWriteField", "AllowLoginField")]
+        [TestCase("AllowKeyField,AllowLoginField,AllowWriteField", "AllowMcpField")]
+        [TestCase("AllowWriteField", "AllowLoginField,AllowMcpField")]
+        [TestCase("", "AllowLoginField,AllowMcpField")]
+        public void デザインチェック_つなぎ方と口は1つずつ要る(string roles, string members)
+        {
+            UseOnly(roles.Split(','));
+            Assert.That(Check(), Is.EqualTo(members.Split(',').Select(e => (6, e))));
+            var messages = string.Join("\n", CheckAll());
+            Assert.That(messages.Contains(Properties.Resources.ApiAccessCheck_NoConnection), Is.EqualTo(members.Contains("AllowLoginField")));
+            Assert.That(messages.Contains(Properties.Resources.ApiAccessCheck_NoResource), Is.EqualTo(members.Contains("AllowMcpField")));
+        }
+
+        [Test]
+        public void デザインチェック_キーを使うなら必須()
+        {
+            foreach (var name in new[] { "ClientIdField", "DbColumnSecretHash" })
             {
                 var property = typeof(ApiAccessFieldDesign).GetProperty(name)!;
                 var value = property.GetValue(FieldDesign);
@@ -627,6 +739,26 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             permission.TargetFields = [];
             (permission.ReadCondition, permission.WriteCondition) = (permission.WriteCondition, new ModuleMatchCondition());
             Assert.That(Unprotected(), Is.EquivalentTo(Protected));
+        }
+
+        [Test]
+        public void デザインチェック_守るのは指定した役割の項目だけ()
+        {
+            UserModule.UserWriteCondition.Condition = null;
+            UseOnly("AllowLoginField", "AllowMcpField");
+            (FieldDesign.ClientIdField, FieldDesign.DbColumnSecretHash) = ("", "");
+            Assert.That(Unprotected(), Is.EquivalentTo(new[] { "AllowLogin", "AllowMcp", "Api" }));
+
+            var permission = ProtectBy(IsTrue("CurrentUser.IsAdmin.Value"), "AllowLogin", "AllowMcp", "Api", "IsAdmin");
+            Assert.That(Unprotected(), Is.Empty);
+
+            //チェック 1 つにした設計
+            FieldDesign.AllowLoginField = "AllowMcp";
+            permission.TargetFields.Remove("AllowLogin");
+            Assert.That(Unprotected(), Is.Empty);
+            permission.TargetFields.Remove("AllowMcp");
+            //2 つの役割に指定した項目でも、指摘は 1 件
+            Assert.That(Unprotected(), Is.EqualTo(new[] { "AllowMcp" }));
         }
 
         PermissionFieldDesign ProtectBy(MatchConditionBase condition, params string[] targets)

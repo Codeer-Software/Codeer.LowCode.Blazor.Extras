@@ -111,6 +111,21 @@
     {
         /// <summary>許可を書き換えてよい人 (管理者) を表す、ログインユーザーのモジュールの BooleanField。空なら、条件を設定し直すまで誰も許可を書き換えられない。</summary>
         public string AdminField { get; set; } = string.Empty;
+
+        /// <summary>キー (クライアント ID と秘密) でのアクセスを、人ごとに許可する。false なら項目を作らず、誰にも使わせない。</summary>
+        public bool UseKey { get; set; } = true;
+
+        /// <summary>ログインでのアクセスを、人ごとに許可する。false なら項目を作らず、誰にも使わせない。</summary>
+        public bool UseLogin { get; set; } = true;
+
+        /// <summary>REST API を、人ごとに許可する。false なら項目を作らず、誰にも使わせない。</summary>
+        public bool UseRest { get; set; } = true;
+
+        /// <summary>MCP を、人ごとに許可する。false なら項目を作らず、誰にも使わせない。</summary>
+        public bool UseMcp { get; set; } = true;
+
+        /// <summary>書き込みを、人ごとに許可する。false なら項目を作らず、誰も読むだけ。</summary>
+        public bool UseWrite { get; set; } = true;
     }
 
     /// <summary>タグのセットアップのオプション。名前・テーブル名・データソースはタグを付けるモジュールから決める。</summary>

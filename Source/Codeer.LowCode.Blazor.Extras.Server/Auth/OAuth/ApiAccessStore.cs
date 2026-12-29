@@ -45,9 +45,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         internal static bool IsClientId(string clientId)
             => clientId.Length == 36 && clientId.StartsWith("cli_", StringComparison.Ordinal) && clientId.AsSpan(4).IndexOfAnyExcept("0123456789abcdef") < 0;
 
-        /// <summary>そのクライアント ID のキーを持つ人の許可。無い・削除済み・同じ ID の行が 2 つある・秘密が無い、はどれも null。</summary>
+        /// <summary>そのクライアント ID のキーを持つ人の許可。無い・削除済み・同じ ID の行が 2 つある・秘密が無い・キーを使わない設定、はどれも null。</summary>
         internal async Task<ApiAccess?> FindByClientIdAsync(string clientId)
         {
+            if (!UsesKey) return null;
             var idColumn = RoleColumn(nameof(_field.ClientIdField), _field.ClientIdField);
             //照合順序によっては、大文字・小文字の違う ID の行も合う
             return await FindAsync(idColumn, clientId) is { SecretHash: not null } access && access.ClientId == clientId ? access : null;
@@ -73,26 +74,27 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
                 throw new InvalidOperationException($"ApiAccessStore: data source '{_module.DataSourceName}' of module '{_module.Name}' is not an SQL data source.");
             if (string.IsNullOrWhiteSpace(_module.DbTable)) throw new InvalidOperationException($"ApiAccessStore: DbTable of module '{_module.Name}' is not set.");
             var userIdColumn = UserIdColumn();
-            var clientIdColumn = RoleColumn(nameof(_field.ClientIdField), _field.ClientIdField);
-            var secretColumn = !string.IsNullOrWhiteSpace(_field.DbColumnSecretHash) ? _field.DbColumnSecretHash
+            //キーを使わない設定では、クライアント ID と秘密の列は無くてよい
+            var clientIdColumn = UsesKey ? RoleColumn(nameof(_field.ClientIdField), _field.ClientIdField) : null;
+            var secretColumn = !UsesKey ? null : !string.IsNullOrWhiteSpace(_field.DbColumnSecretHash) ? _field.DbColumnSecretHash
                 : throw new InvalidOperationException($"ApiAccessStore: DbColumnSecretHash of {_field.Name} in module '{_module.Name}' is not set.");
-            var allowKeyColumn = RoleColumn(nameof(_field.AllowKeyField), _field.AllowKeyField);
-            var allowLoginColumn = RoleColumn(nameof(_field.AllowLoginField), _field.AllowLoginField);
-            var allowRestColumn = RoleColumn(nameof(_field.AllowRestField), _field.AllowRestField);
-            var allowMcpColumn = RoleColumn(nameof(_field.AllowMcpField), _field.AllowMcpField);
-            var allowWriteColumn = RoleColumn(nameof(_field.AllowWriteField), _field.AllowWriteField);
+            var allowKeyColumn = FlagColumn(nameof(_field.AllowKeyField), _field.AllowKeyField);
+            var allowLoginColumn = FlagColumn(nameof(_field.AllowLoginField), _field.AllowLoginField);
+            var allowRestColumn = FlagColumn(nameof(_field.AllowRestField), _field.AllowRestField);
+            var allowMcpColumn = FlagColumn(nameof(_field.AllowMcpField), _field.AllowMcpField);
+            var allowWriteColumn = FlagColumn(nameof(_field.AllowWriteField), _field.AllowWriteField);
             var logicalDelete = LoginAccountStore.DbColumnOf(_module, SystemFieldNames.LogicalDelete);
             var deletedMarker = logicalDelete != null ? null : LoginAccountStore.DbColumnOf(_module, SystemFieldNames.DeletedAt) ?? LoginAccountStore.DbColumnOf(_module, SystemFieldNames.Deleter);
 
             var (q, p) = LoginAccountStore.Sql(type);
-            var columns = new[] { userIdColumn, clientIdColumn, secretColumn, allowKeyColumn, allowLoginColumn, allowRestColumn, allowMcpColumn, allowWriteColumn }.Distinct().Select(q);
+            var columns = new[] { userIdColumn, clientIdColumn, secretColumn, allowKeyColumn, allowLoginColumn, allowRestColumn, allowMcpColumn, allowWriteColumn }.OfType<string>().Distinct().Select(q);
             var sql = $"select {string.Join(", ", columns)} from {q(_module.DbTable)} where {q(keyColumn)} = {p}1{LoginAccountStore.NotDeleted(type, logicalDelete, deletedMarker)}";
             var rows = await _db.QueryAsync(_module.DataSourceName, sql, new() { { p + "1", new ParamAndRawDbTypeName { Value = key } } });
             if (rows.Count != 1) return null;
 
-            string Text(string column) => Convert.ToString(LoginAccountStore.Value(rows[0], column), CultureInfo.InvariantCulture) ?? string.Empty;
-            //チェックの入っていない行 (NULL) は、許していない
-            bool Flag(string column) => LoginAccountStore.IsActiveValue(LoginAccountStore.Value(rows[0], column));
+            string Text(string? column) => column == null ? string.Empty : Convert.ToString(LoginAccountStore.Value(rows[0], column), CultureInfo.InvariantCulture) ?? string.Empty;
+            //チェックの入っていない行 (NULL) と、役割を指定していない許可は、許していない
+            bool Flag(string? column) => column != null && LoginAccountStore.IsActiveValue(LoginAccountStore.Value(rows[0], column));
 
             var userId = Text(userIdColumn);
             if (userId.Length == 0) return null;
@@ -101,6 +103,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             return new ApiAccess(userId, Flag(allowKeyColumn), Flag(allowLoginColumn), Flag(allowRestColumn), Flag(allowMcpColumn), Flag(allowWriteColumn),
                 Text(clientIdColumn), hasSecret ? Convert.FromHexString(secretHash) : null);
         }
+
+        /// <summary>キー (クライアント ID と秘密) を使う設定か。</summary>
+        internal bool UsesKey => !string.IsNullOrWhiteSpace(_field.AllowKeyField);
+
+        //指定していない役割 (空) は、誰にも許さない
+        string? FlagColumn(string role, string fieldName) => string.IsNullOrWhiteSpace(fieldName) ? null : RoleColumn(role, fieldName);
 
         string RoleColumn(string role, string fieldName)
             => LoginAccountStore.DbColumnOf(_module, fieldName) ?? throw new InvalidOperationException($"ApiAccessStore: '{fieldName}' ({role} of {_field.Name}) is not a DB field of module '{_module.Name}'.");

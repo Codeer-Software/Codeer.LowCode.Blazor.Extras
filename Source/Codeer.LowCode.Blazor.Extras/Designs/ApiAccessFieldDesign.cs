@@ -16,6 +16,8 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
     /// <summary>
     /// 外から (REST API・MCP) のアクセスを、人ごとに許す設定。ログインユーザーのモジュールに置く (1 行 = 1 人)。
     /// 許可は、役割に指定した BooleanField の値で決まる: つなぎ方 (キー・ログイン)、口 (REST・MCP)、書き込み。
+    /// 役割は使うものだけ指定する。指定しない役割は、誰にも許さない (MCP だけを読むだけで使わせるアプリなら、ログインと MCP だけを指定する)。
+    /// つなぎ方と口は 1 つずつ要る。同じ BooleanField を複数の役割に指定してよい (チェック 1 つで、ログインと MCP を一緒に許す)。
     /// 詳細画面では、キー (クライアント ID と秘密) を発行する・秘密を作り直すボタンになる。
     /// 秘密は画面が作り、サーバーへはハッシュだけを通常の保存で送る (発行の直後に 1 回だけ表示する)。
     /// 認可サーバー (Extras.Server の ApiAccessStore) が、このフィールドの列と役割から許可を確かめる。
@@ -33,24 +35,25 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         private const int CodeUnprotected = 3;
         private const int CodeDuplicated = 4;
         private const int CodeNoTable = 5;
+        private const int CodeNoRole = 6;
 
-        /// <summary>キー (クライアント ID と秘密) でのアクセスを許すか (BooleanField)。</summary>
+        /// <summary>キー (クライアント ID と秘密) でのアクセスを許すか (BooleanField)。空なら、キーは誰にも使わせない (クライアント ID と秘密の列も要らない)。</summary>
         [Designer(Index = 1, CandidateType = CandidateType.Field, DisplayName = "$ApiAccessAllowKeyField")]
         public string AllowKeyField { get; set; } = string.Empty;
 
-        /// <summary>ログインして許可するアクセスを許すか (BooleanField)。</summary>
+        /// <summary>ログインして許可するアクセスを許すか (BooleanField)。空なら、誰にも使わせない。</summary>
         [Designer(Index = 2, CandidateType = CandidateType.Field, DisplayName = "$ApiAccessAllowLoginField")]
         public string AllowLoginField { get; set; } = string.Empty;
 
-        /// <summary>REST API へのアクセスを許すか (BooleanField)。</summary>
+        /// <summary>REST API へのアクセスを許すか (BooleanField)。空なら、誰にも使わせない。</summary>
         [Designer(Index = 3, CandidateType = CandidateType.Field, DisplayName = "$ApiAccessAllowRestField")]
         public string AllowRestField { get; set; } = string.Empty;
 
-        /// <summary>MCP へのアクセスを許すか (BooleanField)。</summary>
+        /// <summary>MCP へのアクセスを許すか (BooleanField)。空なら、誰にも使わせない。</summary>
         [Designer(Index = 4, CandidateType = CandidateType.Field, DisplayName = "$ApiAccessAllowMcpField")]
         public string AllowMcpField { get; set; } = string.Empty;
 
-        /// <summary>書き込みを許すか (BooleanField)。オフなら読むだけ。</summary>
+        /// <summary>書き込みを許すか (BooleanField)。オフなら読むだけ。空なら、誰も読むだけ。</summary>
         [Designer(Index = 5, CandidateType = CandidateType.Field, DisplayName = "$ApiAccessAllowWriteField")]
         public string AllowWriteField { get; set; } = string.Empty;
 
@@ -81,6 +84,9 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
         [Designer(Index = 11, DisplayName = "$ApiAccessVariant")]
         public ButtonVariant Variant { get; set; } = ButtonVariant.OutlinePrimary;
 
+        /// <summary>キー (クライアント ID と秘密) を使う設定か。</summary>
+        internal bool UsesKey => !string.IsNullOrWhiteSpace(AllowKeyField);
+
         public override string GetWebComponentTypeFullName() => typeof(ApiAccessFieldComponent).FullName!;
         public override string GetSearchWebComponentTypeFullName() => string.Empty;
         public override string GetSearchControlTypeFullName() => string.Empty;
@@ -105,9 +111,16 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                 (nameof(AllowKeyField), AllowKeyField), (nameof(AllowLoginField), AllowLoginField), (nameof(AllowRestField), AllowRestField),
                 (nameof(AllowMcpField), AllowMcpField), (nameof(AllowWriteField), AllowWriteField),
             };
-            foreach (var (member, value) in flags.Concat([(nameof(ClientIdField), ClientIdField), (nameof(DbColumnSecretHash), DbColumnSecretHash)]))
+            //役割は使うものだけ指定する (指定しない役割は、誰にも許さない)。つなぎ方と口は 1 つずつ要る
+            if (string.IsNullOrWhiteSpace(AllowKeyField) && string.IsNullOrWhiteSpace(AllowLoginField)) Add(CodeNoRole, nameof(AllowLoginField), Properties.Resources.ApiAccessCheck_NoConnection);
+            if (string.IsNullOrWhiteSpace(AllowRestField) && string.IsNullOrWhiteSpace(AllowMcpField)) Add(CodeNoRole, nameof(AllowMcpField), Properties.Resources.ApiAccessCheck_NoResource);
+            //キーを使うなら、クライアント ID と秘密の列が要る
+            if (UsesKey)
             {
-                if (string.IsNullOrWhiteSpace(value)) Add(CodeRequired, member, string.Format(Properties.Resources.ApiAccessCheck_RequiredFormat, member));
+                foreach (var (member, value) in new[] { (nameof(ClientIdField), ClientIdField), (nameof(DbColumnSecretHash), DbColumnSecretHash) })
+                {
+                    if (string.IsNullOrWhiteSpace(value)) Add(CodeRequired, member, string.Format(Properties.Resources.ApiAccessCheck_RequiredFormat, member));
+                }
             }
 
             foreach (var (member, field, type) in flags.Select(e => (e.Item1, e.Item2, typeof(BooleanFieldDesign))).Append((nameof(ClientIdField), ClientIdField, typeof(TextFieldDesign))))
@@ -135,7 +148,8 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
                         if (name != SystemFieldNames.Id && targets.All(e => e.Item2 != name)) targets.Add((nameof(Name), name));
                     }
                 }
-                foreach (var (member, field) in targets)
+                //同じ項目を複数の役割に指定していても、指摘は項目ごとに 1 つ
+                foreach (var (member, field) in targets.DistinctBy(e => e.Item2))
                 {
                     if (!rules.Any(e => e.Targets(field))) Add(CodeUnprotected, member, string.Format(Properties.Resources.ApiAccessCheck_UnprotectedFormat, field));
                 }

@@ -17,6 +17,8 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <TextBlock x:Name="_labelUserModule" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,4"/>
@@ -25,8 +27,17 @@
     <TextBlock x:Name="_labelAdminField" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,4"/>
     <ComboBox x:Name="_comboAdminField" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
 
-    <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button Content="OK" Width="100" Margin="5" IsDefault="True" Click="OkClick"/>
+    <TextBlock x:Name="_labelItems" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,0,4" TextWrapping="Wrap"/>
+    <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Margin="12,0,0,8">
+      <CheckBox x:Name="_checkUseKey" IsChecked="True" Margin="0,3" Checked="ItemChanged" Unchecked="ItemChanged"/>
+      <CheckBox x:Name="_checkUseLogin" IsChecked="True" Margin="0,3" Checked="ItemChanged" Unchecked="ItemChanged"/>
+      <CheckBox x:Name="_checkUseRest" IsChecked="True" Margin="0,3" Checked="ItemChanged" Unchecked="ItemChanged"/>
+      <CheckBox x:Name="_checkUseMcp" IsChecked="True" Margin="0,3" Checked="ItemChanged" Unchecked="ItemChanged"/>
+      <CheckBox x:Name="_checkUseWrite" IsChecked="True" Margin="0,3"/>
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="_buttonOk" Content="OK" Width="100" Margin="5" IsDefault="True" Click="OkClick"/>
       <Button Content="Cancel" Width="100" Margin="5" IsCancel="True"/>
     </StackPanel>
   </Grid>

@@ -221,6 +221,69 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             await AssertCallsAsync((await SucceededAsync(await RefreshAsync(clientId, refresh))).GetProperty("access_token").GetString()!, 200, 200, 200, 200);
         }
 
+        //同じ項目を、つなぎ方と口の両方の役割に指定してもよい (チェック 1 つ)
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        public async Task ログインと口1つだけの設計ではその口を読むだけになる(bool isMcp, bool isSingle)
+        {
+            var (role, flag, column) = isMcp ? ("AllowMcpField", "AllowMcp", "allow_mcp") : ("AllowRestField", "AllowRest", "allow_rest");
+            UseOnly("AllowLoginField", role);
+            if (isSingle) FieldDesign.AllowLoginField = flag;
+            await RemoveKeyAsync();
+            var (allowedUrl, deniedUrl) = isMcp ? (McpUrl, RestUrl) : (RestUrl, McpUrl);
+            Task AssertReadOnlyAsync(string token) => isMcp ? AssertCallsAsync(token, 401, 401, 200, 403) : AssertCallsAsync(token, 200, 403, 401, 401);
+
+            //チェックの無い人は許可できない。役割に指定していない列がオンでも同じ
+            string[] needed = isSingle ? [column] : [column, "allow_login"];
+            string[] unused = new[] { "allow_key", "allow_login", "allow_rest", "allow_mcp", "allow_write" }.Except(needed).ToArray();
+            await AllowAsync("3", unused);
+            AssertRedirectedWith(await OpenConsentAsync(), "access_denied");
+
+            //チェックのある人は、その口を読める。ほかの口と書き込みは、列がオンでも使えない
+            foreach (var columns in new[] { needed, [.. needed, .. unused] })
+            {
+                await AllowAsync("3", columns);
+                Assert.That(await ConsentScopeCountAsync(await OpenConsentAsync(scope: "data.read data.write")), Is.EqualTo(1));
+                AssertRedirectedWith(await OpenConsentAsync(scope: "data.write"), "invalid_scope");
+                AssertRedirectedWith(await OpenConsentAsync(resource: deniedUrl), "access_denied");
+                await AssertReadOnlyAsync((await GetTokensAsync("3", allowedUrl, scope: null)).AccessToken);
+            }
+
+            var clientId = await RegisterAsync();
+            await SendAsync(HttpMethod.Get, "test-login?user=3");
+            var (verifier, challenge) = Pkce();
+            var token = await SucceededAsync(await CodeTokenAsync(clientId, await AuthorizeAsync(clientId, challenge, scope: null), verifier));
+            _cookie = null;
+            Assert.That(Scopes(token), Is.EquivalentTo(new[] { "data.read", "offline_access" }));
+            var access = token.GetProperty("access_token").GetString()!;
+            await AssertReadOnlyAsync(access);
+            var refreshed = await SucceededAsync(await RefreshAsync(clientId, token.GetProperty("refresh_token").GetString()!));
+            await AssertReadOnlyAsync(refreshed.GetProperty("access_token").GetString()!);
+
+            //チェックを外すと、すぐに使えなくなる
+            await AllowAsync("3", unused);
+            await AssertCallsAsync(access, 401, 401, 401, 401);
+        }
+
+        [Test]
+        public async Task 使う役割を後から減らすと発行済みのトークンにも効く()
+        {
+            await AllowAsync("3", "allow_key", "allow_login", "allow_rest", "allow_mcp", "allow_write");
+            var (clientId, access, refresh) = await GetTokensAsync("3", scope: null);
+            await AssertCallsAsync(access, 200, 200, 200, 200);
+            FieldDesign.AllowWriteField = "";
+            await AssertCallsAsync(access, 200, 403, 200, 403);
+            FieldDesign.AllowRestField = "";
+            await AssertCallsAsync(access, 401, 401, 200, 403);
+            //キーだけの設計では、ログインの流れは使えない
+            FieldDesign.AllowLoginField = "";
+            await AssertCallsAsync(access, 401, 401, 401, 401);
+            await AssertErrorAsync(await RefreshAsync(clientId, refresh), "invalid_grant");
+            AssertRedirectedWith(await OpenConsentAsync(), "access_denied");
+        }
+
         async Task AssertSettingsClientsWorkAsync()
         {
             await AssertCallsAsync(await AccessTokenAsync("settings-writer", SettingsSecret), 200, 200, 200, 200);
@@ -245,7 +308,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
 
         [TestCase("別のモジュール", "must be placed in the login user module")]
         [TestCase("二つ", "only one ApiAccessField")]
-        [TestCase("役割が空", "is not a DB field of module")]
+        [TestCase("役割の項目が無い", "is not a DB field of module")]
         [TestCase("秘密の列が空", "DbColumnSecretHash")]
         public async Task デザインの誤りではキーとログインの経路だけが失敗し設定で登録したクライアントは動く(string mistake, string message)
         {
@@ -266,7 +329,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
                     other.Fields.Add(CreateField());
                     _design.AddModule(other);
                     break;
-                case "役割が空": FieldDesign.AllowMcpField = ""; break;
+                case "役割の項目が無い": FieldDesign.AllowMcpField = "Nothing"; break;
                 default: FieldDesign.DbColumnSecretHash = ""; break;
             }
 

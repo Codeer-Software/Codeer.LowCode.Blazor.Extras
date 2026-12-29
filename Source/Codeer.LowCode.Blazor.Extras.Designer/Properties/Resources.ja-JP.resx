@@ -150,6 +150,24 @@
   <data name="SetupApiAccessAdminField" xml:space="preserve">
     <value>許可を書き換えてよい人 (管理者) を表すフィールド</value>
   </data>
+  <data name="SetupApiAccessItems" xml:space="preserve">
+    <value>人ごとに許可するもの (チェックしないものは、誰にも使わせない)</value>
+  </data>
+  <data name="SetupApiAccessUseKey" xml:space="preserve">
+    <value>キー (クライアント ID と秘密) でのアクセス</value>
+  </data>
+  <data name="SetupApiAccessUseLogin" xml:space="preserve">
+    <value>ログインでのアクセス</value>
+  </data>
+  <data name="SetupApiAccessUseRest" xml:space="preserve">
+    <value>REST API</value>
+  </data>
+  <data name="SetupApiAccessUseMcp" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="SetupApiAccessUseWrite" xml:space="preserve">
+    <value>書き込み (チェックしなければ読むだけ)</value>
+  </data>
   <data name="SetupApiAccessNoAdminField" xml:space="preserve">
     <value>(後で決める: 誰も書き換えられない)</value>
   </data>

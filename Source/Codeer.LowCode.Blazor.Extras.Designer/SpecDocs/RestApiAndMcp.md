@@ -38,6 +38,8 @@
 | MCP アクセスを許可 | MCP を使える |
 | 書き込みを許可 | 読み書きできる。オフなら読むだけ |
 
+- 使うものだけを置く。ApiAccessField で指定していない役割は、誰にも許さない (書き込みを指定しなければ、誰も読むだけ)。つなぎ方と口は 1 つずつ要る
+- 同じチェックを複数の役割に指定してよい (ログインと MCP をチェック 1 つで許す)
 - つなぐには、つなぎ方 (キー・ログイン) と口 (REST・MCP) の両方のチェックが要る。どれも入っていない人は、外からはつなげない
 - キーは、その行の人の権限で動く。1 人に 1 つ。人がログインしない相手には、その連携のためのユーザーを作ってキーを発行する
 - チェックを外すと、発行済みのトークンにも次の要求から効く
@@ -54,17 +56,19 @@
 
 1. ログインユーザーのモジュールに、許可の項目を足す
    - デザイナ: メニュー Tools > API アクセス許可のセットアップ
-   - CLI (headless): `"<デザイナexeのパス>" api-access-setup "<projectDir>" [--admin-field <管理者を表す BooleanField>] [--ddl-out "<path.sql>"]`
+   - CLI (headless): `"<デザイナexeのパス>" api-access-setup "<projectDir>" [--admin-field <管理者を表す BooleanField>] [--items key,login,rest,mcp,write] [--ddl-out "<path.sql>"]`
+   - `--items` で、人ごとに許可するものを選ぶ (省くと全部)。選ばなかったものは項目を作らず、誰にも使わせない。つなぎ方 (`key`・`login`) と口 (`rest`・`mcp`) は 1 つずつ要る
+   - 例: MCP を読むだけで使わせるアプリは `--items login,mcp`。足すチェックは `AllowMcp` の 1 つだけになる
    - 足す先は、アプリ設定 (app.clprj) のログインユーザーのモジュール (`CurrentUserModuleDesignName`)。選べない。未設定ならエラーになるので、先に設定する
 2. **DDL は自動実行されない**。`--ddl-out` に書き出し、`sql` CLI で流してユーザーの表に列を足す
-3. 許可を書ける人を管理者だけに絞る (足された PermissionField `ApiAccessPermission` の書き込み条件。対象は、許可の項目 5 つと `ApiClientId`・`ApiAccess`、`--admin-field` で指定したフィールド)。
+3. 許可を書ける人を管理者だけに絞る (足された PermissionField `ApiAccessPermission` の書き込み条件。対象は、足された許可の項目と `ApiClientId` (キーを選んだとき)・`ApiAccess`、`--admin-field` で指定したフィールド)。
    `--admin-field` を指定すれば条件が入る。省いたときは誰も書き換えられない状態なので、管理者だけが満たす条件を入れる。
    **条件は、操作する人の項目 (`CurrentUser.〜`) だけで書く**。行の値を見る条件 (`CurrentUser` を付けない `IsAdmin.Value == true` や、行の条件を Or で混ぜたもの) は守りにならず、デザインチェックのエラーになる。新しい行では素通しになるので、許可を付けたユーザーを追加できる。「その行が管理者か」という意味にもなり、管理者の行の許可とキーを誰でも書ける。
    **書き込み条件が見る項目 (管理者の印) も、同じ条件で守る**。守らないと、本人が自分を管理者にしてから許可を出せる。セットアップは指定したフィールドを対象に入れる。条件を自分で書くときは、条件が見る項目も対象に足す (守られていなければ designcheck のエラーになる)。
    本人が自分の行 (名前・パスワードなど) を編集できる設計のままでよい。**ほかの人の行を書けるのは管理者だけにする** (パスワードやログイン名を書き換えると、その人としてログインできる)。
    designcheck が見ないもの (リンク先の役割・同じ表を見る別のモジュールなど) は ApiAccessField の仕様を見る。
    **許可を書ける人は、ほかの人のキーを発行して、その人として動ける**
-4. ユーザーの詳細のレイアウトに、許可の項目 (`AllowApiKey`・`AllowApiLogin`・`AllowRestApi`・`AllowMcp`・`AllowApiWrite`) を置く。キーを使うなら `ApiClientId` と `ApiAccess` (キーを発行するボタン) も置く。セットアップはレイアウトに触らない
+4. ユーザーの詳細のレイアウトに、足された許可の項目 (全部なら `AllowApiKey`・`AllowApiLogin`・`AllowRestApi`・`AllowMcp`・`AllowApiWrite`) を置く。キーを使うなら `ApiClientId` と `ApiAccess` (キーを発行するボタン) も置く。セットアップはレイアウトに触らない
 5. `designcheck` を実行する
 6. 口の有効化をユーザーに伝える (上の分担)
 

@@ -44,16 +44,27 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             SaveModule(user);
         }
 
-        SetupResult Run(DataSourceType type = DataSourceType.SQLite, List<DbTableDefinition>? existingTables = null, string adminField = "IsAdmin")
-            => ApiAccessSetupService.Run(Load(), ProjectDir, new ApiAccessSetupOptions { AdminField = adminField }, type, existingTables);
+        SetupResult Run(DataSourceType type = DataSourceType.SQLite, List<DbTableDefinition>? existingTables = null, string adminField = "IsAdmin", string? items = null)
+        {
+            var options = new ApiAccessSetupOptions { AdminField = adminField };
+            if (items != null)
+            {
+                var names = items.Split(',');
+                (options.UseKey, options.UseLogin, options.UseRest, options.UseMcp, options.UseWrite)
+                    = (names.Contains("key"), names.Contains("login"), names.Contains("rest"), names.Contains("mcp"), names.Contains("write"));
+            }
+            return ApiAccessSetupService.Run(Load(), ProjectDir, options, type, existingTables);
+        }
+
+        static string[] RolesOf(ApiAccessFieldDesign field) => [field.AllowKeyField, field.AllowLoginField, field.AllowRestField, field.AllowMcpField, field.AllowWriteField];
 
         Dictionary<string, string> ReadFiles()
             => Directory.GetFiles(ProjectDir, "*", SearchOption.AllDirectories).ToDictionary(e => Path.GetRelativePath(ProjectDir, e), e => Convert.ToBase64String(File.ReadAllBytes(e)));
 
-        void AssertFailsWithoutWriting(string message, DataSourceType type = DataSourceType.SQLite, string adminField = "IsAdmin")
+        void AssertFailsWithoutWriting(string message, DataSourceType type = DataSourceType.SQLite, string adminField = "IsAdmin", string? items = null)
         {
             var before = ReadFiles();
-            var e = Assert.Throws<InvalidOperationException>(() => Run(type, adminField: adminField))!;
+            var e = Assert.Throws<InvalidOperationException>(() => Run(type, adminField: adminField, items: items))!;
             Assert.That(e.Message, Does.Contain(message));
             Assert.That(ReadFiles(), Is.EqualTo(before));
         }
@@ -150,6 +161,91 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             Assert.That(CheckAddedFields(), Is.Empty);
         }
 
+        //flags = 足すチェック、roles = 役割 (キー,ログイン,REST,MCP,書き込み) に指定する項目
+        [TestCase("key,login,rest,mcp,write", "AllowApiKey,AllowApiLogin,AllowRestApi,AllowMcp,AllowApiWrite", "AllowApiKey,AllowApiLogin,AllowRestApi,AllowMcp,AllowApiWrite")]
+        [TestCase("key,login,mcp,write", "AllowApiKey,AllowApiLogin,AllowMcp,AllowApiWrite", "AllowApiKey,AllowApiLogin,,AllowMcp,AllowApiWrite")]
+        [TestCase("key,login,rest,mcp", "AllowApiKey,AllowApiLogin,AllowRestApi,AllowMcp", "AllowApiKey,AllowApiLogin,AllowRestApi,AllowMcp,")]
+        [TestCase("login,rest,mcp,write", "AllowApiLogin,AllowRestApi,AllowMcp,AllowApiWrite", ",AllowApiLogin,AllowRestApi,AllowMcp,AllowApiWrite")]
+        [TestCase("key,rest,mcp", "AllowApiKey,AllowRestApi,AllowMcp", "AllowApiKey,,AllowRestApi,AllowMcp,")]
+        //つなぎ方も口も 1 つずつなら、チェックは口の 1 つだけ
+        [TestCase("login,mcp", "AllowMcp", ",AllowMcp,,AllowMcp,")]
+        [TestCase("login,mcp,write", "AllowMcp,AllowApiWrite", ",AllowMcp,,AllowMcp,AllowApiWrite")]
+        [TestCase("login,rest", "AllowRestApi", ",AllowRestApi,AllowRestApi,,")]
+        [TestCase("key,rest", "AllowRestApi", "AllowRestApi,,AllowRestApi,,")]
+        [TestCase("key,mcp,write", "AllowMcp,AllowApiWrite", "AllowMcp,,,AllowMcp,AllowApiWrite")]
+        public void 選んだ許可だけを足す(string items, string flags, string roles)
+        {
+            CreateFixtureWithAdmin();
+            var before = Load().Modules.Find("Member")!.Fields.Select(e => e.Name).ToList();
+            var result = Run(items: items);
+            var module = Load().Modules.Find("Member")!;
+            var usesKey = items.Contains("key");
+            string[] names = [.. flags.Split(','), .. usesKey ? new[] { "ApiClientId" } : [], "ApiAccess"];
+            Assert.That(module.Fields.Select(e => e.Name), Is.EqualTo(before.Concat(names).Append("ApiAccessPermission")));
+
+            var field = module.Fields.OfType<ApiAccessFieldDesign>().Single();
+            Assert.That(RolesOf(field), Is.EqualTo(roles.Split(',')));
+            Assert.That((field.ClientIdField, field.DbColumnSecretHash), Is.EqualTo(usesKey ? ("ApiClientId", "api_secret_hash") : ("", "")));
+            Assert.That(module.Fields.OfType<PermissionFieldDesign>().Single().TargetFields, Is.EquivalentTo(names.Append("IsAdmin")));
+
+            var ddl = flags.Split(',').Select(e => $"ALTER TABLE app_users ADD COLUMN {FlagColumns[Array.IndexOf(Flags, e)]} BOOLEAN;").ToList();
+            if (usesKey) ddl.AddRange(["ALTER TABLE app_users ADD COLUMN api_client_id TEXT;", "ALTER TABLE app_users ADD COLUMN api_secret_hash TEXT;", "CREATE UNIQUE INDEX ux_app_users_api_client_id ON app_users (api_client_id);"]);
+            Assert.That(result.Ddl, Is.EqualTo(ddl));
+
+            //案内に、足していない項目を出さない
+            var notes = string.Join("\n", result.Notes);
+            foreach (var name in Flags.Append("ApiClientId")) Assert.That(notes.Contains(name), Is.EqualTo(names.Contains(name)), name);
+
+            Assert.That(CheckAddedFields(), Is.Empty);
+        }
+
+        [TestCase("rest,mcp,write", "Select the access with a key")]
+        [TestCase("key,login,write", "Select REST API or MCP")]
+        [TestCase("", "Select the access with a key")]
+        public void つなぎ方か口を1つも選ばなければ何も書かず例外(string items, string message)
+        {
+            CreateFixtureWithAdmin();
+            AssertFailsWithoutWriting(message, items: items);
+        }
+
+        //CLI の verb と同じ入口
+        static int RunCli(params string[] args)
+            => (int)typeof(SetupCli).GetMethod("RunApiAccess", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [args])!;
+
+        [TestCase(null, "AllowApiKey,AllowApiLogin,AllowRestApi,AllowMcp,AllowApiWrite")]
+        [TestCase("login,mcp", ",AllowMcp,,AllowMcp,")]
+        [TestCase("key, rest, mcp", "AllowApiKey,,AllowRestApi,AllowMcp,")]
+        public void CLIのitemsで足す許可を選べる(string? items, string roles)
+        {
+            CreateFixtureWithAdmin();
+            var ddl = Path.Combine(ProjectDir, "out.sql");
+            string[] args = ["api-access-setup", ProjectDir, "--admin-field", "IsAdmin", .. items == null ? Array.Empty<string>() : ["--items", items], "--ddl-out", ddl];
+            Assert.That(RunCli(args), Is.EqualTo(0));
+            Assert.That(RolesOf(Load().Modules.Find("Member")!.Fields.OfType<ApiAccessFieldDesign>().Single()), Is.EqualTo(roles.Split(',')));
+            Assert.That(File.ReadAllText(ddl).Contains("api_client_id"), Is.EqualTo(items?.Contains("key") != false));
+        }
+
+        [TestCase("login,mpc")]
+        [TestCase("login,MCP")]
+        public void CLIのitemsに知らない名前があれば何も書かず終了コード2(string items)
+        {
+            CreateFixtureWithAdmin();
+            var before = ReadFiles();
+            Assert.That(RunCli("api-access-setup", ProjectDir, "--items", items), Is.EqualTo(2));
+            Assert.That(ReadFiles(), Is.EqualTo(before));
+        }
+
+        //絞るつもりの書き忘れで、全部を足さない
+        [TestCase("--items", "--admin-field", "IsAdmin")]
+        [TestCase("--admin-field", "IsAdmin", "--items")]
+        public void CLIのitemsに値が無ければ何も書かず終了コード2(params string[] args)
+        {
+            CreateFixtureWithAdmin();
+            var before = ReadFiles();
+            Assert.That(RunCli(["api-access-setup", ProjectDir, .. args]), Is.EqualTo(2));
+            Assert.That(ReadFiles(), Is.EqualTo(before));
+        }
+
         [TestCase("{}", "is not set")]
         [TestCase("""{ "CurrentUserModuleDesignName": "Nothing" }""", "does not exist")]
         public void ログインユーザーのモジュールが決まっていなければ何も書かず例外(string appSettings, string message)
@@ -224,6 +320,14 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             var module = Load().Modules.Find("Member")!;
             Assert.That(module.Fields.OfType<DbValueFieldDesignBase>().Where(e => AddedFields.Contains(e.Name)).Select(e => e.DbColumn), Is.EqualTo(FlagColumns.Append("api_client_id").Select(Name)));
             Assert.That(module.Fields.OfType<ApiAccessFieldDesign>().Single().DbColumnSecretHash, Is.EqualTo(Name("api_secret_hash")));
+        }
+
+        [Test]
+        public void Oracleでもキーを使わなければチェックの列だけを足す()
+        {
+            CreateFixtureWithAdmin();
+            Assert.That(Run(DataSourceType.Oracle, items: "login,mcp").Ddl, Is.EqualTo(new[] { "ALTER TABLE app_users ADD (ALLOW_MCP NUMBER(1));" }));
+            Assert.That(Load().Modules.Find("Member")!.Fields.OfType<ApiAccessFieldDesign>().Single().DbColumnSecretHash, Is.Empty);
         }
 
         [TestCase(DataSourceType.PostgreSQL, "")]
@@ -336,6 +440,30 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
             {
                 try { await RunAsync($"DROP TABLE {table}"); } catch { }
             }
+        }
+
+        [Test]
+        public async Task チェック1つの設計と足した列で許可を読める()
+        {
+            CreateFixtureWithAdmin();
+            var setup = Run(items: "login,mcp");
+            var design = Load();
+            DbAccessor.ClearTableDefinitionCache();
+            await using var db = new DbAccessor([new DataSource { Name = "Main", DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={Path.Combine(ProjectDir, "test.db")};Pooling=False" }]);
+            string[] statements =
+            [
+                "CREATE TABLE app_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, is_admin BOOLEAN)",
+                "INSERT INTO app_users (name) VALUES ('taro'), ('jiro')", .. setup.Ddl, "UPDATE app_users SET allow_mcp = 1 WHERE id = 1",
+            ];
+            foreach (var sql in statements) await db.ExecuteAsync("Main", sql, new());
+
+            var store = ApiAccessStore.Create(design, db)!;
+            foreach (var (id, allowed) in new[] { ("1", true), ("2", false) })
+            {
+                var access = (await store.FindByUserIdAsync(id))!;
+                Assert.That((access.AllowKey, access.AllowLogin, access.AllowRest, access.AllowMcp, access.AllowWrite), Is.EqualTo((false, allowed, false, allowed, false)));
+            }
+            Assert.That(await store.FindByClientIdAsync("cli_" + new string('0', 32)), Is.Null);
         }
 
         [Test]

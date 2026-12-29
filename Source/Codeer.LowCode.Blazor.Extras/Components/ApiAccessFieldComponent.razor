@@ -7,9 +7,9 @@
 @inherits FieldComponentBase<ApiAccessField>
 @inject NavigationManager NavigationManager
 
-@* 一覧や表示専用の画面では何も出さない (ID は TextField が出す)。デザインモードでは形だけ出す (押せない) *@
+@* 一覧や表示専用の画面・キーを使わない設定では何も出さない (ID は TextField が出す)。デザインモードでは形だけ出す (押せない) *@
 <div style="@Field.GetOwnStyleString()" data-system="api-access">
-  @if (IsDesignMode || Field.CanIssue) {
+  @if (IsDesignMode && (Field.Design.UsesKey || string.IsNullOrWhiteSpace(Field.Design.AllowLoginField)) || Field.CanIssue) {
     <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || Field.IsBusy)" @onclick="@(async () => await Field.IssueAsync())" data-system="api-access-issue">
       @(Field.HasClientId ? Field.Design.ReissueText : Field.Design.IssueText)
     </button>

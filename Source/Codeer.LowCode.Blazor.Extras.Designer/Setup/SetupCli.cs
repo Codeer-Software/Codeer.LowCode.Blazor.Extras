@@ -40,7 +40,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
     ///    データソースは対象モジュールと同じ。画面への配置はデザイナで行う)
     ///
     /// api-access-setup:
-    ///   &lt;designer.exe&gt; api-access-setup "&lt;projectDir&gt;" [--admin-field <管理者を表す BooleanField>] [--ddl-out "&lt;path.sql&gt;"]
+    ///   &lt;designer.exe&gt; api-access-setup "&lt;projectDir&gt;" [--admin-field <管理者を表す BooleanField>] [--items key,login,rest,mcp,write] [--ddl-out "&lt;path.sql&gt;"]
     ///   (外からのアクセス (REST API・MCP) を人ごとに許す項目を、アプリ設定のログインユーザーのモジュールに足し、列を足す DDL を生成するだけ (未設定ならエラー)。
     ///    --admin-field を省くと、項目の権限の書き込み条件を設定し直すまで誰も許可を書き換えられない)
     ///
@@ -206,7 +206,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         {
             if (args.Length < 2)
             {
-                Console.Error.WriteLine($"usage: {ApiAccessVerb} \"<projectDir>\" [--admin-field <BooleanField>] [--ddl-out <path.sql>]");
+                Console.Error.WriteLine($"usage: {ApiAccessVerb} \"<projectDir>\" [--admin-field <BooleanField>] [--items key,login,rest,mcp,write] [--ddl-out <path.sql>]");
                 return 2;
             }
             var projectDir = Path.GetFullPath(args[1]);
@@ -217,6 +217,27 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             var (_, dataSourceType) = ResolveDataSource(projectDir, userModule.DataSourceName);
 
             var options = new ApiAccessSetupOptions { AdminField = named.GetValueOrDefault("--admin-field", string.Empty) };
+            //人ごとに許可するもの (省略したら全部)。選ばなかったものは、誰にも使わせない
+            if (args.Contains("--items") && !named.ContainsKey("--items"))
+            {
+                Console.Error.WriteLine("--items: no value (key, login, rest, mcp, write)");
+                return 2;
+            }
+            if (named.TryGetValue("--items", out var itemsText))
+            {
+                var items = itemsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var unknown = items.Except(["key", "login", "rest", "mcp", "write"]).ToList();
+                if (unknown.Count != 0)
+                {
+                    Console.Error.WriteLine($"--items: unknown item(s): {string.Join(", ", unknown)} (key, login, rest, mcp, write)");
+                    return 2;
+                }
+                options.UseKey = items.Contains("key");
+                options.UseLogin = items.Contains("login");
+                options.UseRest = items.Contains("rest");
+                options.UseMcp = items.Contains("mcp");
+                options.UseWrite = items.Contains("write");
+            }
             var result = ApiAccessSetupService.Run(designData, projectDir, options, dataSourceType);
             return Report(result, named.GetValueOrDefault("--ddl-out"));
         }

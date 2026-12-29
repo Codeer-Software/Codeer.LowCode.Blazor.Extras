@@ -150,6 +150,24 @@
   <data name="SetupApiAccessAdminField" xml:space="preserve">
     <value>Field that marks who may change the access (administrators)</value>
   </data>
+  <data name="SetupApiAccessItems" xml:space="preserve">
+    <value>Access to grant per user (unchecked items are allowed to nobody)</value>
+  </data>
+  <data name="SetupApiAccessUseKey" xml:space="preserve">
+    <value>Access with a key (client ID and secret)</value>
+  </data>
+  <data name="SetupApiAccessUseLogin" xml:space="preserve">
+    <value>Access by signing in</value>
+  </data>
+  <data name="SetupApiAccessUseRest" xml:space="preserve">
+    <value>REST API</value>
+  </data>
+  <data name="SetupApiAccessUseMcp" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="SetupApiAccessUseWrite" xml:space="preserve">
+    <value>Writing (unchecked: read only)</value>
+  </data>
   <data name="SetupApiAccessNoAdminField" xml:space="preserve">
     <value>(Decide later: nobody can change it)</value>
   </data>

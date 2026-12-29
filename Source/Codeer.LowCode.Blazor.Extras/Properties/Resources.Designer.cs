@@ -5944,7 +5944,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Field that allows access with a key (required) に類似しているローカライズされた文字列を検索します。
+        ///   Field that allows access with a key に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessAllowKeyField {
             get {
@@ -5953,7 +5953,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Field that allows access by signing in (required) に類似しているローカライズされた文字列を検索します。
+        ///   Field that allows access by signing in に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessAllowLoginField {
             get {
@@ -5962,7 +5962,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Field that allows REST access (required) に類似しているローカライズされた文字列を検索します。
+        ///   Field that allows REST access に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessAllowRestField {
             get {
@@ -5971,7 +5971,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Field that allows MCP access (required) に類似しているローカライズされた文字列を検索します。
+        ///   Field that allows MCP access に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessAllowMcpField {
             get {
@@ -5998,7 +5998,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Allow Write Field (required) に類似しているローカライズされた文字列を検索します。
+        ///   Allow Write Field に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessAllowWriteField {
             get {
@@ -6007,7 +6007,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Client ID Field (required) に類似しているローカライズされた文字列を検索します。
+        ///   Client ID Field に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessClientIdField {
             get {
@@ -6016,7 +6016,7 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
-        ///   Secret Hash Column (required) に類似しているローカライズされた文字列を検索します。
+        ///   Secret Hash Column に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string ApiAccessDbColumnSecretHash {
             get {
@@ -6165,6 +6165,24 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         internal static string ApiAccessCheck_RequiredFormat {
             get {
                 return ResourceManager.GetString("ApiAccessCheck_RequiredFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Set AllowKeyField or AllowLoginField of the ApiAccessField (a role left empty is allowed to nobody). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiAccessCheck_NoConnection {
+            get {
+                return ResourceManager.GetString("ApiAccessCheck_NoConnection", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Set AllowRestField or AllowMcpField of the ApiAccessField (a role left empty is allowed to nobody). に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string ApiAccessCheck_NoResource {
+            get {
+                return ResourceManager.GetString("ApiAccessCheck_NoResource", resourceCulture);
             }
         }
         

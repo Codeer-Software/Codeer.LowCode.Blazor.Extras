@@ -61,9 +61,9 @@ namespace Codeer.LowCode.Blazor.Extras.Fields
         [ScriptHide]
         public bool IsBusy { get; private set; }
 
-        /// <summary>発行・作り直しができる画面か (編集できる詳細画面だけ)。</summary>
+        /// <summary>発行・作り直しができる画面か (キーを使う設定の、編集できる詳細画面だけ)。</summary>
         [ScriptHide]
-        public bool CanIssue => ClientIdField != null && Module?.ModuleLayoutType == Repository.Design.ModuleLayoutType.Detail && IsEnabled && !IsViewOnly;
+        public bool CanIssue => Design.UsesKey && ClientIdField != null && Module?.ModuleLayoutType == Repository.Design.ModuleLayoutType.Detail && IsEnabled && !IsViewOnly;
 
         /// <summary>発行済みか。新規の行に入っている ID は、ほかの行を写したものなので使わない。</summary>
         internal bool HasClientId => Module?.IsNewData == false && !string.IsNullOrEmpty(ClientIdField?.Value);

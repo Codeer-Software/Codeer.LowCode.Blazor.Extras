@@ -86,6 +86,11 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 | 書き込みを許可 | 読み書きできる (`data.read` と `data.write`)。オフなら読むだけ (`data.read`) |
 
 つなぐには、つなぎ方 (キー・ログイン) と口 (REST・MCP) の両方のチェックが要る。どのチェックも入っていない人は、外からはつなげない。
+
+アプリに置くのは、使うチェックだけでよい。ApiAccessField で指定していない役割は、誰にも許さない (書き込みを指定しなければ、誰も読むだけ)。
+つなぎ方と口は 1 つずつ要る (無ければデザインチェックのエラー)。同じチェックを複数の役割に指定してもよい。
+例: MCP を読むだけで使わせるアプリは、ログインと MCP の役割に同じチェックを指定する。人ごとに見るチェックは 1 つになる。
+
 チェックは入口を開くだけで、読み書きできるモジュール・行・項目は画面と同じ権限で決まる。
 
 ### つなぎ方との関係
@@ -122,7 +127,7 @@ app.MapPost("/api/v1/records", /* ... */).RequireAuthorization(OAuthServer.Write
 
 **許可の項目を本人が書き換えられると、自分に許可を出せる。** 許可のチェックとキーの発行は、管理者だけができるようにする。
 
-- セットアップが足す PermissionField (`ApiAccessPermission`) の書き込み条件で絞る。対象は、許可の項目 5 つ・クライアント ID・ApiAccessField (キーの発行)
+- セットアップが足す PermissionField (`ApiAccessPermission`) の書き込み条件で絞る。対象は、足した許可の項目・クライアント ID (キーを使うとき)・ApiAccessField (キーの発行)
 - **条件は、操作する人の項目 (`CurrentUser.〜`) だけで書く。** 行の値を見る条件 (`CurrentUser` を付けない `IsAdmin.Value == true` や、行の条件を Or で混ぜたもの) は守りにならず、デザインチェックのエラーになる。新しい行では素通しになるので、許可を付けたユーザーを追加できる。「その行が管理者か」という意味にもなり、管理者の行の許可とキーを誰でも書ける
 - 守るのはこの項目だけなので、本人が自分の行の名前やパスワードなどを編集できる設計のまま使える
 - **ほかの人の行を書けるのは管理者だけにする。** モジュールの行の書き込み条件 (DataWriteCondition) などで、一般の利用者が書けるのは自分の行だけにする。
@@ -152,7 +157,9 @@ ApiAccessField をデザインに置いていないアプリと、`AddOAuthServe
 ### 準備 (アプリを作る人が一度だけ)
 
 1. デザイナの **Tools > API アクセス許可のセットアップ** で、ログインユーザーのモジュールに許可の項目を足す
-   (CLI は `api-access-setup`。足すものは [ApiAccessField](../Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiAccessFieldDesign.md)の仕様にある)。DDL を実行して、ユーザーの表に列を足す
+   (CLI は `api-access-setup`。足すものは [ApiAccessField](../Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiAccessFieldDesign.md)の仕様にある)。DDL を実行して、ユーザーの表に列を足す。
+   足す許可は選べる (画面のチェックか、CLI の `--items key,login,rest,mcp,write`。既定は全部)。キーを発行するなら `key` を入れる。
+   ログインだけで使わせるアプリでは、クライアント ID と秘密の列は要らない (MCP を読むだけなら `--items login,mcp` = チェック 1 つ)
 2. 許可を書ける人を決める。`ApiAccessPermission` の書き込み条件を、管理者だけが満たす条件にする ([許可の項目を守る](#許可の項目を守る))
 3. ユーザーの詳細のレイアウトに、許可のチェック・クライアント ID・ApiAccessField (キーを発行するボタン) を置く
 4. `AddOAuthServer` に `ApiAccessStore` を渡し ([結線](#結線))、使う口 (レコード API・MCP) を有効にする

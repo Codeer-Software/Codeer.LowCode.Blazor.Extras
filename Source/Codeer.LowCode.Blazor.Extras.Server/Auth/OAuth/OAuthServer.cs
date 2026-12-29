@@ -240,7 +240,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 
             var methods = new List<string>();
             if (state.CanRegisterClients) methods.Add(ClientAuthenticationMethods.None);
-            var usesKeys = state.UsesApiAccess(Http(context.Transaction));
+            var usesKeys = state.UsesApiKeys(Http(context.Transaction));
             if (!usesKeys && !state.Clients.Any(c => c.ActsAsUser)) context.GrantTypes.Remove(GrantTypes.ClientCredentials);
             if (usesKeys || state.Clients.Any(c => c.HasSecrets)) methods.AddRange([ClientAuthenticationMethods.ClientSecretBasic, ClientAuthenticationMethods.ClientSecretPost]);
             var useKeys = state.Clients.Any(c => c.Keys.Count != 0);
@@ -602,8 +602,8 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             return !string.IsNullOrEmpty(userId) && await store.FindByUserIdAsync(userId) is { AllowLogin: true } access ? OAuthGrant.Of(access) : null;
         }
 
-        /// <summary>人ごとの許可を使うアプリか (デザインに置いてあるか)。使うアプリでは、画面で発行したキーを受ける。</summary>
-        public bool UsesApiAccess(HttpContext http) => _apiAccess?.Invoke(http) != null;
+        /// <summary>画面で発行したキーを受けるアプリか (人ごとの許可をデザインに置いてあり、キーを使う設定)。</summary>
+        public bool UsesApiKeys(HttpContext http) => _apiAccess?.Invoke(http)?.UsesKey == true;
 
         /// <summary>クライアント ID のクライアント。前もって登録したもの (設定・画面で発行したキー) か、自分で登録したもの。無ければ null。</summary>
         public async Task<OAuthClient?> FindClientAsync(HttpContext http, string? clientId)

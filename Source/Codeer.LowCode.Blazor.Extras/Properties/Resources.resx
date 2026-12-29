@@ -2550,13 +2550,13 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
     <value>API access</value>
   </data>
   <data name="ApiAccessAllowWriteField" xml:space="preserve">
-    <value>Allow Write Field (required)</value>
+    <value>Allow Write Field</value>
   </data>
   <data name="ApiAccessClientIdField" xml:space="preserve">
-    <value>Client ID Field (required)</value>
+    <value>Client ID Field</value>
   </data>
   <data name="ApiAccessDbColumnSecretHash" xml:space="preserve">
-    <value>Secret Hash Column (required)</value>
+    <value>Secret Hash Column</value>
   </data>
   <data name="ApiAccessIssueText" xml:space="preserve">
     <value>Issue Button Text</value>
@@ -2606,6 +2606,12 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
   <data name="ApiAccessCheck_RequiredFormat" xml:space="preserve">
     <value>Set '{0}' of the ApiAccessField.</value>
   </data>
+  <data name="ApiAccessCheck_NoConnection" xml:space="preserve">
+    <value>Set AllowKeyField or AllowLoginField of the ApiAccessField (a role left empty is allowed to nobody).</value>
+  </data>
+  <data name="ApiAccessCheck_NoResource" xml:space="preserve">
+    <value>Set AllowRestField or AllowMcpField of the ApiAccessField (a role left empty is allowed to nobody).</value>
+  </data>
   <data name="ApiAccessCheck_DuplicatedFormat" xml:space="preserve">
     <value>Only one ApiAccessField can be placed in the application ({0}).</value>
   </data>
@@ -2613,16 +2619,16 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
     <value>Place the ApiAccessField in a module that has a database table (query modules are not supported).</value>
   </data>
   <data name="ApiAccessAllowKeyField" xml:space="preserve">
-    <value>Field that allows access with a key (required)</value>
+    <value>Field that allows access with a key</value>
   </data>
   <data name="ApiAccessAllowLoginField" xml:space="preserve">
-    <value>Field that allows access by signing in (required)</value>
+    <value>Field that allows access by signing in</value>
   </data>
   <data name="ApiAccessAllowRestField" xml:space="preserve">
-    <value>Field that allows REST access (required)</value>
+    <value>Field that allows REST access</value>
   </data>
   <data name="ApiAccessAllowMcpField" xml:space="preserve">
-    <value>Field that allows MCP access (required)</value>
+    <value>Field that allows MCP access</value>
   </data>
   <data name="ApiAccessCheck_NotUserModule" xml:space="preserve">
     <value>Place the ApiAccessField in the login user module (AppSettings.CurrentUserModuleDesignName).</value>

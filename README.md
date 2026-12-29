@@ -49,7 +49,7 @@
 | [MCP サーバー](docs/McpServer.md) | Claude などの MCP のクライアントが、ログインした人の権限でアプリのデータを読み書きするための道具の入口 |
 | [レコード API](docs/RestApi.md) | アプリのレコードを、ログインした人の権限で読み書きする REST の API。一覧・集計・追加・更新・upsert・削除・一括・添付と、アプリの説明 (モジュールと項目・OpenAPI)。ほかのシステムとの連携に使う |
 | [認可サーバー](docs/OAuthServer.md) | 外部のプログラム (MCP のクライアント・ほかのシステムとの連携) に、アプリのユーザーの権限で動くアクセストークンを発行する OAuth 2.1 の認可サーバー |
-| [ApiAccessField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiAccessFieldDesign.md) | 外から (REST API・MCP) のアクセスを人ごとに許す設定。ユーザーモジュールに置き、つなぎ方 (キー・ログイン)・口 (REST・MCP)・書き込みをチェックで決める。詳細画面では、キー (クライアント ID と秘密) を発行・作り直しするボタンになる ([使い方](docs/OAuthServer.md#人ごとの許可)) |
+| [ApiAccessField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/ApiAccessFieldDesign.md) | 外から (REST API・MCP) のアクセスを人ごとに許す設定。ユーザーモジュールに置き、つなぎ方 (キー・ログイン)・口 (REST・MCP)・書き込みをチェックで決める (使う役割だけ指定すればよい。指定しない役割は誰にも許さない)。詳細画面では、キー (クライアント ID と秘密) を発行・作り直しするボタンになる ([使い方](docs/OAuthServer.md#人ごとの許可)) |
 | [TotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/TotpResetButtonFieldDesign.md) | 表示中のユーザーの認証アプリ (TOTP) 登録を解除するボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |
 | [MyTotpResetButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/MyTotpResetButtonFieldDesign.md) | ログイン中の自分の認証アプリ登録を解除するボタン (本人用)。設定画面などどのモジュールにも置ける |
 | [SessionRevokeButtonField](Source/Codeer.LowCode.Blazor.Extras.Designer/FieldDocs/SessionRevokeButtonFieldDesign.md) | 表示中のユーザーを全端末からログアウトさせるボタン (管理者用)。ユーザーモジュールの詳細画面に置く。通常の保存と同じ権限で制御される |

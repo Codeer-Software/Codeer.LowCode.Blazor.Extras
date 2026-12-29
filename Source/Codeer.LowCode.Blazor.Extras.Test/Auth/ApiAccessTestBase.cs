@@ -132,6 +132,24 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             ClientIdField = "ClientId", DbColumnSecretHash = "secret_hash",
         };
 
+        protected static readonly string[] Roles = ["AllowKeyField", "AllowLoginField", "AllowRestField", "AllowMcpField", "AllowWriteField"];
+
+        /// <summary>挙げた役割だけを使う設計にする (ほかの役割は空)。</summary>
+        protected void UseOnly(params string[] roles)
+        {
+            foreach (var role in Roles.Except(roles)) typeof(ApiAccessFieldDesign).GetProperty(role)!.SetValue(FieldDesign, "");
+        }
+
+        /// <summary>キーを使わない設計にする。クライアント ID の項目と、ID・秘密の列も無くす。</summary>
+        protected async Task RemoveKeyAsync()
+        {
+            (FieldDesign.AllowKeyField, FieldDesign.ClientIdField, FieldDesign.DbColumnSecretHash) = ("", "", "");
+            UserModule.Fields.RemoveAll(e => e.Name == "ClientId");
+            await ExecuteAsync($"DROP INDEX ux_{Users}");
+            foreach (var column in new[] { "client_id", "secret_hash" }) await ExecuteAsync($"ALTER TABLE {Users} DROP COLUMN {column}");
+            DbAccessor.ClearTableDefinitionCache();
+        }
+
         protected ModuleDesign UserModule => _design.Modules.Find("AppUser")!;
         protected ApiAccessFieldDesign FieldDesign => UserModule.Fields.OfType<ApiAccessFieldDesign>().Single();
         protected static ApiAccessField Field(Module module) => (ApiAccessField)module.GetField("Api")!;

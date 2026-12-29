@@ -150,6 +150,18 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Properties
 
         public static string SetupApiAccessNoAdminField => GetString("SetupApiAccessNoAdminField");
 
+        public static string SetupApiAccessItems => GetString("SetupApiAccessItems");
+
+        public static string SetupApiAccessUseKey => GetString("SetupApiAccessUseKey");
+
+        public static string SetupApiAccessUseLogin => GetString("SetupApiAccessUseLogin");
+
+        public static string SetupApiAccessUseRest => GetString("SetupApiAccessUseRest");
+
+        public static string SetupApiAccessUseMcp => GetString("SetupApiAccessUseMcp");
+
+        public static string SetupApiAccessUseWrite => GetString("SetupApiAccessUseWrite");
+
         public static string SetupTableName => GetString("SetupTableName");
 
         public static string CrossTabSetting_Rows => GetString("CrossTabSetting_Rows");

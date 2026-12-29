@@ -10,7 +10,9 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
 {
     /// <summary>
     /// API アクセス許可 (外からのアクセスを人ごとに許す設定) のセットアップ。
-    /// ログインユーザーのモジュールに、許可の項目 (BooleanField 5 つ)・クライアント ID・ApiAccessField・それらを守る PermissionField を足し、列を足す DDL (クライアント ID の一意制約込み) を返す。それだけ。
+    /// ログインユーザーのモジュールに、許可の項目 (BooleanField。オプションで選んだものだけ)・クライアント ID (キーを使うとき)・ApiAccessField・それらを守る PermissionField を足し、列を足す DDL (クライアント ID の一意制約込み) を返す。それだけ。
+    /// - 選ばなかった許可は項目を作らず、ApiAccessField の役割を空にする (= 誰にも許さない)。つなぎ方 (キー・ログイン) と口 (REST・MCP) は 1 つずつ要る
+    /// - つなぎ方も口も 1 つずつなら、チェックは口の 1 つだけにする (つなぎ方の役割にも同じ項目を指定する)
     /// - 冪等: ApiAccessField を置いたモジュールが既にあれば何もしない
     /// - 足す名前のフィールドが既にあれば、何も書かずに例外
     /// - 足した項目を書ける人は、管理者を表すフィールドの指定が無ければ「誰も満たさない」にする (本人が書き換えられると、自分に許可を出せるため)。
@@ -52,24 +54,34 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             if (options.AdminField.Length != 0 && !module.Fields.OfType<BooleanFieldDesign>().Any(e => e.Name == options.AdminField))
                 throw new InvalidOperationException($"'{options.AdminField}' is not a BooleanField of module '{module.Name}'.");
 
-            var flags = new (string Name, string DisplayName, string Column)[]
+            if (!options.UseKey && !options.UseLogin) throw new InvalidOperationException("Select the access with a key or the access by signing in (at least one).");
+            if (!options.UseRest && !options.UseMcp) throw new InvalidOperationException("Select REST API or MCP (at least one).");
+
+            //つなぎ方も口も 1 つずつなら、チェックは口の 1 つだけにする (つなぎ方の役割にも同じ項目を指定する)
+            var isSingle = options.UseKey != options.UseLogin && options.UseRest != options.UseMcp;
+            var flags = new (bool Use, string Name, string DisplayName, string Column)[]
             {
-                (AllowKeyFieldName, "キーでのアクセスを許可", "allow_api_key"),
-                (AllowLoginFieldName, "ログインでのアクセスを許可", "allow_api_login"),
-                (AllowRestFieldName, "REST アクセスを許可", "allow_rest_api"),
-                (AllowMcpFieldName, "MCP アクセスを許可", "allow_mcp"),
-                (AllowWriteFieldName, "書き込みを許可", "allow_api_write"),
+                (options.UseKey && !isSingle, AllowKeyFieldName, "キーでのアクセスを許可", "allow_api_key"),
+                (options.UseLogin && !isSingle, AllowLoginFieldName, "ログインでのアクセスを許可", "allow_api_login"),
+                (options.UseRest, AllowRestFieldName, "REST アクセスを許可", "allow_rest_api"),
+                (options.UseMcp, AllowMcpFieldName, "MCP アクセスを許可", "allow_mcp"),
+                (options.UseWrite, AllowWriteFieldName, "書き込みを許可", "allow_api_write"),
             };
             var added = new List<FieldDesignBase>();
-            added.AddRange(flags.Select(e => new BooleanFieldDesign { Name = e.Name, DisplayName = e.DisplayName, DbColumn = e.Column }));
+            added.AddRange(flags.Where(e => e.Use).Select(e => new BooleanFieldDesign { Name = e.Name, DisplayName = e.DisplayName, DbColumn = e.Column }));
             //空は NULL で保存する (長さ 0 の文字にすると、2 人目で一意制約に当たる)
-            added.Add(new TextFieldDesign { Name = ClientIdFieldName, DisplayName = "クライアント ID", DbColumn = "api_client_id", TextEditEmptyType = TextEditEmptyType.Null });
+            if (options.UseKey) added.Add(new TextFieldDesign { Name = ClientIdFieldName, DisplayName = "クライアント ID", DbColumn = "api_client_id", TextEditEmptyType = TextEditEmptyType.Null });
+            var resource = options.UseRest ? AllowRestFieldName : AllowMcpFieldName;
             added.Add(new ApiAccessFieldDesign
             {
                 Name = FieldName,
-                AllowKeyField = AllowKeyFieldName, AllowLoginField = AllowLoginFieldName, AllowRestField = AllowRestFieldName,
-                AllowMcpField = AllowMcpFieldName, AllowWriteField = AllowWriteFieldName,
-                ClientIdField = ClientIdFieldName, DbColumnSecretHash = "api_secret_hash",
+                AllowKeyField = !options.UseKey ? string.Empty : isSingle ? resource : AllowKeyFieldName,
+                AllowLoginField = !options.UseLogin ? string.Empty : isSingle ? resource : AllowLoginFieldName,
+                AllowRestField = options.UseRest ? AllowRestFieldName : string.Empty,
+                AllowMcpField = options.UseMcp ? AllowMcpFieldName : string.Empty,
+                AllowWriteField = options.UseWrite ? AllowWriteFieldName : string.Empty,
+                ClientIdField = options.UseKey ? ClientIdFieldName : string.Empty,
+                DbColumnSecretHash = options.UseKey ? "api_secret_hash" : string.Empty,
             });
             //許可の項目と、キーの発行 (クライアント ID・秘密) を書ける人を絞る。
             //管理者を表すフィールドも対象にする (本人が書き換えられると、自分を管理者にしてから許可を出せる)
@@ -89,9 +101,9 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             result.Notes.Add($"'{module.Name}' に API アクセス許可の項目を足しました: {string.Join(", ", added.Select(e => e.Name))}");
 
             foreach (var field in added) result.Ddl.AddRange(SetupDbMapping.CreateAlterAddForField(module, field, dataSourceType, existingTables));
-            result.Ddl.AddRange(CreateUniqueIndexDdl(module, dataSourceType));
+            if (options.UseKey) result.Ddl.AddRange(CreateUniqueIndexDdl(module, dataSourceType));
 
-            result.Notes.Add(CreateNextStepsNote(module, options));
+            result.Notes.Add(CreateNextStepsNote(module, options, [.. added.OfType<BooleanFieldDesign>().Select(e => e.Name)]));
             return result;
         }
 
@@ -154,19 +166,22 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             };
         }
 
-        static string CreateNextStepsNote(ModuleDesign module, ApiAccessSetupOptions options)
-            => $"""
-                次の手順で仕上げてください:
-                1. DDL を実行して、{module.DbTable} に列を足す。
-                2. 許可を書ける人: {(options.AdminField.Length != 0
+        static string CreateNextStepsNote(ModuleDesign module, ApiAccessSetupOptions options, string[] flagNames)
+        {
+            var steps = new List<string>
+            {
+                $"DDL を実行して、{module.DbTable} に列を足す。",
+                "許可を書ける人: " + (options.AdminField.Length != 0
                     ? $"{module.Name} の {options.AdminField} がオンの人だけが、許可の項目と {options.AdminField} を書き換え、キーを発行できます ({PermissionFieldName} の書き込み条件)"
-                    : $"今は誰も許可を書き換えられません。{PermissionFieldName} の書き込み条件を、管理者だけが満たす条件 (CurrentUser の項目で書く) に設定し、条件が見る項目も対象に足してください")}。
-                   許可の項目や、条件が見る項目 (管理者の印) を本人が書き換えられると、自分に許可を出せます。
-                3. {module.Name} の詳細のレイアウトに、許可の項目 ({AllowKeyFieldName}・{AllowLoginFieldName}・{AllowRestFieldName}・{AllowMcpFieldName}・{AllowWriteFieldName}) を置く。
-                   キーを使うなら {ClientIdFieldName} と {FieldName} (キーを発行するボタン) も置く。
-                4. 人でない相手 (夜間のバッチ・ほかの業務システム) には、その連携のためのユーザーを作り、要る権限だけを付けて、キーを発行する。
-                5. サーバー: ホストの appsettings で API・MCP の口を有効にする (docs/OAuthServer.md)。
-                チェックの入っていない人は、外からはつなげません。
-                """;
+                    : $"今は誰も許可を書き換えられません。{PermissionFieldName} の書き込み条件を、管理者だけが満たす条件 (CurrentUser の項目で書く) に設定し、条件が見る項目も対象に足してください")
+                    + "。\n   許可の項目や、条件が見る項目 (管理者の印) を本人が書き換えられると、自分に許可を出せます。",
+                $"{module.Name} の詳細のレイアウトに、許可の項目 ({string.Join("・", flagNames)}) を置く。"
+                    + (options.UseKey ? $"\n   キーを発行するなら {ClientIdFieldName} と {FieldName} (キーを発行するボタン) も置く。" : string.Empty),
+            };
+            if (options.UseKey) steps.Add("人でない相手 (夜間のバッチ・ほかの業務システム) には、その連携のためのユーザーを作り、要る権限だけを付けて、キーを発行する。");
+            steps.Add("サーバー: ホストの appsettings で API・MCP の口を有効にする (docs/OAuthServer.md)。");
+            return "次の手順で仕上げてください:\n" + string.Join("\n", steps.Select((e, i) => $"{i + 1}. {e}"))
+                + $"\nチェックの入っていない人は、外からはつなげません。選ばなかった許可 ({FieldName} の空の役割) は、誰にも使わせません。";
+        }
     }
 }

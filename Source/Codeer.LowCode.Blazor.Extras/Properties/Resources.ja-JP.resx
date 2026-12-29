@@ -2550,13 +2550,13 @@
     <value>API アクセス許可</value>
   </data>
   <data name="ApiAccessAllowWriteField" xml:space="preserve">
-    <value>書き込みを許すフィールド (必須)</value>
+    <value>書き込みを許すフィールド</value>
   </data>
   <data name="ApiAccessClientIdField" xml:space="preserve">
-    <value>クライアント ID のフィールド (必須)</value>
+    <value>クライアント ID のフィールド</value>
   </data>
   <data name="ApiAccessDbColumnSecretHash" xml:space="preserve">
-    <value>秘密のハッシュの列 (必須)</value>
+    <value>秘密のハッシュの列</value>
   </data>
   <data name="ApiAccessIssueText" xml:space="preserve">
     <value>発行ボタンの文字</value>
@@ -2606,6 +2606,12 @@
   <data name="ApiAccessCheck_RequiredFormat" xml:space="preserve">
     <value>ApiAccessField の {0} を設定してください。</value>
   </data>
+  <data name="ApiAccessCheck_NoConnection" xml:space="preserve">
+    <value>ApiAccessField の AllowKeyField か AllowLoginField を設定してください (空の役割は、誰にも許しません)。</value>
+  </data>
+  <data name="ApiAccessCheck_NoResource" xml:space="preserve">
+    <value>ApiAccessField の AllowRestField か AllowMcpField を設定してください (空の役割は、誰にも許しません)。</value>
+  </data>
   <data name="ApiAccessCheck_DuplicatedFormat" xml:space="preserve">
     <value>ApiAccessField は、アプリに 1 つだけ置いてください ({0})。</value>
   </data>
@@ -2613,16 +2619,16 @@
     <value>ApiAccessField は、DB の表を持つモジュールに置いてください (クエリのモジュールには置けません)。</value>
   </data>
   <data name="ApiAccessAllowKeyField" xml:space="preserve">
-    <value>キーでのアクセスを許すフィールド (必須)</value>
+    <value>キーでのアクセスを許すフィールド</value>
   </data>
   <data name="ApiAccessAllowLoginField" xml:space="preserve">
-    <value>ログインでのアクセスを許すフィールド (必須)</value>
+    <value>ログインでのアクセスを許すフィールド</value>
   </data>
   <data name="ApiAccessAllowRestField" xml:space="preserve">
-    <value>REST アクセスを許すフィールド (必須)</value>
+    <value>REST アクセスを許すフィールド</value>
   </data>
   <data name="ApiAccessAllowMcpField" xml:space="preserve">
-    <value>MCP アクセスを許すフィールド (必須)</value>
+    <value>MCP アクセスを許すフィールド</value>
   </data>
   <data name="ApiAccessCheck_NotUserModule" xml:space="preserve">
     <value>ApiAccessField は、ログインユーザーモジュール (AppSettings.CurrentUserModuleDesignName) に置いてください。</value>
