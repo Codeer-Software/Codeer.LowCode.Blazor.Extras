@@ -10,7 +10,7 @@
   スクリプトで隠す・読み取り専用にする制御も効かない。守りたい項目は、モジュールの権限か PermissionField で絞る
 - **モジュールがそのまま資源になる**: モジュール名と項目名 (フィールド名) で指す。列の名前は出ない
 - **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ。読んだレコードの一部を直して丸ごと送り返せば、直した所だけが変わる
-- 公開する型は `RestApiService` と `RestApiOptions` だけ。ルートと認証はホストの Controller が持つ ([結線](#ホストの結線))
+- ホストは `MapRestApi` で口を開くだけ ([結線](#ホストの結線))。ルート・読む口と書く口のスコープ・監査ログの分類・応答の形はライブラリが決める
 
 以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [認可サーバー](OAuthServer.md)。ほかの業務システムやバッチからつなぐときは、[アプリの画面で ID と秘密を発行する](OAuthServer.md#アプリの画面で登録する))。
 
@@ -576,7 +576,7 @@ OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) �
 | 400 | `invalid_cursor` | `cursor` が使えない |
 | 400 | `rejected` | 保存・読み出しをアプリが断った (理由は `detail`) |
 | 403 | `access_denied` | 権限が無い |
-| 404 | `module_not_found` / `record_not_found` / `unknown_field` | 無い、または読めない (`unknown_field` は添付の口の項目名) |
+| 404 | `module_not_found` / `record_not_found` / `unknown_field` / `not_found` | 無い、または読めない (`unknown_field` は添付の口の項目名・`not_found` は API に無いパス) |
 | 405 | `method_not_allowed` | そのモジュールでは追加・更新・削除ができない設定 |
 | 409 | `version_conflict` | 読んだ後に変更された。読み直してやり直す |
 | 409 | `duplicate` | 一意の値が重なった・upsert のキーに 2 件以上当たった |
@@ -587,91 +587,40 @@ OpenAPI 3.1 の文書。モジュールごとの口 (`/records/Order` など) �
 
 `errors` の `code`: `required` / `invalid_type` / `invalid_value` / `too_long` / `out_of_range` / `not_in_candidates` / `unknown_field` / `unknown_property` / `read_only` / `not_allowed` / `record_not_found` / `version_required` / `unknown_ref` / `invalid_file_token` / `invalid_query` / `too_many_records` / `too_large` (本文に書いた添付の中身が、項目の大きさの上限を超えた)。
 
-401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 (ホスト) が返す。更新・upsert・版を書いた削除に読むスコープ (`data.read`) が無いときの 403 だけは、この API が `access_denied` で返す (足りないスコープは `detail` に書く)。
+401 (トークンが無い・期限切れ) と、スコープ不足の 403 は、認証の側 ([認可サーバー](OAuthServer.md)) が返す。更新・upsert・版を書いた削除に読むスコープ (`data.read`) が無いときの 403 だけは、この API が `access_denied` で返す (足りないスコープは `detail` に書く)。
 
 保存の前に見るのは、必須・文字数・数値の範囲・候補・追加後の変更禁止・子の一覧の設定。画面のスクリプトで書いた検査は動かないので、API からも守りたい規則は DB の制約か、保存時に動く処理 (ExecuteSql など) に置く。
 DB の制約の違反のうち、見分けて返すのは一意制約 (409 `duplicate`) だけ。それ以外 (NOT NULL・CHECK・外部キー) の違反は 500 `server_error` になる (保存は取り消される。原文は返さず、サーバーのログに出る)。
 
 ## 監査ログ
 
-[監査ログ](AuditLog.md) を使うアプリでは、画面の操作と同じ形で残る。対象のレコードと件数、失敗の `code` と理由、つないだクライアント (`Client=`) が入る。分類は Controller のアクションの `[Audit]` で付ける。
+[監査ログ](AuditLog.md) を使うアプリでは、画面の操作と同じ形で残る。対象のレコードと件数、失敗の `code` と理由、つないだクライアント (`Client=`) が入る。分類 (読む = DataRead・書く = DataWrite・添付の中身 = Export) と操作の名前 (`RestApi.List`・`RestApi.Create` など) はライブラリが付ける。認証・スコープで断った要求 (401・403) も残る。
 
 ## ホストの結線
 
 ```csharp
 builder.Services.AddDataProtection();              //続きの位置 (cursor) と添付の札 (fileToken) の保護
-builder.Services.AddSingleton(new RestApiOptions
+var options = new RestApiOptions
 {
     IsUniqueViolation = e => e is PostgresException { SqlState: "23505" },   //DB の一意制約の違反 (例外の型は DB ごと)
     ShowServerErrorDetail = builder.Environment.IsDevelopment(),
     ApplicationName = "受注管理",                                           //GET me と OpenAPI に出すアプリの名前
-});
-//リクエストのユーザーの権限を持つ ModuleDataIO で作る
-builder.Services.AddScoped(sp =>
+};
+```
+
+```csharp
+//認証・認可のミドルウェアの後。リクエストのユーザーの権限を持つ ModuleDataIO で作る
+app.MapRestApi("/api/v1", http =>
 {
-    var data = sp.GetRequiredService<DataService>();
-    return new RestApiService(data.ModuleDataIO, data.TemporaryFileManager, designData, sp.GetRequiredService<RestApiOptions>(), sp.GetService<ILogger<RestApiService>>(),
+    var data = http.RequestServices.GetRequiredService<DataService>();
+    return new RestApiService(data.ModuleDataIO, data.TemporaryFileManager, designData, options, http.RequestServices.GetService<ILogger<RestApiService>>(),
         new PageLinkUrlResolver());   //画面の URL の作り方 (IPageLinkUrlResolver。省くと設計のまま)
 });
 ```
 
-```csharp
-[ApiController, Route("api/v1"), Authorize(Policy = OAuthServer.ReadPolicy)]
-public class RecordsController(RestApiService api) : ControllerBase
-{
-    [HttpGet("records/{module}"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> List(string module) => api.GetRecordsAsync(HttpContext, module);
-
-    [HttpPost("records/{module}/query"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Query(string module) => api.QueryRecordsAsync(HttpContext, module);
-
-    [HttpPost("records/{module}/aggregate"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Aggregate(string module) => api.AggregateAsync(HttpContext, module);
-
-    [HttpGet("records/{module}/{id}"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Get(string module, string id) => api.GetRecordAsync(HttpContext, module, id);
-
-    [HttpGet("records/{module}/{id}/files/{field}"), Audit(AuditCategory.Export)]
-    public Task<IActionResult> Download(string module, string id, string field) => api.DownloadFileAsync(HttpContext, module, id, field);
-
-    [HttpGet("me"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Me() => api.GetMeAsync(HttpContext);
-
-    [HttpGet("modules"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Modules() => api.GetModulesAsync(HttpContext);
-
-    [HttpGet("modules/{module}"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> Module(string module) => api.GetModuleAsync(HttpContext, module);
-
-    [HttpGet("openapi.json"), Audit(AuditCategory.DataRead)]
-    public Task<IActionResult> OpenApi() => api.GetOpenApiAsync(HttpContext);
-}
-
-[ApiController, Route("api/v1"), Authorize(Policy = OAuthServer.WritePolicy)]
-public class RecordWritesController(RestApiService api) : ControllerBase
-{
-    [HttpPost("records/{module}"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Create(string module) => api.CreateRecordAsync(HttpContext, module);
-
-    [HttpPatch("records/{module}/{id}"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Update(string module, string id) => api.UpdateRecordAsync(HttpContext, module, id);
-
-    [HttpPut("records/{module}/by/{field}/{value}"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Upsert(string module, string field, string value) => api.UpsertRecordAsync(HttpContext, module, field, value);
-
-    [HttpDelete("records/{module}/{id}"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Delete(string module, string id) => api.DeleteRecordAsync(HttpContext, module, id);
-
-    [HttpPost("batch"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Batch() => api.BatchAsync(HttpContext);
-
-    [HttpPost("records/{module}/files/{field}"), Audit(AuditCategory.DataWrite)]
-    public Task<IActionResult> Upload(string module, string field) => api.UploadFileAsync(HttpContext, module, field);
-}
-```
-
-- アクションの引数に本文を受け取らない (`[FromBody]` を書かない)。本文はライブラリが読む
-- Cookie での認証を認めるなら、書くアクションに CSRF の対策が要る。アクセストークンだけで認証するなら要らない
+- 口はアクセストークンだけで認証する ([認可サーバー](OAuthServer.md) の `AddOAuthServer` が要る。守る口 `OAuthResource` のパスを `MapRestApi` のパスと同じにする)。読む口は `data.read`、書く口は `data.write` のスコープを確かめる
+- `MapRestApi` のパスの下の無い口には 404 (`not_found`) を返す
+- 戻り値は開いた口の全部。同時に処理する数の上限 (`RequireRateLimiting`) など、ホストの決まりを足せる
 - 複数インスタンスでは Data Protection の鍵を共有する (共有しないと、別のインスタンスが出した `cursor` と `fileToken` が使えない)
 
 ### RestApiOptions

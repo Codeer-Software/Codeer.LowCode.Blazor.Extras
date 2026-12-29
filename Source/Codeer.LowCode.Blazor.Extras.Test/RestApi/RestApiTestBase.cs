@@ -14,8 +14,6 @@ using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Codeer.LowCode.Blazor.SystemSettings;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
@@ -81,7 +79,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Db = new DbAccessor([new DataSource { Name = Ds, DataSourceType = DataSourceType.SQLite, ConnectionString = $"Data Source={_dbFile}" }]);
             foreach (var sql in Schema) await ExecuteAsync(sql);
             Design = CreateDesign();
-            _services = new ServiceCollection().AddLogging().AddDataProtection().Services.AddMvcCore().Services
+            _services = new ServiceCollection().AddLogging().AddDataProtection().Services
                 .AddSingleton(new AuditLogger(new AuditLogSettings { Enabled = true }, [Audit])).BuildServiceProvider();
         }
 
@@ -242,7 +240,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             return io;
         }
 
-        TemporaryFileManager OpenFiles() => new(Db, [new TemporaryFileTableInfo { DataSourceName = Ds, Table = "Tmp", GuidColumn = "Guid", CreatedDateTimeColumn = "CreatedAt", OwnerColumn = "Owner" }], new List<IFileStorage> { new MemoryStorage(_files) }, this);
+        protected TemporaryFileManager OpenFiles() => new(Db, [new TemporaryFileTableInfo { DataSourceName = Ds, Table = "Tmp", GuidColumn = "Guid", CreatedDateTimeColumn = "CreatedAt", OwnerColumn = "Owner" }], new List<IFileStorage> { new MemoryStorage(_files) }, this);
 
         protected DefaultHttpContext CreateHttp(string path = "/api/v1", string? query = null, byte[]? body = null, string? ifMatch = null, params Claim[] claims)
         {
@@ -266,13 +264,13 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             public override string ToString() => $"{Status} {Encoding.UTF8.GetString(Content)}";
         }
 
-        protected async Task<Reply> CallAsync(Func<RestApiService, HttpContext, Task<IActionResult>> action, HttpContext http)
+        private protected async Task<Reply> CallAsync(Func<RestApiService, HttpContext, Task<IResult>> action, HttpContext http)
         {
             LastAudit = new AuditContext();
             AuditContext.Current = LastAudit;
             var files = OpenFiles();
             var result = await action(new RestApiService(OpenIO(files), files, Design, Options), http);
-            await result.ExecuteResultAsync(new ActionContext(http, new RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor()));
+            await result.ExecuteAsync(http);
             var content = ((MemoryStream)http.Response.Body).ToArray();
             var isJson = http.Response.ContentType?.Contains("json") == true;
             return new Reply(http.Response.StatusCode, isJson ? JsonDocument.Parse(content).RootElement.Clone() : default, http.Response.Headers, content);

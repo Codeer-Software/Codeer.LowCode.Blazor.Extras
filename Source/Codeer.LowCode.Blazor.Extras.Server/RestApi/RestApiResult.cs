@@ -1,6 +1,5 @@
 using Codeer.LowCode.Blazor.Extras.Server.AuditLog;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -10,14 +9,14 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 {
     /// <summary>JSON の応答。書き方はホストの JSON の設定によらない。</summary>
     /// <param name="isMetadata">レコードではなくアプリの説明。中身が同じなら 304 を返す (人・言語で変わるので、ETag は中身から作り、共有のキャッシュには残させない)</param>
-    internal sealed class RestApiResult(int status, object? body, string? version = null, string? location = null, bool isMetadata = false) : IActionResult
+    internal sealed class RestApiResult(int status, object? body, string? version = null, string? location = null, bool isMetadata = false) : IResult
     {
         public int Status { get; } = status;
         public object? Body { get; } = body;
 
-        public async Task ExecuteResultAsync(ActionContext context)
+        public async Task ExecuteAsync(HttpContext http)
         {
-            var response = context.HttpContext.Response;
+            var response = http.Response;
             response.StatusCode = Status;
             response.Headers.CacheControl = "no-store";
             if (version != null) response.Headers.ETag = $"\"{version}\"";
@@ -30,18 +29,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
                 response.Headers.CacheControl = "private, no-cache";
                 response.Headers.Vary = "Authorization, Accept-Language";
                 response.GetTypedHeaders().ETag = tag;
-                if (context.HttpContext.Request.GetTypedHeaders().IfNoneMatch.Any(e => e.Equals(EntityTagHeaderValue.Any) || e.Compare(tag, useStrongComparison: false)))
+                if (http.Request.GetTypedHeaders().IfNoneMatch.Any(e => e.Equals(EntityTagHeaderValue.Any) || e.Compare(tag, useStrongComparison: false)))
                 {
                     response.StatusCode = StatusCodes.Status304NotModified;
                     return;
                 }
                 response.ContentType = "application/json";
                 response.ContentLength = json.Length;
-                await response.Body.WriteAsync(json, context.HttpContext.RequestAborted);
+                await response.Body.WriteAsync(json, http.RequestAborted);
                 return;
             }
             response.ContentType = Status >= StatusCodes.Status400BadRequest ? "application/problem+json" : "application/json";
-            await response.WriteAsync(JsonSerializer.Serialize(Body, RecordValues.JsonOptions), context.HttpContext.RequestAborted);
+            await response.WriteAsync(JsonSerializer.Serialize(Body, RecordValues.JsonOptions), http.RequestAborted);
         }
 
         /// <summary>RFC 9457 の problem。監査ログの結果 (失敗か拒否) と理由もここで入れる。</summary>
@@ -67,16 +66,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         /// <summary>添付の中身。中身を確かめていないファイルをブラウザに開かせない。</summary>
-        public static IActionResult File(HttpContext http, Stream content, string? fileName, Guid guid)
+        public static IResult File(HttpContext http, Stream content, string? fileName, Guid guid)
         {
             http.Response.Headers.CacheControl = "no-store";
             http.Response.Headers.XContentTypeOptions = "nosniff";
-            return new FileStreamResult(content, "application/octet-stream")
-            {
-                FileDownloadName = fileName ?? string.Empty,
-                EntityTag = guid == Guid.Empty ? null : new EntityTagHeaderValue($"\"{guid:N}\""),
-                EnableRangeProcessing = true,
-            };
+            return Results.Stream(content, "application/octet-stream", fileName ?? string.Empty,
+                entityTag: guid == Guid.Empty ? null : new EntityTagHeaderValue($"\"{guid:N}\""), enableRangeProcessing: true);
         }
     }
 }

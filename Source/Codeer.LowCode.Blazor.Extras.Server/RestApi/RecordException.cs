@@ -12,6 +12,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         public const string InvalidCursor = "invalid_cursor";
         public const string ModuleNotFound = "module_not_found";
         public const string RecordNotFound = "record_not_found";
+        public const string NotFound = "not_found";
         public const string AccessDenied = "access_denied";
         public const string MethodNotAllowed = "method_not_allowed";
         public const string VersionRequired = "version_required";

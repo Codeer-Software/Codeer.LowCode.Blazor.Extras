@@ -416,7 +416,7 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 
 #### レコード API (フィールドなし。Extras.Server `RestApi/`)
 - **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)
-- **公開する型**: `RestApiService` (口 1 つにメソッド 1 つ。`HttpContext` を受けて `IActionResult` を返し、例外は投げない) と `RestApiOptions` だけ。ルート・認証・`[Audit]` はホストの Controller
+- **公開する型**: `RestApiEndpoints.MapRestApi(path, http => new RestApiService(...))` (口を開く。ルート・読む口と書く口のポリシー (`OAuthServer.ReadPolicy` / `WritePolicy`)・監査の分類と名前 (`AuditAttribute` + internal の `AuditActionName` をエンドポイントのメタデータに付け、`AuditLogMiddleware` が Controller のアクションと同じ形で記録する)・無い口の 404 をここで決める。戻り値にホストが `RequireRateLimiting` などを足す)・`RestApiService` (公開はコンストラクタだけ。口 1 つに internal のメソッド 1 つ。`HttpContext` を受けて `IResult` を返し、例外は投げない)・`RestApiOptions`。ホストに Controller は置かない (★2026-12-29 ユーザー決定: サーバーだけで完結し画面から呼ばない口なので MCP と同じ「ホストは 1 行で開くだけ」にする。Controller だとルートが文書 (openapi.json) と二重管理になり、口を足しても既存のアプリに届かない)
 - **権限は本体だけ**: 読むのは全部、公開の `ModuleDataIO.GetListAsync` / `AggregateAsync`、書くのは `SubmitWithTransactionAsync` 1 回。版の読み直し・子の行の所属の確認・upsert のキー検索も `GetListAsync`。`CreateSystemAccess` は使わない
 - **部品**: `RecordRequests` (要求の JSON)・`RecordReader` (読む。値が空の項目と権限で落ちた項目は、空の値を足した写しに `RestrictToReadableAsync` を当てて見分ける。そのために条件が見る項目も一緒に読む)・`RecordWriter` (REST と MCP の書き込みの全部。操作の一覧 → 誤りを全部集める → 画面の保存と同じ形の `ModuleSubmitData`)・`RecordValues` (値と JSON・版)・`ChildRecords` (子の一覧の設定と、条件への親の値の束縛)・`JsonNodes`・`RecordFiles` (添付の札。中身を DB の列に入れる添付は札を使わず、本文に base64 で書く = 失効の印などと同じ `IDistributedCache` に大きいものを預けない)・`RecordCursor`
 - **条件・並び・集計の指定**は AI の道具と共用 (`AI/Chat/ModuleDataAccess/RecordQuery`・`RecordQueryBuilder`。誤りの文言だけ別。REST は strict = 黙って読み替えない)

@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-	  <Version>0.42.0-mcp18</Version>
+	  <Version>0.42.0</Version>
 	  <PackageIcon>IconNuget.png</PackageIcon>
     <Authors>Codeer</Authors>
     <Company>Codeer</Company>
@@ -18,13 +18,13 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>ApiClientField. AppMetadataField. JsonTransferField: schema download button.</PackageReleaseNotes>
+    <PackageReleaseNotes>ApiClientField and its setup (api-client-setup). AppMetadataField. JsonTransferField: schema download button. Spec docs for the REST API and the MCP server.</PackageReleaseNotes>
     <PackageId>Codeer.LowCode.Blazor.Extras.Designer</PackageId>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.12-mcp3" />
-    <PackageReference Include="Codeer.LowCode.Blazor.Designer" Version="1.4.11-mcp3" />
+    <PackageReference Include="Codeer.LowCode.Blazor" Version="1.4.12" />
+    <PackageReference Include="Codeer.LowCode.Blazor.Designer" Version="1.4.11" />
   </ItemGroup>
 
   <ItemGroup>

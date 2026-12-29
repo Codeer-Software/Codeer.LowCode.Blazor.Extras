@@ -727,6 +727,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Properties {
         }
         
         /// <summary>
+        ///   The API has no such endpoint. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string RestApi_NotFound {
+            get {
+                return ResourceManager.GetString("RestApi_NotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   This operation is not allowed for '{0}'. に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string RestApi_NotAllowed {

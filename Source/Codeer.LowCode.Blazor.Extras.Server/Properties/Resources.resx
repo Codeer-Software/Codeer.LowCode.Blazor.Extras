@@ -234,6 +234,9 @@
   <data name="RestApi_NoFile" xml:space="preserve">
     <value>The field '{0}' has no file.</value>
   </data>
+  <data name="RestApi_NotFound" xml:space="preserve">
+    <value>The API has no such endpoint.</value>
+  </data>
   <data name="RestApi_NotAllowed" xml:space="preserve">
     <value>This operation is not allowed for '{0}'.</value>
   </data>

@@ -14,7 +14,6 @@ using Codeer.LowCode.Blazor.Repository.Design;
 using Codeer.LowCode.Blazor.Repository.Match;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using System.Data.Common;
 using System.Text.Json;
@@ -23,7 +22,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
 {
     /// <summary>
     /// レコード API。アプリのレコードを、ログインした人の権限で読み書きする REST の口の中身 (docs/RestApi.md)。
-    /// ルート・認証・監査の分類はホストの Controller が持ち、各アクションはここのメソッドを 1 つ呼んで結果をそのまま返す。
+    /// 口は <see cref="RestApiEndpoints.MapRestApi"/> が開き、ホストはリクエストごとにこれを作って渡す。
     /// 本文・状態コード・ヘッダーは、エラー (application/problem+json) を含めて全部ここで決める。例外は投げない。
     /// <para>1 リクエストに 1 つ作る (moduleDataIO はそのリクエストのユーザーの権限を持つもの)。</para>
     /// <para>
@@ -61,7 +60,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         /// <summary>GET me: 現在のユーザー・つないだクライアント・使えるスコープ。</summary>
-        public Task<IActionResult> GetMeAsync(HttpContext http) => RunAsync(http, async () =>
+        internal Task<IResult> GetMeAsync(HttpContext http) => RunAsync(http, async () =>
         {
             await _io.AuthorizationChecker.CheckAppAccessAsync();
             var id = LoginPrincipal.GetUserId(http.User);
@@ -79,18 +78,18 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>GET modules: 現在のユーザーが使えるモジュールの一覧 (項目は除く)。</summary>
-        public Task<IActionResult> GetModulesAsync(HttpContext http)
+        internal Task<IResult> GetModulesAsync(HttpContext http)
             => RunAsync(http, async () => Metadata(new { modules = await (await OpenMetadataAsync()).ListAsync() }));
 
         /// <summary>GET modules/{module}: モジュールの説明 (項目の型・必須・候補など)。</summary>
-        public Task<IActionResult> GetModuleAsync(HttpContext http, string module) => RunAsync(http, async () =>
+        internal Task<IResult> GetModuleAsync(HttpContext http, string module) => RunAsync(http, async () =>
         {
             AuditContext.Current?.AddTarget(module, null, "Read");
             return Metadata(await (await OpenMetadataAsync()).DescribeAsync(module) ?? throw RecordException.ModuleNotFound(module));
         });
 
         /// <summary>GET openapi.json: OpenAPI 3.1 の文書。クエリ文字列の modules で絞る (省くと使えるモジュールの全部)。</summary>
-        public Task<IActionResult> GetOpenApiAsync(HttpContext http) => RunAsync(http, async () =>
+        internal Task<IResult> GetOpenApiAsync(HttpContext http) => RunAsync(http, async () =>
         {
             var metadata = await OpenMetadataAsync();
             var names = RecordRequests.Split(string.Join(",", http.Request.Query["modules"].AsEnumerable())).Distinct().ToList();
@@ -115,15 +114,15 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         /// <summary>GET records/{module}: 一覧。クエリ文字列の filter・sort・fields・limit・cursor。</summary>
-        public Task<IActionResult> GetRecordsAsync(HttpContext http, string module)
+        internal Task<IResult> GetRecordsAsync(HttpContext http, string module)
             => RunAsync(http, () => ReadListAsync(http, module, RecordRequests.ParseQuery(name => http.Request.Query[name].FirstOrDefault())));
 
         /// <summary>POST records/{module}/query: 一覧。指定は本文に書く。</summary>
-        public Task<IActionResult> QueryRecordsAsync(HttpContext http, string module)
+        internal Task<IResult> QueryRecordsAsync(HttpContext http, string module)
             => RunAsync(http, async () => await ReadListAsync(http, module, RecordRequests.ParseQuery(await ReadBodyAsync(http))));
 
         /// <summary>POST records/{module}/aggregate: 集計。</summary>
-        public Task<IActionResult> AggregateAsync(HttpContext http, string module) => RunAsync(http, async () =>
+        internal Task<IResult> AggregateAsync(HttpContext http, string module) => RunAsync(http, async () =>
         {
             var design = await _reader.OpenModuleAsync(module);
             var request = RecordRequests.Deserialize<RecordRequests.Aggregate>(await ReadBodyAsync(http), string.Empty);
@@ -167,7 +166,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         }
 
         /// <summary>GET records/{module}/{id}: 1 件と、その子の一覧。クエリ文字列の fields で絞る。</summary>
-        public Task<IActionResult> GetRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
+        internal Task<IResult> GetRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
         {
             var design = await _reader.OpenModuleAsync(module);
             id = Unescape(id);
@@ -179,7 +178,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>POST records/{module}: 追加。</summary>
-        public Task<IActionResult> CreateRecordAsync(HttpContext http, string module) => RunAsync(http, async () =>
+        internal Task<IResult> CreateRecordAsync(HttpContext http, string module) => RunAsync(http, async () =>
         {
             var (fields, _) = RecordRequests.ParseRecord(await ReadBodyAsync(http), module, null);
             var result = await WriteAsync(http, new RecordOperation { Method = RecordMethod.Create, Module = module, Fields = fields });
@@ -187,7 +186,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>PATCH records/{module}/{id}: 書いた項目だけの更新。版は If-Match か本文の version。</summary>
-        public Task<IActionResult> UpdateRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
+        internal Task<IResult> UpdateRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
         {
             CheckCanCompare(http);
             id = Unescape(id);
@@ -196,7 +195,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>PUT records/{module}/by/{field}/{value}: キーの項目の値で探して、あれば更新・無ければ追加。</summary>
-        public Task<IActionResult> UpsertRecordAsync(HttpContext http, string module, string field, string value) => RunAsync(http, async () =>
+        internal Task<IResult> UpsertRecordAsync(HttpContext http, string module, string field, string value) => RunAsync(http, async () =>
         {
             CheckCanCompare(http);
             var body = await ReadBodyAsync(http);
@@ -209,7 +208,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>DELETE records/{module}/{id}: 削除。</summary>
-        public Task<IActionResult> DeleteRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
+        internal Task<IResult> DeleteRecordAsync(HttpContext http, string module, string id) => RunAsync(http, async () =>
         {
             var version = Version(http, null);
             if (ComparesVersion(version)) CheckCanCompare(http);
@@ -218,7 +217,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>POST batch: 複数の操作を 1 つのトランザクションで。</summary>
-        public Task<IActionResult> BatchAsync(HttpContext http) => RunAsync(http, async () =>
+        internal Task<IResult> BatchAsync(HttpContext http) => RunAsync(http, async () =>
         {
             var operations = RecordRequests.ParseBatch(await ReadBodyAsync(http), _options.MaxBatchOperations);
             //1 つでも断る操作があれば、どれも実行しない
@@ -228,7 +227,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>POST records/{module}/files/{field}: 添付のアップロード。本文がファイルの中身、クエリ文字列の fileName が名前。</summary>
-        public Task<IActionResult> UploadFileAsync(HttpContext http, string module, string field) => RunAsync(http, async () =>
+        internal Task<IResult> UploadFileAsync(HttpContext http, string module, string field) => RunAsync(http, async () =>
         {
             await _reader.OpenModuleAsync(module, forWrite: true);
             var design = FindFile(module, field);
@@ -249,7 +248,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         /// <summary>GET records/{module}/{id}/files/{field}: 添付の中身。</summary>
-        public Task<IActionResult> DownloadFileAsync(HttpContext http, string module, string id, string field) => RunAsync(http, async () =>
+        internal Task<IResult> DownloadFileAsync(HttpContext http, string module, string id, string field) => RunAsync(http, async () =>
         {
             var design = await _reader.OpenModuleAsync(module);
             var file = FindFile(module, field);
@@ -270,7 +269,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         });
 
         //一覧。並びの指定が無ければ Id の順で「Id > 最後の Id」と続ける (途中の追加・削除で行が飛ばない・重ならない)。並びの指定があればページ番号で続ける
-        async Task<IActionResult> ReadListAsync(HttpContext http, string module, RecordRequests.Query query)
+        async Task<IResult> ReadListAsync(HttpContext http, string module, RecordRequests.Query query)
         {
             var design = await _reader.OpenModuleAsync(module);
             var builder = new RecordQueryBuilder(_design, design, strict: true, _options.MaxFilterConditions, _options.MaxFilterValues);
@@ -435,7 +434,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.RestApi
         static RecordException TooLarge(long max) => new(StatusCodes.Status413PayloadTooLarge, RecordErrorCodes.TooLarge, string.Format(Resources.RestApi_TooLarge, max));
 
         //共通の外枠: アプリの利用条件 → 本体 → 失敗を problem に
-        async Task<IActionResult> RunAsync(HttpContext http, Func<Task<IActionResult>> body)
+        async Task<IResult> RunAsync(HttpContext http, Func<Task<IResult>> body)
         {
             if (OAuthServer.GetClient(http.User) is { Length: > 0 } client) AuditContext.Current?.AddNote("Client", client);
             try

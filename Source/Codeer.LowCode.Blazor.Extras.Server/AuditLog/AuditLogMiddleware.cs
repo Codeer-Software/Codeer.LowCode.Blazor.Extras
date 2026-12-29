@@ -16,6 +16,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
     /// (<see cref="AuditLogExtensions.UseAuditLog"/>)。認可ミドルウェアの 401/403 やアンチフォージェリの 400 も見える位置。
     /// 認証は自分で解決する (アクションの認可の指定にスキームがあればそのスキーム、無ければ既定のスキームで AuthenticateAsync。結果は認証・認可のミドルウェアと共有される) ので、認証ミドルウェアより前に置いてもユーザーが入る。
     /// - 分類はアクションの <see cref="AuditAttribute"/>、名前は "Controller.Action"
+    /// - コントローラを通らない口は、ライブラリが分類と名前を付けたもの (レコード API) だけを同じ形で記録する
     /// - 二段で書く: 操作の前に試行の行 (Result = Attempt。<see cref="AuditLogger.HasAttempt"/> の分類だけ)、
     ///   操作の後に結果の行。2 行は RequestId で結ぶ。前段が書けなければ (Strict) 操作を実行しない = 記録の無い操作は起きない
     /// - デザインの版 (<see cref="AuditEvent.DesignVersion"/>) は前段の前に決め、2 行とも同じ値を書く
@@ -37,8 +38,9 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
         public async Task InvokeAsync(HttpContext context)
         {
             var endpoint = context.GetEndpoint();
-            var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
-            if (action == null || !_logger.IsEnabled)
+            var name = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() is { } action
+                ? $"{action.ControllerName}.{action.ActionName}" : endpoint?.Metadata.GetMetadata<AuditActionName>()?.Name;
+            if (name == null || !_logger.IsEnabled)
             {
                 await _next(context);
                 return;
@@ -49,7 +51,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.AuditLog
             AuditContext.Current = audit;
             var e = audit.Event;
             e.Category = endpoint!.Metadata.GetMetadata<AuditAttribute>()?.Category ?? AuditCategory.Other;
-            e.Action = $"{action.ControllerName}.{action.ActionName}";
+            e.Action = name;
             //前段: 試行の記録。書けなければ (Strict) ここで例外 = 操作は実行されない
             var operation = await AuditOperation.BeginAsync(_logger, audit, context, () => ResolveUserIdAsync(context));
 
