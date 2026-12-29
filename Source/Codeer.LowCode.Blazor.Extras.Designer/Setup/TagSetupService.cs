@@ -124,7 +124,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         }
 
         //既存のファイルはその場所に、新しいモジュールは Modules 直下に (デザイナの保存と同じ BOM なしの UTF-8)
-        static void Save(DesignData designData, string designDir, ModuleDesign module)
+        internal static void Save(DesignData designData, string designDir, ModuleDesign module)
         {
             var path = FindModuleFile(designDir, module.Name);
             if (path == null) ApprovalFlowSetupService.SaveDesignJson(designData, designDir, "Modules", $"{module.Name}.mod.json", module);

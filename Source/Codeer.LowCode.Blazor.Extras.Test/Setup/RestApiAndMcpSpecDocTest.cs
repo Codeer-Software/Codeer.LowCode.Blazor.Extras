@@ -34,9 +34,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
         [Test]
         public void CLIの記述がフィールドの仕様と同じ()
         {
-            static string[] Options(string doc) => Regex.Matches(Regex.Match(doc, "api-client-setup \"<projectDir>\".*").Value, "--[a-z][a-z-]*").Select(e => e.Value).ToArray();
+            static string[] Options(string doc) => Regex.Matches(Regex.Match(doc, "api-access-setup \"<projectDir>\".*").Value, "--[a-z][a-z-]*").Select(e => e.Value).ToArray();
             var field = File.ReadAllText(Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..",
-                "Codeer.LowCode.Blazor.Extras.Designer", "FieldDocs", "ApiClientFieldDesign.md")));
+                "Codeer.LowCode.Blazor.Extras.Designer", "FieldDocs", "ApiAccessFieldDesign.md")));
             Assert.That(Options(Spec), Is.Not.Empty.And.EqualTo(Options(field)));
         }
     }

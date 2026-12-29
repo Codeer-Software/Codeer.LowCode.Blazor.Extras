@@ -59,6 +59,13 @@ connection.Open();
 [
     ("app_users", "dept", "TEXT"),
     ("app_users", "role", "TEXT"),
+    ("app_users", "allow_api_key", "BOOLEAN"),
+    ("app_users", "allow_api_login", "BOOLEAN"),
+    ("app_users", "allow_rest_api", "BOOLEAN"),
+    ("app_users", "allow_mcp", "BOOLEAN"),
+    ("app_users", "allow_api_write", "BOOLEAN"),
+    ("app_users", "api_client_id", "TEXT"),
+    ("app_users", "api_secret_hash", "TEXT"),
 ];
 foreach (var (table, column, type) in addedColumns)
 {

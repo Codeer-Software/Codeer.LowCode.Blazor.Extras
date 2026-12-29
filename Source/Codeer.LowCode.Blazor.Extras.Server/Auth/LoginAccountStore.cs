@@ -158,7 +158,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             return row == null || !IsActive(row) ? null : await ToLoginAccountAsync(row);
         }
 
-        /// <summary>ユーザー Id のアカウントのログイン (画面で登録したプログラムが動くユーザー)。ほかは <see cref="SignInByLoginNameAsync"/> と同じ。</summary>
+        /// <summary>ユーザー Id のアカウントのログイン (画面で発行したキーの持ち主)。ほかは <see cref="SignInByLoginNameAsync"/> と同じ。</summary>
         internal async Task<LoginAccount?> SignInByUserIdAsync(string userId)
         {
             //コネクターでは FindRowAsync が列の型にする
@@ -383,21 +383,25 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
         DataSourceType GetDataSourceType() => GetSqlDataSource().DataSourceType;
 
         //SQL のデータソース。コネクターのデータソースは SQL のデータソースではない (ここに来るのは、コネクターでは対応しない操作)
-        DataSource GetSqlDataSource()
+        DataSource GetSqlDataSource() => GetSqlDataSource(_db, _dataSourceName);
+
+        static DataSource GetSqlDataSource(IDbAccessor db, string dataSourceName)
         {
-            var dataSource = _db.GetDataSource(_dataSourceName);
+            var dataSource = db.GetDataSource(dataSourceName);
             if (dataSource != null) return dataSource;
-            if (_db.GetConnector(_dataSourceName) != null) throw new InvalidOperationException($"LoginAccountStore: this operation is not supported on a data source handled by a connector (data source '{_dataSourceName}').");
-            throw new InvalidOperationException($"LoginAccountStore: data source '{_dataSourceName}' not found.");
+            if (db.GetConnector(dataSourceName) != null) throw new InvalidOperationException($"LoginAccountStore: this operation is not supported on a data source handled by a connector (data source '{dataSourceName}').");
+            throw new InvalidOperationException($"LoginAccountStore: data source '{dataSourceName}' not found.");
         }
 
         //Cookie の文字列 Id を Id 列の型 (整数の自動採番・GUID・文字列) に合わせたパラメータ値にする。PostgreSQL は integer = text を許さないので型を合わせる。
         //列の型は接続ごとに 1 度だけ調べる (行を読まないスキーマだけの SELECT)。変換できない Id (壊れた Cookie) は null = 無効
         static readonly ConcurrentDictionary<string, Type> _idColumnTypes = new();
 
-        async Task<object?> IdParameterAsync(string userId)
+        Task<object?> IdParameterAsync(string userId) => IdParameterAsync(_db, _dataSourceName, _table, _idColumn, userId);
+
+        internal static async Task<object?> IdParameterAsync(IDbAccessor db, string dataSourceName, string table, string idColumn, string userId)
         {
-            var type = await GetIdColumnTypeAsync();
+            var type = await GetIdColumnTypeAsync(db, dataSourceName, table, idColumn);
             try
             {
                 if (type == typeof(string)) return userId;
@@ -410,17 +414,17 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth
             catch (OverflowException) { return null; }
         }
 
-        async Task<Type> GetIdColumnTypeAsync()
+        static async Task<Type> GetIdColumnTypeAsync(IDbAccessor db, string dataSourceName, string table, string idColumn)
         {
-            var dataSource = GetSqlDataSource();
-            var key = $"{dataSource.DataSourceType}|{dataSource.ConnectionString}|{_table}|{_idColumn}";
+            var dataSource = GetSqlDataSource(db, dataSourceName);
+            var key = $"{dataSource.DataSourceType}|{dataSource.ConnectionString}|{table}|{idColumn}";
             if (_idColumnTypes.TryGetValue(key, out var cached)) return cached;
 
-            var (q, _) = Sql();
-            var connection = _db.GetConnection(_dataSourceName);
+            var (q, _) = Sql(dataSource.DataSourceType);
+            var connection = db.GetConnection(dataSourceName);
             await using var command = connection.CreateCommand();
-            command.Transaction = _db.GetTransaction(_dataSourceName) as DbTransaction;
-            command.CommandText = $"select {q(_idColumn)} from {q(_table)} where 1 = 0";
+            command.Transaction = db.GetTransaction(dataSourceName) as DbTransaction;
+            command.CommandText = $"select {q(idColumn)} from {q(table)} where 1 = 0";
             await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SchemaOnly);
             var type = reader.FieldCount > 0 ? reader.GetFieldType(0) : typeof(string);
             _idColumnTypes[key] = type;

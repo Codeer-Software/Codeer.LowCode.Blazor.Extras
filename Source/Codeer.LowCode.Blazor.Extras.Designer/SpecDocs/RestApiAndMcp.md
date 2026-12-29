@@ -5,48 +5,74 @@
 
 | つなぐもの | 口 | 認証 |
 |---|---|---|
-| ほかの業務システム・バッチ | レコード API (`/api/v1`) | 画面で発行した ID と秘密 |
+| ほかの業務システム・バッチ | レコード API (`/api/v1`) | 画面で発行したキー (クライアント ID と秘密) |
 | Claude など、人が使う MCP のクライアント | MCP (`/mcp`) | その人がログインして許可する (ID と秘密は要らない) |
-| 人がログインしない MCP のクライアント | MCP (`/mcp`) | 画面で発行した ID と秘密 |
+| 人がログインしない MCP のクライアント | MCP (`/mcp`) | 画面で発行したキー (クライアント ID と秘密) |
 
 **アプリから外の API を呼ぶ**のはこれではない (WebApiField を使う)。
 
 ## やってはいけないこと
 
-- **ID や秘密を入れるモジュールを手で組まない**。下のセットアップで作る
+- **ID や秘密・許可を入れる項目を手で組まない**。下のセットアップで足す
 - **連携用の API を Controller で自作しない**。読み書き・検索・集計・一括・添付まで、レコード API にある
-- **動くユーザーに管理者を選ばない**。連携ごとに専用のユーザーを作り、要る権限だけを付ける
+- **管理者のユーザーのキーを使わない**。連携ごとに専用のユーザーを作り、要る権限だけを付ける
+- **許可の項目とキーの発行を、本人が書ける状態にしない**。自分に許可を出せる。管理者かどうかを表す項目も同じ
+- **`ApiAccessPermission` に読み取り条件を付けない**。読み取り条件を持つ PermissionField は、ログインユーザーのモジュールには置けない
 - **秘密をデザインやソースに書かない**。つなぐ側の環境変数などに置く
 
 ## 動くときの決まり
 
-- 権限は画面と同じ (モジュール・行・項目)。API 用の権限の設定は無い
+- 権限は画面と同じ (モジュール・行・項目)
+- 外からつなげる人は、ApiAccessField をログインユーザーのモジュールに置いて、人ごとのチェックで決める (下の「人ごとの許可」)
+- **ApiAccessField を置いていないアプリでは、ログインできる人は誰でも、外から全部の口で読み書きできる**。キーは使えない
 - **画面のスクリプトは動かない** (`OnDataChanged` や、スクリプトで隠す・読み取り専用にする制御)。守りたい項目は、モジュールの権限か PermissionField で絞る。スクリプトで計算している項目は、つなぐ側が値を入れる
 - 名前はモジュール名とフィールド名で指す。列の名前は出ない
+
+## 人ごとの許可
+
+| チェック | オンのとき |
+|---|---|
+| キーでのアクセスを許可 | その人のキーでつなげる |
+| ログインでのアクセスを許可 | その人がログインして許可したクライアントがつなげる |
+| REST アクセスを許可 | レコード API を使える |
+| MCP アクセスを許可 | MCP を使える |
+| 書き込みを許可 | 読み書きできる。オフなら読むだけ |
+
+- つなぐには、つなぎ方 (キー・ログイン) と口 (REST・MCP) の両方のチェックが要る。どれも入っていない人は、外からはつなげない
+- キーは、その行の人の権限で動く。1 人に 1 つ。人がログインしない相手には、その連携のためのユーザーを作ってキーを発行する
+- チェックを外すと、発行済みのトークンにも次の要求から効く
 
 ## 分担
 
 | 作業 | 誰が | 内容 |
 |---|---|---|
-| 登録の画面とテーブル作成 DDL | デザイン | `api-client-setup` で生成する。人がログインして使う MCP だけなら要らない |
-| 口の有効化 | ホストの設定 (ユーザー) | アプリテンプレート (Cookie) なら appsettings の `RestApi` / `Mcp` の `Enabled` を `true`。書き込みもするなら `Scopes` に `data.write` を足す。デザインからは触れないので、ユーザーに伝える |
-| プログラムの登録 | アプリの管理者 | 登録の画面で「ID と秘密を発行」を押し、出た 3 つをつなぐ側に渡す |
+| 許可の項目と、列を足す DDL | デザイン | `api-access-setup` で生成する。画面 (ユーザーの詳細のレイアウト) にはデザインで置く |
+| 口の有効化 | ホストの設定 (ユーザー) | アプリテンプレート (Cookie) なら appsettings の `RestApi` / `Mcp` の `Enabled` を `true`。デザインからは触れないので、ユーザーに伝える |
+| 許可とキーの発行 | アプリの管理者 | ユーザーの画面でチェックを入れる。人がログインしない相手には「ID と秘密を発行」を押し、出た 3 つをつなぐ側に渡す |
 
-## 準備 (ID と秘密でつなぐとき)
+## 準備
 
-1. 登録の画面を作る
-   - デザイナ: メニュー Tools > API クライアントのセットアップ
-   - CLI (headless): `"<デザイナexeのパス>" api-client-setup "<projectDir>" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "<path.sql>"]`
-   - 動くユーザーのリンク先は、アプリ設定 (app.clprj) のログインユーザーのモジュール (`CurrentUserModuleDesignName`)。選べない。未設定ならエラーになるので、先に設定する
-2. **DDL は自動実行されない**。`--ddl-out` に書き出し、`sql` CLI で流してテーブルを作る
-3. 登録できる人を管理者だけに絞る (生成したモジュールの `UserWriteCondition`)。このモジュールに書ける人は、好きなユーザーとして動くプログラムを作れる。
-   読める人も同じ条件で絞る (`UserReadCondition`)。`--admin-field` を指定すれば両方に入る。省いたときは、誰も登録できず全員が読める状態なので、両方に管理者の条件を入れる
-4. `designcheck` を実行する
-5. 口の有効化をユーザーに伝える (上の分担)
+1. ログインユーザーのモジュールに、許可の項目を足す
+   - デザイナ: メニュー Tools > API アクセス許可のセットアップ
+   - CLI (headless): `"<デザイナexeのパス>" api-access-setup "<projectDir>" [--admin-field <管理者を表す BooleanField>] [--ddl-out "<path.sql>"]`
+   - 足す先は、アプリ設定 (app.clprj) のログインユーザーのモジュール (`CurrentUserModuleDesignName`)。選べない。未設定ならエラーになるので、先に設定する
+2. **DDL は自動実行されない**。`--ddl-out` に書き出し、`sql` CLI で流してユーザーの表に列を足す
+3. 許可を書ける人を管理者だけに絞る (足された PermissionField `ApiAccessPermission` の書き込み条件。対象は、許可の項目 5 つと `ApiClientId`・`ApiAccess`、`--admin-field` で指定したフィールド)。
+   `--admin-field` を指定すれば条件が入る。省いたときは誰も書き換えられない状態なので、管理者だけが満たす条件を入れる。
+   **条件は、操作する人の項目 (`CurrentUser.〜`) だけで書く**。行の値を見る条件 (`CurrentUser` を付けない `IsAdmin.Value == true` や、行の条件を Or で混ぜたもの) は守りにならず、デザインチェックのエラーになる。新しい行では素通しになるので、許可を付けたユーザーを追加できる。「その行が管理者か」という意味にもなり、管理者の行の許可とキーを誰でも書ける。
+   **書き込み条件が見る項目 (管理者の印) も、同じ条件で守る**。守らないと、本人が自分を管理者にしてから許可を出せる。セットアップは指定したフィールドを対象に入れる。条件を自分で書くときは、条件が見る項目も対象に足す (守られていなければ designcheck のエラーになる)。
+   本人が自分の行 (名前・パスワードなど) を編集できる設計のままでよい。**ほかの人の行を書けるのは管理者だけにする** (パスワードやログイン名を書き換えると、その人としてログインできる)。
+   designcheck が見ないもの (リンク先の役割・同じ表を見る別のモジュールなど) は ApiAccessField の仕様を見る。
+   **許可を書ける人は、ほかの人のキーを発行して、その人として動ける**
+4. ユーザーの詳細のレイアウトに、許可の項目 (`AllowApiKey`・`AllowApiLogin`・`AllowRestApi`・`AllowMcp`・`AllowApiWrite`) を置く。キーを使うなら `ApiClientId` と `ApiAccess` (キーを発行するボタン) も置く。セットアップはレイアウトに触らない
+5. `designcheck` を実行する
+6. 口の有効化をユーザーに伝える (上の分担)
 
-フィールドの設定・止め方・秘密の作り直しは ApiClientField の仕様を見る。
+フィールドの設定・止め方・秘密の作り直しは ApiAccessField の仕様を見る。
 
 ## つなぐ側に設定するもの
+
+キーでつなぐときの設定。
 
 | 設定 | 値 |
 |---|---|
@@ -104,7 +130,7 @@ var list = await ReadAsync(await http.GetAsync($"{records}?limit=5"));
 foreach (var record in list["records"]!.AsArray())
     Console.WriteLine($"{record!["id"]}: {record["fields"]!["Title"]}");
 
-// ---- 3. 登録する (画面で「書き込みを許す」がオンのとき)
+// ---- 3. 登録する (「書き込みを許可」がオンのとき)
 var created = await ReadAsync(await http.PostAsJsonAsync(records, new { fields = new Dictionary<string, object> { ["Title"] = "APIから登録" } }));
 var id = created["id"]!.ToString();
 Console.WriteLine($"登録した Id: {id}");
@@ -124,13 +150,13 @@ static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
 
 楽観ロックのあるモジュールの更新には、読んだときの版が要る (無ければ 428)。本文の `version` か `If-Match` ヘッダーに書く。楽観ロックの無いモジュールでは省ける。削除 (`DELETE`) の版は `If-Match` ヘッダーだけ (本文は読まない)。
 
-トークンには期限がある (応答の `expires_in` 秒)。401 になったら取り直す。書き込みが 403 になるのは、「書き込みを許す」がオフ・ホストの `Scopes` に `data.write` が無い・動くユーザーに権限が無い、のどれか。
+トークンには期限がある (応答の `expires_in` 秒)。401 になったら取り直す。書き込みが 403 になるのは、「書き込みを許可」がオフ・キーの持ち主に権限が無い、のどちらか。「書き込みを許可」をオンにしたら、トークンを取り直す。
 
 ## MCP でつなぐ
 
-つなぐ先は `https://app.example.com/mcp`。道具は `list_modules`・`describe_module`・`find_records`・`get_record`・`aggregate_records`・`cross_tab` と、書き込みを許した接続なら `create_record`・`update_record`・`delete_record`。
+つなぐ先は `https://app.example.com/mcp`。道具は `list_modules`・`describe_module`・`find_records`・`get_record`・`aggregate_records`・`cross_tab` と、「書き込みを許可」がオンの人の接続なら `create_record`・`update_record`・`delete_record`。
 
-人が使うなら URL を登録するだけで、ブラウザにアプリのログイン画面と同意画面が出る。Claude Code の例:
+人が使うなら URL を登録するだけで、ブラウザにアプリのログイン画面と同意画面が出る。ApiAccessField を置いたアプリでは、その人の「ログインでのアクセスを許可」と「MCP アクセスを許可」が要る。Claude Code の例:
 
 ```bash
 claude mcp add --transport http myapp https://app.example.com/mcp

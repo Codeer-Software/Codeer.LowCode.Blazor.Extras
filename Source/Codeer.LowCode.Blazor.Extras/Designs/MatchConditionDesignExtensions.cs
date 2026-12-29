@@ -26,6 +26,28 @@ namespace Codeer.LowCode.Blazor.Extras.Designs
             => condition is IFieldMatchCondition field && !field.SearchTargetVariable.StartsWith(SystemFieldNames.CurrentUser + ".")
                 || condition is MultiMatchCondition multi && multi.Children.Any(ReferencesRowData);
 
+        /// <summary>操作する人 (CurrentUser) の項目だけで決まる条件か (両辺とも。行の値を見る比較・知らない種類の条件が 1 つでもあれば違う)。</summary>
+        internal static bool IsCurrentUserOnly(this MatchConditionBase? condition)
+            => condition switch
+            {
+                MultiMatchCondition multi => multi.Children.All(IsCurrentUserOnly),
+                FieldVariableMatchCondition variable => IsCurrentUserVariable(variable.SearchTargetVariable) && IsCurrentUserVariable(variable.Variable),
+                FieldValueMatchCondition value => IsCurrentUserVariable(value.SearchTargetVariable),
+                _ => false,
+            };
+
+        /// <summary>条件が見る、操作する人 (CurrentUser) の項目の名前 ("CurrentUser.IsAdmin.Value" の IsAdmin。両辺とも)。</summary>
+        internal static IEnumerable<string> GetCurrentUserFieldNames(this MatchConditionBase? condition)
+            => condition switch
+            {
+                MultiMatchCondition multi => multi.Children.SelectMany(GetCurrentUserFieldNames),
+                IFieldMatchCondition field => new[] { field.SearchTargetVariable, (field as FieldVariableMatchCondition)?.Variable }
+                    .Where(IsCurrentUserVariable).Select(e => new VariableName(e![(SystemFieldNames.CurrentUser.Length + 1)..]).FieldName.Root),
+                _ => [],
+            };
+
+        static bool IsCurrentUserVariable(string? variable) => variable?.StartsWith(SystemFieldNames.CurrentUser + ".") == true;
+
         /// <summary>PermissionField の対象にそのフィールドが入るか (除外モードは「指定した名前以外のすべて」で、本体と同じく Id / 楽観ロックは常に対象外)。</summary>
         internal static bool Targets(this PermissionFieldDesign rule, string fieldName)
             => rule.IsExcludeMode

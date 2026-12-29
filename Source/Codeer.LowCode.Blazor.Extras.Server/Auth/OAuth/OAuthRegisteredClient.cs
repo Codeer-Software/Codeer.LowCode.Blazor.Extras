@@ -9,7 +9,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
 {
     /// <summary>
     /// 前もって登録したクライアント。設定に書いたもの (起動時に確かめ、鍵を読んでおく。誤りは例外で知らせる) と、
-    /// 画面で登録したもの (要求のたびに <see cref="ApiClientStore"/> が作る)。
+    /// 画面で発行したキー (要求のたびに <see cref="ApiAccessStore"/> の行から作る)。
     /// </summary>
     internal sealed class OAuthRegisteredClient
     {
@@ -17,11 +17,12 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         const int MinRsaKeySize = 2048;
 
         public OAuthClient Client { get; }
-        public IReadOnlyList<string> Scopes { get; }
+        /// <summary>認めている範囲。設定に書いたものは全部の口で Scopes、キーはその人の許可。</summary>
+        public OAuthGrant Grant { get; }
         public string ServiceAccount { get; }
-        /// <summary>画面で登録したプログラムが動くユーザーの Id。設定に書いたものは null (ServiceAccount が名前で指す)。</summary>
+        /// <summary>キーの持ち主のユーザー Id。設定に書いたものは null (ServiceAccount が名前で指す)。</summary>
         public string? UserId { get; }
-        /// <summary>画面で登録したプログラムの、秘密と動くユーザーの指紋。どちらかを替えると変わる (発行済みのトークンを断る)。</summary>
+        /// <summary>キーの、秘密と持ち主の指紋。秘密を作り直すと変わる (発行済みのトークンを断る)。</summary>
         public string? Stamp { get; }
         /// <summary>人がログインせずにトークンを取れるか (client_credentials)。</summary>
         public bool ActsAsUser => UserId != null || ServiceAccount.Length != 0;
@@ -34,20 +35,20 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
         OAuthRegisteredClient(OAuthClientSettings settings, IReadOnlyList<SecurityKey> keys)
         {
             Client = new OAuthClient(settings.ClientId, settings.Name, [.. settings.RedirectUris], this);
-            Scopes = [.. settings.Scopes];
+            Grant = OAuthGrant.OfScopes(settings.Scopes);
             ServiceAccount = settings.ServiceAccount;
             Keys = keys;
             _secretHashes = settings.Secrets.Select(Hash).ToArray();
         }
 
-        /// <summary>画面で登録したもの。戻り先を持たないので、人がログインして許可する流れには使えない。</summary>
-        internal OAuthRegisteredClient(string clientId, string name, string userId, byte[] secretHash, IReadOnlyList<string> scopes, string stamp)
+        /// <summary>画面で発行したキー。戻り先を持たないので、人がログインして許可する流れには使えない。</summary>
+        internal OAuthRegisteredClient(ApiAccess access, byte[] secretHash)
         {
-            Client = new OAuthClient(clientId, name, [], this);
-            Scopes = scopes;
+            Client = new OAuthClient(access.ClientId, string.Empty, [], this);
+            Grant = OAuthGrant.Of(access);
             ServiceAccount = string.Empty;
-            UserId = userId;
-            Stamp = stamp;
+            UserId = access.UserId;
+            Stamp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Convert.ToHexString(secretHash).ToLowerInvariant() + "\n" + access.UserId)));
             Keys = [];
             _secretHashes = [secretHash];
         }

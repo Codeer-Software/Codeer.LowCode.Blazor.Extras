@@ -19,14 +19,16 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
                 "EditHistory" => EditHistorySetupService.Run(Load(), ProjectDir, new EditHistorySetupOptions { DataSourceName = "Main" }, DataSourceType.SQLite),
                 "AuditLog" => AuditLogSetupService.Run(Load(), ProjectDir, new AuditLogSetupOptions { DataSourceName = "Main" }, DataSourceType.SQLite),
                 "Tag" => TagSetupService.Run(Load(), ProjectDir, new TagSetupOptions { TargetModuleName = "Request" }, DataSourceType.SQLite),
-                _ => ApiClientSetupService.Run(Load(), ProjectDir, new ApiClientSetupOptions { DataSourceName = "Main" }, DataSourceType.SQLite),
+                _ => ApiAccessSetupService.Run(Load(), ProjectDir, new ApiAccessSetupOptions(), DataSourceType.SQLite),
             };
         }
 
-        void CreateFixture(bool omitDefaultValues)
+        void CreateFixture(string setup, bool omitDefaultValues)
         {
-            CreateFixture();
-            WriteFile("app.clprj", JsonConverterEx.SerializeObject(new AppSettingsDesign { CurrentUserModuleDesignName = "AppUser", OmitDefaultValues = omitDefaultValues }));
+            //ApiAccess はユーザーのモジュールそのものに足すので、まだ足していないモジュールで始める
+            var userModule = setup == "ApiAccess" ? "Member" : "AppUser";
+            CreateFixture(userModule);
+            WriteFile("app.clprj", JsonConverterEx.SerializeObject(new AppSettingsDesign { CurrentUserModuleDesignName = userModule, OmitDefaultValues = omitDefaultValues }));
         }
 
         string[] Files() => Directory.GetFiles(ProjectDir, "*.json", SearchOption.AllDirectories).Select(e => Path.GetRelativePath(ProjectDir, e)).Order().ToArray();
@@ -45,10 +47,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
         [TestCase("EditHistory")]
         [TestCase("AuditLog")]
         [TestCase("Tag")]
-        [TestCase("ApiClient")]
+        [TestCase("ApiAccess")]
         public void 設定に合わせて既定値を書かず_読み込めば全部書いたものと同じ内容になる(string setup)
         {
-            CreateFixture(omitDefaultValues: false);
+            CreateFixture(setup, omitDefaultValues: false);
             var before = Files().ToDictionary(e => e, Read);
             RunSetup(setup);
             var full = Files().ToDictionary(e => e, Read);
@@ -58,7 +60,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Setup
 
             TearDownProjectDir();
             SetUpProjectDir();
-            CreateFixture(omitDefaultValues: true);
+            CreateFixture(setup, omitDefaultValues: true);
             RunSetup(setup);
             Assert.That(Files(), Is.EqualTo(full.Keys));
             foreach (var file in written)

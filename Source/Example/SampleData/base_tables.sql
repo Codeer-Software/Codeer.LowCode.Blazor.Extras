@@ -4,13 +4,22 @@
 -- 実行の順番と、以前から DB を持っている場合の注意は README.md。
 
 -- ===== ユーザー (AppUser)。ログインする人・承認者・メンションの候補 =====
+-- allow_〜 と api_〜 は、外から (REST API・MCP) のアクセスの許可とキー (ApiAccess)
 CREATE TABLE IF NOT EXISTS app_users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT,
   email TEXT,
   dept TEXT,
-  role TEXT
+  role TEXT,
+  allow_api_key BOOLEAN,
+  allow_api_login BOOLEAN,
+  allow_rest_api BOOLEAN,
+  allow_mcp BOOLEAN,
+  allow_api_write BOOLEAN,
+  api_client_id TEXT,
+  api_secret_hash TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_app_users_api_client_id ON app_users (api_client_id);
 
 -- ===== サーバーの機能が使う表 (appsettings.json に表の名前がある) =====
 -- 監査ログ (AuditLog)。Extras.Server の DatabaseAuditSink が書く。appsettings.json の AuditLog が Strict なので、この表が無いとログインもできない
@@ -30,18 +39,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_audit_log_occurred_at ON audit_log (occurred_at_utc);
-
--- API・MCP につなぐプログラムの登録 (ApiClient)
-CREATE TABLE IF NOT EXISTS api_clients (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT,
-  user_id INTEGER,
-  allow_write INTEGER,
-  is_enabled INTEGER,
-  client_id TEXT,
-  secret_hash TEXT
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_api_clients_client_id ON api_clients (client_id);
 
 -- アップロード中のファイルの控え (TemporaryFileTableInfo)。添付ファイルのあるフィールド (MarkerListTest2 の画像など) が使う
 CREATE TABLE IF NOT EXISTS temporary_files (

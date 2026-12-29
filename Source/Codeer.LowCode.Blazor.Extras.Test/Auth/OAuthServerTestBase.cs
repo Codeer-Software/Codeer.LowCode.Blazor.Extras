@@ -28,7 +28,7 @@ using System.Text.RegularExpressions;
 
 namespace Codeer.LowCode.Blazor.Extras.Test.Auth
 {
-    /// <summary>OAuthServer を TestServer で動かす土台。守る口は /mcp (読むだけ) と /api/v1 (読み書き)。</summary>
+    /// <summary>OAuthServer を TestServer で動かす土台。守る口は /mcp (種類 Mcp) と /api/v1 (種類 Rest)。どちらにも読む口 (GET) と書く口 (POST) がある。</summary>
     public abstract class OAuthServerTestBase
     {
         protected const string Callback = "https://client.test/callback";
@@ -40,8 +40,10 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         protected string? _cookie;
         //セッションの印を照合するユーザーの表 (null = 契約なし = 照合しない)
         protected LoginAccountStore? _accounts;
-        //画面で登録したプログラム (null = 登録のモジュールが無い)
-        protected Func<ApiClientStore?>? _apiClients;
+        //人ごとの許可 (null = 許可のフィールドが無いアプリ)
+        protected Func<ApiAccessStore?>? _apiAccess;
+        //AddOAuthServer に人ごとの許可を渡さない (次の起動から)
+        protected bool _omitsApiAccess;
         protected readonly ShiftedTimeProvider _time = new();
         protected FailableCache _cache = null!;
         IDataProtectionProvider _protection = null!;
@@ -71,7 +73,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         }
 
         protected virtual OAuthServerSettings CreateSettings() => new() { RedirectUris = [Callback] };
-        protected virtual OAuthResource[] CreateResources() => [new("/mcp", [OAuthScopes.DataRead]), new("/api/v1", [OAuthScopes.DataRead, OAuthScopes.DataWrite])];
+        protected virtual OAuthResource[] CreateResources() => [new("/mcp", OAuthResourceKind.Mcp), new("/api/v1", OAuthResourceKind.Rest)];
         protected virtual ServiceAccount[] CreateServiceAccounts() => [];
 
         [SetUp]
@@ -79,7 +81,8 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         {
             _cookie = null;
             _accounts = null;
-            _apiClients = null;
+            _apiAccess = null;
+            _omitsApiAccess = false;
             _time.Offset = TimeSpan.Zero;
             _cache = new FailableCache();
             _protection = new EphemeralDataProtectionProvider();
@@ -103,7 +106,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             builder.Services.AddSingleton(_protection);
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o => o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; })
-                .AddOAuthServer(settings, resources ?? CreateResources(), _ => _accounts, CreateServiceAccounts(), _ => _apiClients?.Invoke());
+                .AddOAuthServer(settings, resources ?? CreateResources(), _ => _accounts, CreateServiceAccounts(), _omitsApiAccess ? null : _ => _apiAccess?.Invoke());
             builder.Services.AddRouting();
             _app = builder.Build();
             _app.UseRouting();

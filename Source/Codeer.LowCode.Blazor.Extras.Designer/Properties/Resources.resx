@@ -144,14 +144,14 @@
   <data name="SetupMenuAuditLog" xml:space="preserve">
     <value>Audit Log Setup</value>
   </data>
-  <data name="SetupMenuApiClient" xml:space="preserve">
-    <value>API Client Setup</value>
+  <data name="SetupMenuApiAccess" xml:space="preserve">
+    <value>API Access Setup</value>
   </data>
-  <data name="SetupApiClientAdminField" xml:space="preserve">
-    <value>Field that marks administrators (who can register)</value>
+  <data name="SetupApiAccessAdminField" xml:space="preserve">
+    <value>Field that marks who may change the access (administrators)</value>
   </data>
-  <data name="SetupApiClientNoAdminField" xml:space="preserve">
-    <value>(Set later: nobody can register)</value>
+  <data name="SetupApiAccessNoAdminField" xml:space="preserve">
+    <value>(Decide later: nobody can change it)</value>
   </data>
   <data name="SetupTableName" xml:space="preserve">
     <value>Table name</value>

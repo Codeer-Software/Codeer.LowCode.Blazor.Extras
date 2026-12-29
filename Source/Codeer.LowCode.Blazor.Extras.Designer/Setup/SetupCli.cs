@@ -39,12 +39,10 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
     ///   (タグ付けモジュール &lt;Module&gt;Tags (OwnerId + タグ名) を生成し、対象モジュールに TagField Tags を足す (同名の結び付きなしの TagField は結び付ける)。
     ///    データソースは対象モジュールと同じ。画面への配置はデザイナで行う)
     ///
-    /// api-client-setup:
-    ///   &lt;designer.exe&gt; api-client-setup "&lt;projectDir&gt;" [--module-name ApiClient] [--table api_clients] [--data-source &lt;name&gt;]
-    ///     [--user-name-field <表示名フィールド>] [--admin-field <管理者を表す BooleanField>] [--no-pageframe] [--ddl-out "&lt;path.sql&gt;"]
-    ///   (API・MCP につなぐプログラムの登録のモジュールと、テーブル作成 DDL を生成するだけ。
-    ///    動くユーザーのリンク先は、アプリ設定のログインユーザーのモジュール (選べない。未設定ならエラー)。
-    ///    --admin-field を省くと、UserWriteCondition を設定し直すまで誰も登録できない)
+    /// api-access-setup:
+    ///   &lt;designer.exe&gt; api-access-setup "&lt;projectDir&gt;" [--admin-field <管理者を表す BooleanField>] [--ddl-out "&lt;path.sql&gt;"]
+    ///   (外からのアクセス (REST API・MCP) を人ごとに許す項目を、アプリ設定のログインユーザーのモジュールに足し、列を足す DDL を生成するだけ (未設定ならエラー)。
+    ///    --admin-field を省くと、項目の権限の書き込み条件を設定し直すまで誰も許可を書き換えられない)
     ///
     /// --user-name-field の既定は UserModuleFields.DefaultDisplayNameField (Name があればそれ、無ければログインアカウント契約の DisplayName の役割)。
     /// DDL は実行しない (--ddl-out へ書き出し、適用は sql verb またはユーザーが行う)。
@@ -58,7 +56,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
         internal const string AuditLogVerb = "audit-log-setup";
         internal const string TagVerb = "tag-setup";
 
-        internal const string ApiClientVerb = "api-client-setup";
+        internal const string ApiAccessVerb = "api-access-setup";
 
         internal static void Register()
         {
@@ -67,7 +65,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             HeadlessCliVerbs.Register(EditHistoryVerb, RunEditHistory);
             HeadlessCliVerbs.Register(AuditLogVerb, RunAuditLog);
             HeadlessCliVerbs.Register(TagVerb, RunTag);
-            HeadlessCliVerbs.Register(ApiClientVerb, RunApiClient);
+            HeadlessCliVerbs.Register(ApiAccessVerb, RunApiAccess);
         }
 
         static int RunTag(string[] args)
@@ -204,32 +202,22 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             return Report(result, named.GetValueOrDefault("--ddl-out"));
         }
 
-        static int RunApiClient(string[] args)
+        static int RunApiAccess(string[] args)
         {
             if (args.Length < 2)
             {
-                Console.Error.WriteLine($"usage: {ApiClientVerb} \"<projectDir>\" [--module-name ApiClient] [--table api_clients] [--data-source <name>] [--admin-field <BooleanField>] ...");
+                Console.Error.WriteLine($"usage: {ApiAccessVerb} \"<projectDir>\" [--admin-field <BooleanField>] [--ddl-out <path.sql>]");
                 return 2;
             }
             var projectDir = Path.GetFullPath(args[1]);
             var named = ParseNamed(args);
 
             var designData = LoadDesignData(projectDir);
-            var (dataSourceName, dataSourceType) = ResolveDataSource(projectDir, named.GetValueOrDefault("--data-source"));
-            var userModule = ApiClientSetupService.GetLoginUserModule(designData);
+            var userModule = ApiAccessSetupService.GetLoginUserModule(designData);
+            var (_, dataSourceType) = ResolveDataSource(projectDir, userModule.DataSourceName);
 
-            var options = new ApiClientSetupOptions
-            {
-                ModuleName = named.GetValueOrDefault("--module-name", "ApiClient"),
-                TableName = named.GetValueOrDefault("--table", "api_clients"),
-                DataSourceName = dataSourceName,
-                UserModuleName = userModule.Name,
-                UserDisplayNameField = named.GetValueOrDefault("--user-name-field", UserModuleFields.DefaultDisplayNameField(userModule)),
-                AdminField = named.GetValueOrDefault("--admin-field", string.Empty),
-                AddPageFrameLink = !args.Contains("--no-pageframe"),
-            };
-
-            var result = ApiClientSetupService.Run(designData, projectDir, options, dataSourceType);
+            var options = new ApiAccessSetupOptions { AdminField = named.GetValueOrDefault("--admin-field", string.Empty) };
+            var result = ApiAccessSetupService.Run(designData, projectDir, options, dataSourceType);
             return Report(result, named.GetValueOrDefault("--ddl-out"));
         }
 

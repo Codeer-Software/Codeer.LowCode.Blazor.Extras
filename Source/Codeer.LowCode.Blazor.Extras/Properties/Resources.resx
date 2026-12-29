@@ -2546,85 +2546,88 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
   <data name="AppMetadata_BandBottom" xml:space="preserve">
     <value>Bottom band of the screen (in `{0}`)</value>
   </data>
-  <data name="ApiClientField" xml:space="preserve">
-    <value>API Client</value>
+  <data name="ApiAccessField" xml:space="preserve">
+    <value>API access</value>
   </data>
-  <data name="ApiClientNameField" xml:space="preserve">
-    <value>Name Field (required)</value>
-  </data>
-  <data name="ApiClientUserField" xml:space="preserve">
-    <value>Run As User Field (required)</value>
-  </data>
-  <data name="ApiClientAllowWriteField" xml:space="preserve">
+  <data name="ApiAccessAllowWriteField" xml:space="preserve">
     <value>Allow Write Field (required)</value>
   </data>
-  <data name="ApiClientIsEnabledField" xml:space="preserve">
-    <value>Enabled Field (required)</value>
-  </data>
-  <data name="ApiClientClientIdField" xml:space="preserve">
+  <data name="ApiAccessClientIdField" xml:space="preserve">
     <value>Client ID Field (required)</value>
   </data>
-  <data name="ApiClientDbColumnSecretHash" xml:space="preserve">
+  <data name="ApiAccessDbColumnSecretHash" xml:space="preserve">
     <value>Secret Hash Column (required)</value>
   </data>
-  <data name="ApiClientIssueText" xml:space="preserve">
+  <data name="ApiAccessIssueText" xml:space="preserve">
     <value>Issue Button Text</value>
   </data>
-  <data name="ApiClientReissueText" xml:space="preserve">
+  <data name="ApiAccessReissueText" xml:space="preserve">
     <value>Reissue Button Text</value>
   </data>
-  <data name="ApiClientReissueConfirmMessage" xml:space="preserve">
+  <data name="ApiAccessReissueConfirmMessage" xml:space="preserve">
     <value>Reissue Confirmation</value>
   </data>
-  <data name="ApiClientVariant" xml:space="preserve">
+  <data name="ApiAccessVariant" xml:space="preserve">
     <value>Button Style</value>
   </data>
-  <data name="ApiClient_Reissue" xml:space="preserve">
+  <data name="ApiAccess_Reissue" xml:space="preserve">
     <value>Recreate</value>
   </data>
-  <data name="ApiClient_Failed" xml:space="preserve">
+  <data name="ApiAccess_Failed" xml:space="preserve">
     <value>Failed to issue the client ID and secret.</value>
   </data>
-  <data name="ApiClient_SaveUnknown" xml:space="preserve">
+  <data name="ApiAccess_SaveUnknown" xml:space="preserve">
     <value>Could not confirm whether the client ID and secret were issued, so the secret cannot be shown. If they were saved, the previous secret no longer works. Reopen this page and issue them again.</value>
   </data>
-  <data name="ApiClient_IssuedTitle" xml:space="preserve">
+  <data name="ApiAccess_IssuedTitle" xml:space="preserve">
     <value>Client ID and secret</value>
   </data>
-  <data name="ApiClient_SecretOnce" xml:space="preserve">
+  <data name="ApiAccess_SecretOnce" xml:space="preserve">
     <value>The secret is shown only here. Copy it now; after this dialog is closed it cannot be shown again (you can only recreate it).</value>
   </data>
-  <data name="ApiClient_TokenUrl" xml:space="preserve">
+  <data name="ApiAccess_TokenUrl" xml:space="preserve">
     <value>Token URL</value>
   </data>
-  <data name="ApiClient_ClientId" xml:space="preserve">
+  <data name="ApiAccess_ClientId" xml:space="preserve">
     <value>Client ID</value>
   </data>
-  <data name="ApiClient_Secret" xml:space="preserve">
+  <data name="ApiAccess_Secret" xml:space="preserve">
     <value>Secret</value>
   </data>
-  <data name="ApiClient_AppUrl" xml:space="preserve">
+  <data name="ApiAccess_AppUrl" xml:space="preserve">
     <value>(application URL)</value>
   </data>
-  <data name="ApiClient_Copy" xml:space="preserve">
+  <data name="ApiAccess_Copy" xml:space="preserve">
     <value>Copy</value>
   </data>
-  <data name="ApiClient_Close" xml:space="preserve">
+  <data name="ApiAccess_Close" xml:space="preserve">
     <value>Close</value>
   </data>
-  <data name="ApiClientCheck_RequiredFormat" xml:space="preserve">
-    <value>Set '{0}' of the ApiClientField.</value>
+  <data name="ApiAccessCheck_RequiredFormat" xml:space="preserve">
+    <value>Set '{0}' of the ApiAccessField.</value>
   </data>
-  <data name="ApiClientCheck_UserLinkFormat" xml:space="preserve">
-    <value>'{0}' must be a link to the ID of the login user module (AppSettings.CurrentUserModuleDesignName).</value>
+  <data name="ApiAccessCheck_DuplicatedFormat" xml:space="preserve">
+    <value>Only one ApiAccessField can be placed in the application ({0}).</value>
   </data>
-  <data name="ApiClientCheck_UserWriteCondition" xml:space="preserve">
-    <value>Set the UserWriteCondition of the module that has an ApiClientField. Anyone who can write to it can create a program that acts as any user.</value>
+  <data name="ApiAccessCheck_NoTable" xml:space="preserve">
+    <value>Place the ApiAccessField in a module that has a database table (query modules are not supported).</value>
   </data>
-  <data name="ApiClientCheck_DuplicatedFormat" xml:space="preserve">
-    <value>Only one ApiClientField can be placed in the application ({0}).</value>
+  <data name="ApiAccessAllowKeyField" xml:space="preserve">
+    <value>Field that allows access with a key (required)</value>
   </data>
-  <data name="ApiClientCheck_NoTable" xml:space="preserve">
-    <value>Place the ApiClientField in a module that has a database table (query modules are not supported).</value>
+  <data name="ApiAccessAllowLoginField" xml:space="preserve">
+    <value>Field that allows access by signing in (required)</value>
+  </data>
+  <data name="ApiAccessAllowRestField" xml:space="preserve">
+    <value>Field that allows REST access (required)</value>
+  </data>
+  <data name="ApiAccessAllowMcpField" xml:space="preserve">
+    <value>Field that allows MCP access (required)</value>
+  </data>
+  <data name="ApiAccessCheck_NotUserModule" xml:space="preserve">
+    <value>Place the ApiAccessField in the login user module (AppSettings.CurrentUserModuleDesignName).</value>
+  </data>
+  <data name="ApiAccessCheck_UnprotectedFormat" xml:space="preserve">
+    <value>Restrict who can write '{0}' (target it with a PermissionField whose write condition uses only CurrentUser fields, or set the UserWriteCondition of the module). A user who can change the access fields, or the fields the condition reads, can grant access to themselves.</value>
   </data>
 </root>

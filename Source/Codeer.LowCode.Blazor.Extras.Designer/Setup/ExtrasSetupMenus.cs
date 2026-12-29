@@ -17,7 +17,7 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             AddEditHistorySetup(env);
             AddAuditLogSetup(env);
             AddTagSetup(env);
-            AddApiClientSetup(env);
+            AddApiAccessSetup(env);
         }
 
         /// <summary>Tools &gt; タグのセットアップ。タグ付けモジュールの生成と、対象モジュールへの TagField の追加。</summary>
@@ -88,11 +88,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
             }
         }
 
-        /// <summary>Tools &gt; API クライアントのセットアップ。登録のモジュールの生成とテーブル作成 DDL (クライアント ID の一意制約込み)。</summary>
-        public static void AddApiClientSetup(DesignerEnvironment env)
-            => env.AddMainMenu(() => RunApiClientSetup(env), "Tools", Properties.Resources.SetupMenuApiClient);
+        /// <summary>Tools &gt; API アクセス許可のセットアップ。ログインユーザーのモジュールへの許可の項目の追加と、列を足す DDL (クライアント ID の一意制約込み)。</summary>
+        public static void AddApiAccessSetup(DesignerEnvironment env)
+            => env.AddMainMenu(() => RunApiAccessSetup(env), "Tools", Properties.Resources.SetupMenuApiAccess);
 
-        static void RunApiClientSetup(DesignerEnvironment env)
+        static void RunApiAccessSetup(DesignerEnvironment env)
         {
             if (string.IsNullOrEmpty(env.CurrentFileDirectory)) return;
             try
@@ -100,11 +100,14 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Setup
                 var designData = env.GetDesignData();
                 var dataSources = env.GetDesignerSettings().DataSources;
 
-                var options = ApiClientSetupWindow.ShowDialog(designData, dataSources.Where(e => ApiClientSetupService.IsSupported(e.DataSourceType)).Select(e => e.Name).ToList());
+                //ログインユーザーのモジュールが決まっていなければ例外 (ダイアログは出さない)
+                var userModule = ApiAccessSetupService.GetLoginUserModule(designData);
+                var dataSource = dataSources.FirstOrDefault(e => e.Name == userModule.DataSourceName)
+                    ?? throw new InvalidOperationException($"Data source '{userModule.DataSourceName}' of module '{userModule.Name}' is not found in the designer settings.");
+                var options = ApiAccessSetupWindow.ShowDialog(userModule);
                 if (options == null) return;
 
-                var dataSource = dataSources.First(e => e.Name == options.DataSourceName);
-                var result = ApiClientSetupService.Run(designData, env.CurrentFileDirectory, options,
+                var result = ApiAccessSetupService.Run(designData, env.CurrentFileDirectory, options,
                     dataSource.DataSourceType, env.GetDbInfo(dataSource.Name));
 
                 SetupResultWindow.ShowResult(env, dataSource, result);

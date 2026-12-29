@@ -18,7 +18,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>ApiClientField and its setup (api-client-setup). AppMetadataField. JsonTransferField: schema download button. Spec docs for the REST API and the MCP server.</PackageReleaseNotes>
+    <PackageReleaseNotes>ApiAccessField and its setup (api-access-setup). AppMetadataField. JsonTransferField: schema download button. Spec docs for the REST API and the MCP server.</PackageReleaseNotes>
     <PackageId>Codeer.LowCode.Blazor.Extras.Designer</PackageId>
   </PropertyGroup>
 
@@ -64,7 +64,7 @@
 	     ここからリンク埋め込みする (SetupTemplates.Load と連動)。Example の承認モジュールを変更すると
 	     生成されるテンプレートも変わる = Example がテンプレートの回帰テストを兼ねる。 -->
 	<ItemGroup>
-		<EmbeddedResource Include="..\Example\Design\Modules\ApprovalFlow.mod.json;..\Example\Design\Modules\ApprovalFlowMember.mod.json;..\Example\Design\Modules\ApprovalHistory.mod.json;..\Example\Design\Modules\MyApprovalList.mod.json;..\Example\Design\Modules\MyApprovalList.mod.cs;..\Example\Design\Modules\MyApprovalList.Query.sql;..\Example\Design\Modules\ApprovalStatusList.mod.json;..\Example\Design\Modules\ApprovalStatusList.mod.cs;..\Example\Design\Modules\ApprovalStatusList.Query.sql;..\Example\Design\Modules\ApprovalRoute.mod.json;..\Example\Design\Modules\ApprovalRoute.mod.cs;..\Example\Design\Modules\ApprovalRouteStep.mod.json;..\Example\Design\Modules\ApprovalRouteStepMember.mod.json;..\Example\Design\Modules\EditHistory.mod.json;..\Example\Design\Modules\AuditLog.mod.json;..\Example\Design\Modules\ApiClient.mod.json;..\Example\Design\Modules\ApiClient.mod.cs">
+		<EmbeddedResource Include="..\Example\Design\Modules\ApprovalFlow.mod.json;..\Example\Design\Modules\ApprovalFlowMember.mod.json;..\Example\Design\Modules\ApprovalHistory.mod.json;..\Example\Design\Modules\MyApprovalList.mod.json;..\Example\Design\Modules\MyApprovalList.mod.cs;..\Example\Design\Modules\MyApprovalList.Query.sql;..\Example\Design\Modules\ApprovalStatusList.mod.json;..\Example\Design\Modules\ApprovalStatusList.mod.cs;..\Example\Design\Modules\ApprovalStatusList.Query.sql;..\Example\Design\Modules\ApprovalRoute.mod.json;..\Example\Design\Modules\ApprovalRoute.mod.cs;..\Example\Design\Modules\ApprovalRouteStep.mod.json;..\Example\Design\Modules\ApprovalRouteStepMember.mod.json;..\Example\Design\Modules\EditHistory.mod.json;..\Example\Design\Modules\AuditLog.mod.json">
 			<LogicalName>Codeer.LowCode.Blazor.Extras.Designer.SetupTemplates.%(Filename)%(Extension)</LogicalName>
 		</EmbeddedResource>
 	</ItemGroup>

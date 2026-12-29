@@ -6,20 +6,20 @@
 ## 考え方
 
 - **権限は画面と同じ**: 読み書きは全部、要求した人の `ModuleDataIO` を通る。モジュール・行・項目の権限、論理削除、最大件数、楽観ロック、保存時の処理 (ExecuteSql・添付・意味検索の索引・編集履歴・監査ログ) が画面の保存と同じに働く。
-  API 用の権限の設定は無い。スクリプトの画面のイベント (`OnDataChanged` など) は動かない。
+  API のために別に決めるのは、外からつなげる人と、書き込みを許すかだけ ([人ごとの許可](OAuthServer.md#人ごとの許可))。スクリプトの画面のイベント (`OnDataChanged` など) は動かない。
   スクリプトで隠す・読み取り専用にする制御も効かない。守りたい項目は、モジュールの権限か PermissionField で絞る
 - **モジュールがそのまま資源になる**: モジュール名と項目名 (フィールド名) で指す。列の名前は出ない
 - **読んだ形のまま書ける**: `fields` の値の形は、読むときと書くときで同じ。読んだレコードの一部を直して丸ごと送り返せば、直した所だけが変わる
 - ホストは `MapRestApi` で口を開くだけ ([結線](#ホストの結線))。ルート・読む口と書く口のスコープ・監査ログの分類・応答の形はライブラリが決める
 
-以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [認可サーバー](OAuthServer.md)。ほかの業務システムやバッチからつなぐときは、[アプリの画面で ID と秘密を発行する](OAuthServer.md#アプリの画面で登録する))。
+以下の例は、ルートを `/api/v1`、`$TOKEN` をアクセストークンとする (トークンの取り方は [認可サーバー](OAuthServer.md)。ほかの業務システムやバッチからつなぐときは、[アプリの画面でキーを発行する](OAuthServer.md#キーを発行する))。
 
 ## はじめてつなぐ
 
 ほかの業務システムやバッチからつなぐときの、最初から最後まで。
 
-1. **アプリの側**: アプリの管理者が、登録の画面でプログラムを 1 件登録し「ID と秘密を発行」を押す ([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する))。
-   書き込みもするなら「書き込みを許す」をオンにする
+1. **アプリの側**: アプリの管理者が、その連携のためのユーザーを作り、「キーでのアクセスを許可」と「REST アクセスを許可」をオンにして「ID と秘密を発行」を押す ([キーを発行する](OAuthServer.md#キーを発行する))。
+   書き込みもするなら「書き込みを許可」もオンにする。つないだプログラムは、そのユーザーの権限で動く
 2. **つなぐ側**: 発行のときに表示された 3 つを設定する
 
 | 設定 | 値 |
@@ -60,7 +60,7 @@ var list = await ReadAsync(await http.GetAsync($"{records}?limit=5"));
 foreach (var record in list["records"]!.AsArray())
     Console.WriteLine($"{record!["id"]}: {record["fields"]!["Title"]}");
 
-// ---- 3. 登録する (画面で「書き込みを許す」がオンのとき)
+// ---- 3. 登録する (「書き込みを許可」がオンのとき)
 var created = await ReadAsync(await http.PostAsJsonAsync(records, new { fields = new Dictionary<string, object> { ["Title"] = "APIから登録" } }));
 var id = created["id"]!.ToString();
 Console.WriteLine($"登録した Id: {id}");
@@ -80,7 +80,7 @@ static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
 
 - トークンには期限がある (応答の `expires_in` 秒)。切れると 401 になるので、同じ手順で取り直す
 - 楽観ロックのあるモジュールの更新には、読んだときの版が要る (無ければ 428)。本文の `version` か `If-Match` ヘッダーに書く。楽観ロックの無いモジュールでは省ける ([更新と楽観ロック](#更新と楽観ロック))
-- 書き込みが 403 になるのは、「書き込みを許す」がオフ・サーバーの設定がこの口に書き込みを許していない・動くユーザーにその権限が無い、のどれか。設定を直したらトークンを取り直す
+- 書き込みが 403 になるのは、「書き込みを許可」がオフ・キーの持ち主にその権限が無い、のどちらか。「書き込みを許可」をオンにしたら、トークンを取り直す
 - 更新 (PATCH) と upsert (PUT) には、`data.write` と `data.read` の両方のスコープが要る (今の内容と比べるため。`data.write` だけなら 403)。追加・削除・添付のアップロードは `data.write` だけでよい (削除に版を書くなら `data.read` も要る。`If-Match: *` なら要らない)
 - 使えるモジュールは `GET modules`、項目の名前と型は `GET modules/{module}` で分かる ([アプリの説明](#アプリの説明-メタデータ))
 
@@ -618,7 +618,7 @@ app.MapRestApi("/api/v1", http =>
 });
 ```
 
-- 口はアクセストークンだけで認証する ([認可サーバー](OAuthServer.md) の `AddOAuthServer` が要る。守る口 `OAuthResource` のパスを `MapRestApi` のパスと同じにする)。読む口は `data.read`、書く口は `data.write` のスコープを確かめる
+- 口はアクセストークンだけで認証する ([認可サーバー](OAuthServer.md) の `AddOAuthServer` が要る。守る口は `new OAuthResource("/api/v1", OAuthResourceKind.Rest)`。パスを `MapRestApi` のパスと同じにする)。読む口は `data.read`、書く口は `data.write` のスコープを確かめる
 - `MapRestApi` のパスの下の無い口には 404 (`not_found`) を返す
 - 戻り値は開いた口の全部。同時に処理する数の上限 (`RequireRateLimiting`) など、ホストの決まりを足せる
 - 複数インスタンスでは Data Protection の鍵を共有する (共有しないと、別のインスタンスが出した `cursor` と `fileToken` が使えない)

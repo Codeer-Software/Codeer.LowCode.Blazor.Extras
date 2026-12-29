@@ -144,11 +144,11 @@ namespace Codeer.LowCode.Blazor.Extras.Designer.Properties
 
         public static string SetupMenuAuditLog => GetString("SetupMenuAuditLog");
 
-        public static string SetupMenuApiClient => GetString("SetupMenuApiClient");
+        public static string SetupMenuApiAccess => GetString("SetupMenuApiAccess");
 
-        public static string SetupApiClientAdminField => GetString("SetupApiClientAdminField");
+        public static string SetupApiAccessAdminField => GetString("SetupApiAccessAdminField");
 
-        public static string SetupApiClientNoAdminField => GetString("SetupApiClientNoAdminField");
+        public static string SetupApiAccessNoAdminField => GetString("SetupApiAccessNoAdminField");
 
         public static string SetupTableName => GetString("SetupTableName");
 

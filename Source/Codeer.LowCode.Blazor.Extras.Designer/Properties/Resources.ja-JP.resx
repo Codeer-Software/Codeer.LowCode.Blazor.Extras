@@ -144,14 +144,14 @@
   <data name="SetupMenuAuditLog" xml:space="preserve">
     <value>監査ログのセットアップ</value>
   </data>
-  <data name="SetupMenuApiClient" xml:space="preserve">
-    <value>API クライアントのセットアップ</value>
+  <data name="SetupMenuApiAccess" xml:space="preserve">
+    <value>API アクセス許可のセットアップ</value>
   </data>
-  <data name="SetupApiClientAdminField" xml:space="preserve">
-    <value>登録してよい人 (管理者) を表すフィールド</value>
+  <data name="SetupApiAccessAdminField" xml:space="preserve">
+    <value>許可を書き換えてよい人 (管理者) を表すフィールド</value>
   </data>
-  <data name="SetupApiClientNoAdminField" xml:space="preserve">
-    <value>(後で決める: 誰も登録できない)</value>
+  <data name="SetupApiAccessNoAdminField" xml:space="preserve">
+    <value>(後で決める: 誰も書き換えられない)</value>
   </data>
   <data name="SetupTableName" xml:space="preserve">
     <value>テーブル名</value>

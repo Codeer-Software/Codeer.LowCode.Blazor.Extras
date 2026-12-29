@@ -16,10 +16,12 @@
 ## はじめてつなぐ
 
 つなぐ先の URL は `https://app.example.com/mcp` (ホストが決めたパス)。つなぎ方は、使うのが人かプログラムかで 2 通り。
+[人ごとの許可](OAuthServer.md#人ごとの許可)を使うアプリでは、つなぐ人の「MCP アクセスを許可」をオンにしておく。書き込みもするなら「書き込みを許可」もオンにする。
 
 ### 人が使う (Claude など)
 
 ID も秘密も要らない。URL を登録すると、ブラウザでアプリのログイン画面と同意画面が出る。ログインした人の権限で動く。
+人ごとの許可を使うアプリでは、その人の「ログインでのアクセスを許可」が要る。
 
 - **Claude Code**: 次の 2 つを実行する
 
@@ -30,11 +32,12 @@ claude mcp login myapp
 
 - **claude.ai**: コネクターの設定で、カスタムコネクターとして URL を追加する
 
-つながらないときは、そのクライアントの戻り先がサーバーの設定で認められているかを見る ([OAuthServerSettings](OAuthServer.md#設定-oauthserversettings) の `RedirectUris`・`AllowLoopbackRedirect`)。
+つながらないときは、その人のチェックと、そのクライアントの戻り先がサーバーの設定で認められているかを見る ([OAuthServerSettings](OAuthServer.md#設定-oauthserversettings) の `RedirectUris`・`AllowLoopbackRedirect`)。
 
 ### プログラムが使う (人がログインしない)
 
-アプリの管理者が、登録の画面でプログラムを 1 件登録し「ID と秘密を発行」を押す ([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する))。つなぐ側には、表示された 3 つを設定する。
+アプリの管理者が、その連携のためのユーザーを作り、「キーでのアクセスを許可」と「MCP アクセスを許可」をオンにして「ID と秘密を発行」を押す ([キーを発行する](OAuthServer.md#キーを発行する))。
+つないだプログラムは、そのユーザーの権限で動く。つなぐ側には、表示された 3 つを設定する。
 
 | 設定 | 値 |
 |---|---|
@@ -96,7 +99,7 @@ foreach (var text in result.Content.OfType<TextContentBlock>()) Console.WriteLin
 | `find_records` / `get_record` | 条件・並び・ページでレコードを読む / 1 件を子の一覧と `version` ごと読む |
 | `aggregate_records` / `cross_tab` | 集計・クロス集計 |
 | `search_records` | 意味検索 (SemanticSearchField を置いたモジュールがあり、`SemanticSearchService` を渡したとき) |
-| `create_record` / `update_record` / `delete_record` | レコードを追加・更新・削除する。アクセストークンに `data.write` のスコープがある接続にだけ出る |
+| `create_record` / `update_record` / `delete_record` | レコードを追加・更新・削除する。アクセストークンに `data.write` のスコープがある接続にだけ出る (人ごとの許可を使うアプリでは「書き込みを許可」がオンの人) |
 
 `fields` の書き方は [レコード API](RestApi.md#値の書き方) と同じ (子の一覧の行の追加・更新・削除も)。楽観ロックのあるモジュールの更新と、論理削除のモジュールの削除には、
 `get_record` で読んだ `version` が要る。読んだ後にほかの人が変えていれば保存しない。行を丸ごと入れ替える一覧 (「完全洗い替え」の一覧と、列に JSON で保存する一覧) は、`get_record` がそのレコードの行の全部を返せないとき (`ModuleDataAccessOptions` の `MaxRows` / `MaxResultChars` で切り詰められる・1 ページの件数の設定がある) は書けない (`not_allowed`。返らなかった行を消さないため。アプリの画面で直す)。その一覧を書かなければ、ほかの項目は保存できる。失敗は `{ "error", "code", "errors" }` で返り、何も保存されない。
@@ -175,14 +178,19 @@ WebAPI と同じく実行の前と後の二段で書き、前の行が書けな�
 
 ```csharp
 builder.Services.AddAuthentication(/* Cookie */)
-    .AddOAuthServer(settings, [new OAuthResource("/mcp", [OAuthScopes.DataRead])], http => /* LoginAccountStore */);
+    .AddOAuthServer(settings, [new OAuthResource("/mcp", OAuthResourceKind.Mcp)],
+        http => LoginAccountStore.Create(designData, dbAccessor), serviceAccounts,
+        http => ApiAccessStore.Create(designData, dbAccessor));   //人ごとの許可
 ...
 app.MapOAuthServer();
 app.MapMcp("/mcp").RequireAuthorization(OAuthServer.ReadPolicy);
 ```
 
-人がログインせずに動くプログラムから MCP の道具を呼ぶなら、アプリの画面で ID と秘密を発行し、client_credentials で取ったトークンでつなぐ
-([アプリの画面で登録する](OAuthServer.md#アプリの画面で登録する)。`AddOAuthServer` に `ApiClientStore` を渡す)。道具は、登録で選んだユーザーの権限で動く。
+誰が MCP につなげるか・書けるかは、[人ごとの許可](OAuthServer.md#人ごとの許可)で決まる。
+ApiAccessField をデザインに置いていないアプリでは、ログインできる人は誰でもつなげて、書く道具も出る。
+
+人がログインせずに動くプログラムから MCP の道具を呼ぶなら、アプリの画面で発行したキーを使い、client_credentials で取ったトークンでつなぐ
+([キーを発行する](OAuthServer.md#キーを発行する))。道具は、キーの持ち主の権限で動く。
 
 クライアントに入力してもらう URL は `OAuthResource` のパスまで (`https://app.example.com/mcp`)。
 

@@ -14,7 +14,7 @@
     <PackageTags>Codeer.LowCode.Blazor;Selenium;Elaphos</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
-    <PackageReleaseNotes>ApiClientFieldDriver. AppMetadataFieldDriver. JsonTransferFieldDriver: SchemaButton.</PackageReleaseNotes>
+    <PackageReleaseNotes>ApiAccessFieldDriver. AppMetadataFieldDriver. JsonTransferFieldDriver: SchemaButton.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

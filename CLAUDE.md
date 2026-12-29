@@ -394,25 +394,28 @@ Extras の機能 (メール・ジョブ・承認・メンションの通知・AI
 - **業務の説明**: `documents` (AI チャットの補足文書と同じ `AIChatDocument`) → `GetInstructions` に全文か抜粋 + 道具 `read_document`
 - **認可サーバー** `Auth/OAuth/OAuthServer` (docs/OAuthServer.md): MCP と連携用の API の両方の口 (`OAuthResource`) を守る。OpenIddict を保存なし (degraded mode) + Data Protection で使う。DB の表を足さない (ホストは EF Core も ASP.NET Identity も持たない)
   - クライアント: 自分で登録 = 登録の内容を Data Protection で保護した文字列がクライアント ID (`OAuthDynamicClientId`)。前もって登録 = `OAuthServerSettings.Clients` (`OAuthRegisteredClient` が起動時に検証)。表示 (`GetClient`) は、名乗った名前だけだと前もって登録した ID と紛れるので、自分で登録した方には戻り先のホストを付ける (認可で実際に使った戻り先。人が許可したトークンはその戻り先をクレーム `oauth_redirect_uri` で持ち、設定から外すとその戻り先で取ったトークンだけが止まる = `IsGrantAllowed`)
-  - 画面で登録 = `ApiClientStore` (下の ApiClientField)。`FindClientAsync` は 設定 → `cli_` の ID なら登録の表 → 自分で登録 の順に探す。行は要求のたびに読み、トークンに入れた印 (秘密のハッシュ + 動くユーザー) と照合する (停止・削除・作り直し・ユーザー変更が発行済みのトークンにも効く)
+  - 誰に何を認めるか = `OAuthGrant` (口の種類ごとの可否 + スコープ)。`FindGrantAsync` が決める: 前もって登録したクライアントは登録の内容 (設定は全部の口 + `Scopes`・キーは持ち主の許可)、自分で登録したクライアントはログインした人の許可 (`ApiAccessStore.FindByUserIdAsync` の AllowLogin)。デザインに ApiAccessField が無い・ホストが `ApiAccessStore` を渡さないなら `OAuthGrant.All`。認可・トークンの要求・口の呼び出しのどれでも今の値を見る
+  - 画面で発行したキー = `ApiAccessStore` (下の ApiAccessField)。`FindClientAsync` は 設定 → `cli_` の ID ならユーザーの表 → 自分で登録 の順に探す。AllowKey がオフの人のキーは無いものとして扱う。行は要求のたびに読み、トークンに入れた印 (秘密のハッシュ + 持ち主の Id) と照合する (チェック・削除・作り直しが発行済みのトークンにも効く)
   - クライアントの認証は `OAuthClientAuthentication` が全部見る: 保存なしの OpenIddict は、秘密を見ず、証明の JWT は鍵を引けずに必ず断る。そのため `ProcessAuthentication` の `ValidateRequiredTokens` の後で自前で検証して `ValidateClientAssertion` を切る
-  - スコープと resource も自前 (`FindRequestedResources` / `IssuedScopes`)。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
-  - 系列 (1 回の認可から続くトークン全部) の番号をトークンに入れ、使用済みと失効を `OAuthTokenStore` (`IDistributedCache`) に置く。`OAuthBearerHandler` が要求のたびに 宛先・クライアント・系列・セッションの印 (`LoginAccountStore.IsSessionValidAsync`) を見て、スコープをその口の分に絞る。キャッシュの失敗は例外のまま上げる (通さない)
-  - client_credentials のユーザーはジョブと同じ `ServiceAccounts` から引く。印が空のユーザーには採番する (`LoginAccountStore.SignInByLoginNameAsync`)
+  - スコープと resource も自前 (`FindRequestedResources` / `OAuthGrant.IssuedScopes`)。`OAuthResource` は口のパスと種類 (`OAuthResourceKind.Rest` / `Mcp`) だけを持ち、口ごとのスコープの上限は無い。OpenIddict の `ValidateScopes` / `ValidateResourceParameter` は外してある (知らないスコープ 1 つで要求の全体を断る・形の悪い resource を invalid_target で返さない)。`Validate〜` の段階の Reject は戻り先へ返らず、`Handle〜` の段階なら返るので、invalid_scope / invalid_target は Handle で出す
+  - 系列 (1 回の認可から続くトークン全部) の番号をトークンに入れ、使用済みと失効を `OAuthTokenStore` (`IDistributedCache`) に置く。`OAuthBearerHandler` が要求のたびに 宛先・クライアント・系列・セッションの印 (`LoginAccountStore.IsSessionValidAsync`) と、人ごとの許可 (つなぎ方・その口の種類。外れていれば 401) を見て、スコープを今認めている分に絞る (書く口は 403)。キャッシュの失敗は例外のまま上げる (通さない)
+  - client_credentials のユーザーは、キーなら持ち主の Id (`LoginAccountStore.SignInByUserIdAsync`)、設定のクライアントならジョブと同じ `ServiceAccounts` から引く。印が空のユーザーには採番する (`LoginAccountStore.SignInByLoginNameAsync`)
   - 認証スキーム `OAuthBearer` は `ReadPolicy` / `WritePolicy` だけが使う (既定のスキームは Cookie のまま = トークンで画面用の API には入れない)
-- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)・`ApiClientFieldTest` (画面で登録したプログラム)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
+- **テスト**: `Extras.Test/Auth/OAuthServerFlowTest` (認可コードの通し)・`OAuthServerResourceTest` (宛先・スコープ・更新・失効)・`OAuthServerClientTest` (前もって登録したクライアント)・`ApiAccessFieldTest` (人ごとの許可とキー)。土台は `OAuthServerTestBase` (TestServer)。`AI/ModuleDataAccessToolSetDbTest` の MCP の道具・`RestApi/RecordMcpToolsTest` (書く道具と監査)
 
-#### ApiClientField - API・MCP につなぐプログラムの登録
-- **状態**: 実装済み・未公開 (docs/OAuthServer.md「アプリの画面で登録する」, Extras.Designer FieldDocs/ApiClientFieldDesign.md)
-- **機能**: 1 行 = 1 つのプログラム (名前・動くユーザー・書き込みを許す・有効) のモジュールに置く。発行のボタンが ID と秘密を作り、通常の保存で ID と秘密の SHA-256 だけを送る (権限はモジュールの条件がそのまま効く・専用の入口は無い)。秘密は成功した直後のダイアログで 1 回だけ出す
+#### ApiAccessField - 外からのアクセスの、人ごとの許可
+- **状態**: 実装済み・未公開 (docs/OAuthServer.md「人ごとの許可」「キーを発行する」, Extras.Designer FieldDocs/ApiAccessFieldDesign.md)
+- **機能**: 外から (REST API・MCP。まとめて「API」と呼ぶ) のアクセスを人ごとに許す設定。ログインユーザーのモジュールに置く (1 行 = 1 人・アプリに 1 つ)。許可は役割に指定した BooleanField 5 つ (キー・ログイン / REST・MCP / 書き込み)。人でない相手には、その連携のためのユーザーを作ってキーを発行する (キーは 1 人に 1 つ・持ち主の権限で動く)
+- **キーの発行**: 発行のボタンが ID と秘密を作り、通常の保存で ID と秘密の SHA-256 だけを送る (権限はモジュールの条件がそのまま効く・専用の入口は無い)。秘密は成功した直後のダイアログで 1 回だけ出す
 - **ID を TextField にしている理由**: 書き込み専用の列を持つフィールドは、フィールドごと読み出しに出ない (`SelectSqlCreator` がフィールド単位で外す)。同じフィールドに ID も持たせると、開き直した画面が発行済みと分からず ID を作り直す
 - **発行済みかは押したときに保存済みの行を読んで決める** (`ReadClientIdAsync`)。画面に ID を置いていない・開いた後にほかの画面で発行した行でも ID を変えないため。新規の行に写ってきた ID は使わない
-- **保存が false・例外のときは「発行できたか分からない」と案内する** (`ApiClient_SaveUnknown`)。本体の `Module.SubmitAsync` は、サーバーが断った・通信の失敗・保存の後の読み直しの失敗を区別せずに false (読み直しの通信の失敗は例外) で返す。保存されていれば前の秘密はもう使えない
-- **サーバー**: `Auth/OAuth/ApiClientStore` が表を直接読む (トークンを出すときは利用者がまだいない)。論理削除の条件・SQL の方言は `LoginAccountStore` と共用。置いたモジュールが 2 つ以上なら、画面で登録したプログラムだけを例外で止める (ほかのつなぎ方は止めない)
-- **守り**: このモジュールに書ける人は好きなユーザーとして動くプログラムを作れる → UserWriteCondition が空ならデザインチェックのエラー (`:3`)、セットアップの既定は誰も満たさない条件
-- **セットアップ** (`Setup/ApiClientSetupService` / `ApiClientSetupWindow` / CLI `api-client-setup`): テンプレート = Example の `ApiClient.mod.json` + `.mod.cs`。動くユーザーのリンク先はログインユーザーのモジュール (`CurrentUserModuleDesignName`) だけ (選ばせない。未設定・違うモジュールなら書く前に例外)。登録できる人・読める人の条件はテンプレートのものを使わず `Run` が書く (管理者の項目があれば UserWriteCondition と UserReadCondition の両方・無ければ書く方だけ「誰も満たさない」。Example 自身は Role が管理者の人)。クライアント ID の一意制約は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
-- **ファイル**: `Designs/ApiClientFieldDesign.cs`, `Data/ApiClientFieldData.cs`, `Fields/ApiClientField.cs` (`ApiClientCredential` 同居), `Components/ApiClientFieldComponent.razor`, `Components/ApiClientCredentialView.razor`
-- **テスト**: `Extras.Test/Auth/ApiClientFieldTest` (発行からトークン・口まで。PostgreSQL は環境変数 `API_CLIENT_PG_CONNECTION` があるとき)・`Setup/ApiClientSetupServiceTest`
+- **保存が false・例外のときは「発行できたか分からない」と案内する** (`ApiAccess_SaveUnknown`)。本体の `Module.SubmitAsync` は、サーバーが断った・通信の失敗・保存の後の読み直しの失敗を区別せずに false (読み直しの通信の失敗は例外) で返す。保存されていれば前の秘密はもう使えない
+- **サーバー**: `Auth/OAuth/ApiAccessStore` が表を直接読む (トークンを出すときは利用者がまだいない)。論理削除の条件・SQL の方言は `LoginAccountStore` と共用。デザインの誤り (2 つ以上置いた・役割の列が無い等) は読むときの例外にする (人ごとの許可を見ない、設定のクライアントは止めない)。チェックの NULL は許していない
+- **守り**: 許可の項目を本人が書き換えられると自分に許可を出せる・キーをほかの人が作り直せるとその人として動ける → 許可の 5 項目・クライアント ID・ApiAccessField 自身の 7 つと、その条件が見る CurrentUser の項目 (管理者の印。Id 以外。条件をたどって全部) を、書き込み条件を持つ PermissionField の対象にする。守られていない項目ごとにデザインチェックのエラー (`:3`)。守りに数えるのは CurrentUser の項目だけを見る条件 (行の値を見る条件は、新しい行では素通しになり、「その行が管理者か」の意味にもなる)。UserWriteCondition に有効な条件があれば、このチェックはしない (行ごと絞っている)。本人が自分の行を編集できる設計のまま置ける。ログインユーザーのモジュールに置けないのは、読み取り条件を持つ PermissionField だけ (本体の `PermissionFieldDesign:1`。書き込み条件だけのものは本体 1.4.12 から置ける)
+- **セットアップ** (`Setup/ApiAccessSetupService` / `ApiAccessSetupWindow` / CLI `api-access-setup`): モジュールは作らず、ログインユーザーのモジュール (`CurrentUserModuleDesignName`。未設定なら書く前に例外) に 8 つのフィールド (`AllowApiKey`・`AllowApiLogin`・`AllowRestApi`・`AllowMcp`・`AllowApiWrite`・`ApiClientId`・`ApiAccess`・`ApiAccessPermission`) を足し、列を足す DDL を返す。テンプレートは無く、コードで組む。レイアウト・PageFrame・UserWriteCondition には触らない。`ApiAccessPermission` (対象はほかの 7 つ + 指定した管理者の項目・書き込み条件だけ) の条件は、管理者の項目 (`--admin-field`) があればそれがオンの人・無ければ「誰も満たさない」。書き込み条件が見る項目 (管理者の印) も同じ条件で守る (本人が自分を管理者にしてから許可を出せないように。条件を自分で書くときは、条件が見る項目も対象に足す)。`ApiClientId` の `TextEditEmptyType` は Null (長さ 0 の文字だと 2 人目で一意の索引に当たる)。クライアント ID の一意の索引は、未発行の行 (NULL) が何行あってもよい形で張る (SQL Server は絞り込み付き)
+- **Example**: `AppUser` にセットアップと同じ 8 つを置いてある。`ApiAccessPermission` の条件は Role が管理者の人で、条件が見る Role も対象に入れてある (列は `SampleData/base_tables.sql` と `Setup/Program.cs` の `addedColumns`)
+- **ファイル**: `Designs/ApiAccessFieldDesign.cs`, `Data/ApiAccessFieldData.cs`, `Fields/ApiAccessField.cs` (`ApiAccessCredential` 同居), `Components/ApiAccessFieldComponent.razor`, `Components/ApiAccessCredentialView.razor`
+- **テスト**: `Extras.Test/Auth/ApiAccessFieldTest` (発行からトークン・口まで。PostgreSQL は環境変数 `API_ACCESS_PG_CONNECTION` があるとき)・`Setup/ApiAccessSetupServiceTest`
 
 #### レコード API (フィールドなし。Extras.Server `RestApi/`)
 - **状態**: 実装済み・未公開 (docs/RestApi.md = 利用者向けの仕様。形・code・上限はここが正)

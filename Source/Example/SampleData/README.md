@@ -16,7 +16,7 @@ dotnet run --project Source/Example/SampleData/Setup
 
 - DB のファイルとフォルダが無ければ作ります
 - 何度実行しても、今あるデータは消しません。足りない表だけを作ります
-- 以前から DB を持っている場合も、同じコマンドで足りない表と列 (`app_users` の `dept` / `role`) が入ります
+- 以前から DB を持っている場合も、同じコマンドで足りない表と列 (`app_users` の `dept` / `role` と、API アクセスの許可の列) が入ります
 - 最後に、表の一覧と行数を出します
 
 サンプルのデータを最初の状態に戻したいときは `--reset-samples` を付けます。
@@ -51,9 +51,8 @@ dotnet run --project Source/Example/SampleData/Setup -- C:\temp\sample.db
 
 | 用途 | 表 |
 |---|---|
-| ユーザー | `app_users` |
+| ユーザー (外からのアクセスの許可とキーも、このユーザーの行に入る) | `app_users` |
 | 監査ログ | `audit_log` |
-| API・MCP につなぐプログラムの登録 | `api_clients` |
 | アップロード中のファイルの控え | `temporary_files` |
 | メールの履歴 | `mail_histories` |
 | リッチテキストのメンション | `mention_tests` |
@@ -75,12 +74,19 @@ SQLite のコマンド (`sqlite3`) などで実行するときは、上の表の
 sqlite3 C:\Codeer.LowCode.Blazor.Local\Data\sqlite_sample_extras.db ".read Source/Example/SampleData/base_tables.sql"
 ```
 
-以前から DB を持っていて `app_users` に `dept` 列や `role` 列が無い場合は、先に無い列の分だけ次の文を 1 回実行します
+以前から DB を持っていて `app_users` に次の列が無い場合は、先に無い列の分だけ次の文を 1 回実行します
 (`base_tables.sql` は、すでにある表の列を変えません)。
 
 ```sql
 ALTER TABLE app_users ADD COLUMN dept TEXT;
 ALTER TABLE app_users ADD COLUMN role TEXT;
+ALTER TABLE app_users ADD COLUMN allow_api_key BOOLEAN;
+ALTER TABLE app_users ADD COLUMN allow_api_login BOOLEAN;
+ALTER TABLE app_users ADD COLUMN allow_rest_api BOOLEAN;
+ALTER TABLE app_users ADD COLUMN allow_mcp BOOLEAN;
+ALTER TABLE app_users ADD COLUMN allow_api_write BOOLEAN;
+ALTER TABLE app_users ADD COLUMN api_client_id TEXT;
+ALTER TABLE app_users ADD COLUMN api_secret_hash TEXT;
 ```
 
 ## ユーザーのサンプル (`users_sample.sql`)
@@ -92,7 +98,10 @@ ALTER TABLE app_users ADD COLUMN role TEXT;
 | 部署 (`dept`) | 営業部 5 人 / 開発部 5 人 / 総務部 1 人 / なし 2 人 | メンションの画面の「本文」。@ の候補が同じ部署の人だけになる |
 | 役割 (`role`) | 管理者 3 人 (承認 花子・決裁 次郎・総務 みどり) / 一般 9 人 / なし 1 人 | メンションの画面の「管理者だけが読める本文」。役割が管理者の人にだけ見える |
 
-部署と役割は、ユーザーの画面 (サイドバーの「ユーザー」) でも変えられます。
+部署と役割は、ユーザーの画面 (サイドバーの「ユーザー」) でも変えられます。役割を変えられるのは、役割が管理者の人だけです。
+
+外からのアクセスの許可 (「キーでのアクセスを許可」など) は、どのユーザーもオフです。
+役割が管理者の人でログインすると、ユーザーの画面で許可を入れて、キーを発行できます。
 
 ### メンションの候補の重さを確かめるとき (`mention_load_users.sql`)
 

@@ -13,7 +13,7 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
     /// <summary>
     /// アクセストークン (Authorization: Bearer) の認証。トークンの検証は OpenIddict、その上で要求のたびに次を見る:
     /// 宛先 (この口のためのトークンか)・クライアント (今も使えるか)・系列 (失効していないか)・セッションの印 (発行した後にパスワード変更・停止・失効が無いか)。
-    /// 渡すスコープは、トークンのスコープのうちこの口とクライアントが認めるものだけにする。
+    /// その上で、人ごとの許可 (つなぎ方・この口の種類) を今の値で確かめ、渡すスコープを、トークンのスコープのうち今認めているものだけにする。
     /// 認証できない要求には 401 と、認可サーバーの場所を書いたメタデータの URL を返す (クライアントはそこからログインへ進む)。
     /// </summary>
     internal sealed class OAuthBearerHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
@@ -47,7 +47,10 @@ namespace Codeer.LowCode.Blazor.Extras.Server.Auth.OAuth
             if (family == null || await OAuthTokenStore.IsFamilyRevokedAsync(Context, family)) return AuthenticateResult.Fail("The access token has been revoked.");
             if (!await state.IsSessionValidAsync(Context, principal)) return AuthenticateResult.Fail("The sign-in is no longer valid.");
 
-            principal.SetScopes(OAuthServerState.AllowedScopes([resource], client).Intersect(principal.GetScopes(), StringComparer.Ordinal));
+            var grant = await state.FindGrantAsync(Context, client, LoginPrincipal.GetUserId(principal));
+            if (grant == null || !grant.Allows(resource)) return AuthenticateResult.Fail("The access is not allowed for the user.");
+
+            principal.SetScopes(grant.Scopes.Intersect(principal.GetScopes(), StringComparer.Ordinal));
             ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(OAuthServer.ClientDisplayClaim, client.GetDisplay(principal.GetClaim(OAuthServer.RedirectUriClaim))));
             return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
         }

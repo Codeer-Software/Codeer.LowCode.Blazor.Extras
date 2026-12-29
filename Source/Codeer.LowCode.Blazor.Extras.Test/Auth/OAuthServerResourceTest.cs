@@ -55,9 +55,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         {
             var (clientId, _, refreshToken) = await GetTokensAsync(scope: "data.read data.write");
             var narrowed = await JsonAsync(await TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["client_id"] = clientId, ["resource"] = "https://localhost/mcp" }));
-            Assert.That(narrowed.GetProperty("scope").GetString(), Is.EqualTo("data.read"));
             var token = narrowed.GetProperty("access_token").GetString()!;
             Assert.That(await CallAsync(token), Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await CallAsync(token, method: HttpMethod.Post), Is.EqualTo(HttpStatusCode.OK));
             Assert.That(await CallAsync(token, "api/v1/records"), Is.EqualTo(HttpStatusCode.Unauthorized));
             //リフレッシュトークンは認可された全部の口のまま
             var next = await JsonAsync(await RefreshAsync(clientId, narrowed.GetProperty("refresh_token").GetString()!));
@@ -70,29 +70,29 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         [Test]
         public async Task メタデータは口ごとで口が一つのときだけパスなしでも出す()
         {
-            var api = await JsonAsync(await SendAsync(HttpMethod.Get, ".well-known/oauth-protected-resource/api/v1"));
-            Assert.That(api.GetProperty("resource").GetString(), Is.EqualTo("https://localhost/api/v1"));
-            Assert.That(api.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()), Is.EqualTo(new[] { "data.read", "data.write" }));
-            var mcp = await JsonAsync(await SendAsync(HttpMethod.Get, ".well-known/oauth-protected-resource/mcp"));
-            Assert.That(mcp.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()), Is.EqualTo(new[] { "data.read" }));
+            foreach (var path in new[] { "api/v1", "mcp" })
+            {
+                var metadata = await JsonAsync(await SendAsync(HttpMethod.Get, ".well-known/oauth-protected-resource/" + path));
+                Assert.That(metadata.GetProperty("resource").GetString(), Is.EqualTo("https://localhost/" + path));
+                Assert.That(metadata.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()), Is.EqualTo(new[] { "data.read", "data.write" }));
+            }
             Assert.That((await SendAsync(HttpMethod.Get, ".well-known/oauth-protected-resource")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-            await RestartAsync(CreateSettings(), [new("/mcp", [OAuthScopes.DataRead])]);
+            await RestartAsync(CreateSettings(), [new("/mcp", OAuthResourceKind.Mcp)]);
             Assert.That((await JsonAsync(await SendAsync(HttpMethod.Get, ".well-known/oauth-protected-resource"))).GetProperty("resource").GetString(), Is.EqualTo("https://localhost/mcp"));
         }
 
         [Test]
-        public async Task 有効なスコープはトークンとその口の共通部分で足りなければ403で理由を返す()
+        public async Task スコープはどの口でも効き足りなければ403で理由を返す()
         {
             var (_, token, _) = await GetTokensAsync(scope: "data.read data.write");
-            Assert.That(await CallAsync(token, "api/v1/records", HttpMethod.Post), Is.EqualTo(HttpStatusCode.OK));
-            //同じトークンでも、書くスコープの無い口では書けない
-            var forbidden = await SendAsync(HttpMethod.Post, "mcp", bearer: token);
+            foreach (var path in new[] { "api/v1/records", "mcp" }) Assert.That(await CallAsync(token, path, HttpMethod.Post), Is.EqualTo(HttpStatusCode.OK), path);
+
+            var (_, readOnly, _) = await GetTokensAsync(scope: "data.read");
+            var forbidden = await SendAsync(HttpMethod.Post, "mcp", bearer: readOnly);
             Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(forbidden.Headers.WwwAuthenticate.ToString(),
                 Is.EqualTo("Bearer error=\"insufficient_scope\", scope=\"data.write\", resource_metadata=\"https://localhost/.well-known/oauth-protected-resource/mcp\""));
-
-            var (_, readOnly, _) = await GetTokensAsync(scope: "data.read");
             Assert.That(await CallAsync(readOnly, "api/v1/records", HttpMethod.Post), Is.EqualTo(HttpStatusCode.Forbidden));
             //書くスコープは読むスコープを含まない
             var (_, writeOnly, _) = await GetTokensAsync(scope: "data.write");
@@ -111,9 +111,9 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             var clientId = await RegisterAsync();
             await SendAsync(HttpMethod.Get, "test-login?user=u1");
             var (verifier, challenge) = Pkce();
-            foreach (var (scope, resource) in new (string, string?)[] { ("openid profile", null), ("offline_access", null), ("data.write", "https://localhost/mcp") })
+            foreach (var scope in new[] { "openid profile", "offline_access" })
             {
-                var rejected = await SendAsync(HttpMethod.Get, AuthorizeUrl(clientId, challenge, scope: scope, resource: resource));
+                var rejected = await SendAsync(HttpMethod.Get, AuthorizeUrl(clientId, challenge, scope: scope));
                 Assert.That(rejected.Headers.Location?.Query ?? string.Empty, Does.Contain("error=invalid_scope"), scope);
             }
 
@@ -121,7 +121,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
             Assert.That(token.GetProperty("scope").GetString()!.Split(' '), Is.EquivalentTo(new[] { "data.read", "offline_access" }));
             Assert.That(token.TryGetProperty("id_token", out _), Is.False);
 
-            //指定が無ければ宛先の口の全部
+            //指定が無ければ全部
             var (verifier2, challenge2) = Pkce();
             var all = await JsonAsync(await CodeTokenAsync(clientId, await AuthorizeAsync(clientId, challenge2, scope: null, resource: "https://localhost/api/v1"), verifier2));
             Assert.That(all.GetProperty("scope").GetString()!.Split(' '), Is.EquivalentTo(new[] { "data.read", "data.write", "offline_access" }));
@@ -232,7 +232,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         [Test]
         public async Task 更新の要求のスコープは認可したものとの共通部分だけが出て一つも無ければ断る()
         {
-            var (clientId, _, refreshToken) = await GetTokensAsync(resource: "https://localhost/mcp", scope: "data.read data.write");
+            var (clientId, _, refreshToken) = await GetTokensAsync(resource: "https://localhost/mcp", scope: "data.read");
             Dictionary<string, string> Form(string token, string scope) => new() { ["grant_type"] = "refresh_token", ["refresh_token"] = token, ["client_id"] = clientId, ["scope"] = scope };
             await AssertErrorAsync(await TokenAsync(Form(refreshToken, "data.write")), "invalid_scope");
             await AssertErrorAsync(await TokenAsync(Form(refreshToken, "offline_access")), "invalid_scope");
@@ -335,7 +335,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.Auth
         [Test]
         public void 守る口の設定の誤りは起動時に例外()
         {
-            foreach (var resources in new OAuthResource[][] { [], [new("mcp", ["data.read"])], [new("/", ["data.read"])], [new("/mcp", [])], [new("/mcp", ["data.read"]), new("/MCP/", ["data.read"])] })
+            foreach (var resources in new OAuthResource[][] { [], [new("mcp", OAuthResourceKind.Mcp)], [new("/", OAuthResourceKind.Rest)], [new("/mcp", OAuthResourceKind.Mcp), new("/MCP/", OAuthResourceKind.Rest)] })
                 Assert.Throws<InvalidOperationException>(() => new OAuthServerState(new OAuthServerSettings(), resources, _ => null, [], null, "Cookies"));
         }
     }

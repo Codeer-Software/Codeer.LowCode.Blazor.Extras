@@ -4,32 +4,32 @@
 @using Codeer.LowCode.Blazor.Extras.Fields
 @using Codeer.LowCode.Blazor.Extras.Properties
 @using Microsoft.AspNetCore.Components.Web
-@inherits FieldComponentBase<ApiClientField>
+@inherits FieldComponentBase<ApiAccessField>
 @inject NavigationManager NavigationManager
 
 @* 一覧や表示専用の画面では何も出さない (ID は TextField が出す)。デザインモードでは形だけ出す (押せない) *@
-<div style="@Field.GetOwnStyleString()" data-system="api-client">
+<div style="@Field.GetOwnStyleString()" data-system="api-access">
   @if (IsDesignMode || Field.CanIssue) {
-    <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || Field.IsBusy)" @onclick="@(async () => await Field.IssueAsync())" data-system="api-client-issue">
+    <button type="button" class="@Field.ButtonCssClass" disabled="@(IsDesignMode || Field.IsBusy)" @onclick="@(async () => await Field.IssueAsync())" data-system="api-access-issue">
       @(Field.HasClientId ? Field.Design.ReissueText : Field.Design.IssueText)
     </button>
   }
   @if (!IsDesignMode) {
-    <ComponentDialog @ref="_dialog" Title="@Resources.ApiClient_IssuedTitle" Buttons="_buttons">
-      <ApiClientCredentialView Services="Field.Services" TokenUrl="@TokenUrl" ClientId="@_issued?.ClientId" Secret="@_issued?.Secret" />
+    <ComponentDialog @ref="_dialog" Title="@Resources.ApiAccess_IssuedTitle" Buttons="_buttons">
+      <ApiAccessCredentialView Services="Field.Services" TokenUrl="@TokenUrl" ClientId="@_issued?.ClientId" Secret="@_issued?.Secret" />
     </ComponentDialog>
   }
 </div>
 
 @code {
   ComponentDialog? _dialog;
-  ApiClientCredential? _issued;
-  readonly DialogButton[] _buttons = [new PrimaryButton(Resources.ApiClient_Close, true)];
+  ApiAccessCredential? _issued;
+  readonly DialogButton[] _buttons = [new PrimaryButton(Resources.ApiAccess_Close, true)];
 
   bool IsDesignMode => Field.Services.AppInfoService.IsDesignMode;
 
   //デスクトップ・スマートフォンのアプリでは、画面のアドレスがサーバーのアドレスではないので、アプリの URL の部分は読み替えてもらう
-  string TokenUrl => (IsServerUrl(NavigationManager.BaseUri) ? NavigationManager.BaseUri : Resources.ApiClient_AppUrl + "/") + "connect/token";
+  string TokenUrl => (IsServerUrl(NavigationManager.BaseUri) ? NavigationManager.BaseUri : Resources.ApiAccess_AppUrl + "/") + "connect/token";
 
   static bool IsServerUrl(string uri)
     => Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https" && !parsed.Host.StartsWith("0.", StringComparison.Ordinal);
