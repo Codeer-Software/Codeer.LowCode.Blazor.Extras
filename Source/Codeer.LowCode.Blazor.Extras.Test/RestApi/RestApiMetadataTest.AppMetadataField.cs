@@ -240,6 +240,7 @@ namespace Codeer.LowCode.Blazor.Extras.Test.RestApi
             Assert.That(files.Keys.Take(2), Is.EqualTo(new[] { Entry, "operation-guide.md" }));
             Assert.That(entry, Does.Contain("guide.md").And.Contain("https://app.example/sub\n").And.Contain(DateTime.Now.ToString("yyyy-MM-dd")));
             Assert.That(files["operation-guide.md"], Does.Contain("json-transfer-paste").And.Contain("[data-module="));
+            Assert.That(files["operation-guide.md"].Split('\n').Where(e => e.StartsWith("## ")).First(), Does.Contain("JSON"), "データの入れ方は、まず JSON 貼り付け (先頭の節)");
             Assert.That(text, Does.Not.Contain("AI").And.Not.Contain("エージェント"), "読む相手を限らない");
             Assert.That(entry, Does.Contain("| [Every](modules/Every.md) | 全部\\|の型 | /Main/Every/{Id} |").And.Contain("| [Customer](modules/Customer.md) | 顧客 | /Main/cust/{Id} |").And.Contain("| [Item](modules/Item.md) |  |  |"));
             Assert.That(text, Does.Not.Contain("Orders"));

@@ -60,6 +60,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
         {
             var text = new StringBuilder();
             text.Append("# ").Append(Properties.Resources.AppMetadata_GuideTitle).Append("\n\n");
+            Append(text, Properties.Resources.AppMetadata_JsonFirst);
             Append(text, Properties.Resources.AppMetadata_Guide);
             Append(text, Properties.Resources.AppMetadata_ModuleGuide);
             return text.ToString();
@@ -76,6 +77,7 @@ namespace Codeer.LowCode.Blazor.Extras.Metadata
             var text = new StringBuilder();
             text.Append("# ").Append(string.Format(Properties.Resources.AppMetadata_ModuleTitle, modules[0].Title ?? moduleName)).Append("\n\n");
             AppendSource(text);
+            Append(text, Properties.Resources.AppMetadata_JsonFirst);
             Append(text, Properties.Resources.AppMetadata_ModuleGuide);
             foreach (var module in modules) await AppendModuleAsync(text, builder, screens, module, "##");
             return text.ToString();

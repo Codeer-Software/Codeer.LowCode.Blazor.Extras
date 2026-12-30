@@ -5647,6 +5647,15 @@ namespace Codeer.LowCode.Blazor.Extras.Properties {
         }
         
         /// <summary>
+        ///   ## To enter data, use &quot;Paste JSON&quot; first に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        internal static string AppMetadata_JsonFirst {
+            get {
+                return ResourceManager.GetString("AppMetadata_JsonFirst", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   How to read the descriptions and operate the screens に類似しているローカライズされた文字列を検索します。
         /// </summary>
         internal static string AppMetadata_GuideTitle {

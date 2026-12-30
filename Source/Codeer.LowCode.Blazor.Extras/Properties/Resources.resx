@@ -2450,6 +2450,15 @@ Press the save button (it is in "Buttons" of the module. Nothing happens if ther
 | `{1}/module name.md` | For each module, the screens (what is placed, in what order) and the fields (type, required, candidates, links and so on) |
 | `{0}` | How to read the descriptions, and how to operate the screens (open a screen, enter data, save) |</value>
   </data>
+  <data name="AppMetadata_JsonFirst" xml:space="preserve">
+    <value>## To enter data, use "Paste JSON" first
+
+Before looking at the inputs to enter or change data on a screen, check only whether the screen has the "Paste JSON" button (`button[data-system='json-transfer-paste']`).
+
+- If it has, do not look at or operate the inputs one by one. Enter the data at once by the steps in "Enter data as JSON". Those steps use only three elements
+- The names of the fields and the form of the JSON are in the JSON shown in the input that opens when you press the button
+- Operate the inputs only on a screen without the button</value>
+  </data>
   <data name="AppMetadata_GuideTitle" xml:space="preserve">
     <value>How to read the descriptions and operate the screens</value>
   </data>

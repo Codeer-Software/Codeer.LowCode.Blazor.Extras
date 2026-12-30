@@ -2450,6 +2450,15 @@
 | `{1}/モジュール名.md` | モジュールごとの、画面 (何がどの順に並んでいるか) と項目 (型・必須・候補・リンク先など) |
 | `{0}` | 説明の読み方と、画面の操作のしかた (画面の開き方・データの入れ方・保存) |</value>
   </data>
+  <data name="AppMetadata_JsonFirst" xml:space="preserve">
+    <value>## データを入れるときは、まず「JSON 貼り付け」
+
+画面にデータを入れる・書き換えるときは、入力欄を調べる前に、「JSON 貼り付け」のボタン (`button[data-system='json-transfer-paste']`) があるかだけを見ます。
+
+- ある画面では、入力欄を 1 つずつ調べたり操作したりせず、「データを JSON で入れる」の手順でまとめて入れる。使う要素は、その手順にある 3 つだけ
+- 項目の名前と JSON の形は、ボタンを押して開いた入力欄に入っている JSON で分かる
+- 無い画面だけ、入力欄を操作する</value>
+  </data>
   <data name="AppMetadata_GuideTitle" xml:space="preserve">
     <value>説明の読み方と、画面の操作のしかた</value>
   </data>
